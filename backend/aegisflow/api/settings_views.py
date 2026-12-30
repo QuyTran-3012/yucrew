@@ -60,6 +60,7 @@ WITHHELD_FIELDS = {
     "bind_port",
     "claude_account",
     "skill_roots",
+    "library",
     "library_tools",
 }
 

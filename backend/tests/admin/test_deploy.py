@@ -72,6 +72,8 @@ def test_systemd_units_verify():
         for line in result.stderr.splitlines()
         if not ("not executable: No such file or directory" in line and "Command /opt/" in line)
         and "Failed to determine user credentials" not in line
+        # verify cũng đọc unit của hệ điều hành; cảnh báo của chúng không phải của mình.
+        and not line.startswith("/usr/lib/systemd/system/")
     ]
     assert not unexpected
     assert result.returncode == 0 or (result.stderr.strip() and not unexpected)

@@ -60,6 +60,7 @@ wait_http() {
   until curl --noproxy '*' --silent --insecure --output /dev/null "$url"; do
     if ! kill -0 "$pid" 2>/dev/null || (( SECONDS >= deadline )); then
       printf 'E2E service failed to become ready\n' >&2
+      tail -n 20 "$work"/*.log >&2 || true
       return 1
     fi
     sleep 0.2

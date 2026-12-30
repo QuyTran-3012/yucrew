@@ -367,7 +367,14 @@ def test_proxy_connection_limit_and_idle_timeout():
             assert not thread.is_alive()
 
 
-def test_tunnel_survives_silence_longer_than_the_header_timeout():
+def test_tunnel_survives_silence_longer_than_the_header_timeout(monkeypatch):
+    # Máy có `::1 localhost` trả IPv6 trước, còn upstream ở đây chỉ nghe IPv4.
+    resolve = socket.getaddrinfo
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, family=0, *a, **k: resolve(host, port, socket.AF_INET, *a, **k),
+    )
     namespace = runpy.run_path(str(PROXY_PATH))
     pause = namespace["HEADER_TIMEOUT"] + 1
     with socket.create_server(("127.0.0.1", 0)) as upstream:
