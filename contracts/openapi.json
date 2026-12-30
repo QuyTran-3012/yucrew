@@ -9493,6 +9493,20 @@
         "title": "Listing",
         "type": "object"
       },
+      "LocalSessionInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "LocalSessionInfo",
+        "type": "object"
+      },
       "LoginBody": {
         "additionalProperties": false,
         "properties": {
@@ -11461,6 +11475,57 @@
           "tokens"
         ],
         "title": "PartView",
+        "type": "object"
+      },
+      "PasswordLoginBody": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "required",
+          "revision"
+        ],
+        "title": "PasswordLoginBody",
+        "type": "object"
+      },
+      "PasswordLoginView": {
+        "additionalProperties": false,
+        "properties": {
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "required",
+          "revision"
+        ],
+        "title": "PasswordLoginView",
         "type": "object"
       },
       "PauseAllBody": {
@@ -24345,6 +24410,58 @@
         "summary": "Manager Questions"
       }
     },
+    "/api/v1/password-login": {
+      "get": {
+        "operationId": "password_login_get_api_v1_password_login_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordLoginView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Password Login Get"
+      },
+      "post": {
+        "operationId": "password_login_change_api_v1_password_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordLoginBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Password Login Change"
+      }
+    },
     "/api/v1/portfolio": {
       "get": {
         "operationId": "portfolio_api_v1_portfolio_get",
@@ -28761,6 +28878,40 @@
           }
         },
         "summary": "Login"
+      }
+    },
+    "/api/v1/session/local": {
+      "get": {
+        "operationId": "local_session_info_api_v1_session_local_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalSessionInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Local Session Info"
+      },
+      "post": {
+        "operationId": "local_session_api_v1_session_local_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Local Session"
       }
     },
     "/api/v1/settings": {

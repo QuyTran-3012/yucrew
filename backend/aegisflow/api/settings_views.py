@@ -1,17 +1,19 @@
 """Cấu hình công khai cho chủ sở hữu."""
 
+import math
+from datetime import timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field, ValidationError
-from sqlalchemy import JSON, delete, func, insert, select, text
+from sqlalchemy import JSON, delete, func, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from aegisflow.api.budget_policy import _context
 from aegisflow.api.commands import Conflict, Recorded, check_version, lock_key, run_command
 from aegisflow.api.errors import ApiError
 from aegisflow.api.security import require_actor, writer
-from aegisflow.api.sessions import Actor
+from aegisflow.api.sessions import Actor, password_required
 from aegisflow.api.views import View
 from aegisflow.contracts.base import Contract
 from aegisflow.db import tables as t
@@ -240,7 +242,147 @@ def _revision(conn, key: str) -> int:
         .order_by(t.audit_log.c.id.desc())
         .limit(1)
     ).first()
-    return int(row.detail["revision"]) if row else 0
+    revision = int(row.detail["revision"]) if row else 0
+    if key == "password_login":
+        stored = conn.scalar(select(t.safe_setting.c.revision).where(t.safe_setting.c.key == key))
+        revision = max(revision, stored or 0)
+    return revision
+
+
+class PasswordLoginView(Contract):
+    required: bool
+    revision: int
+
+
+class PasswordLoginBody(Contract):
+    required: Annotated[bool, Field(strict=True)]
+    revision: Annotated[int, Field(strict=True, ge=0)]
+    password: str | None = Field(default=None, max_length=1024, repr=False)
+
+
+class _PasswordLoginCommand(Contract):
+    required: bool
+    revision: int
+
+
+@router.get("/api/v1/password-login", response_model=PasswordLoginView)
+def password_login_get(
+    http: Request, response: Response, actor: Annotated[Actor, Depends(require_actor)]
+) -> PasswordLoginView:
+    if actor.kind != "owner":
+        raise ApiError(404, "not_found", "Not found")
+    with http.app.state.engine.connect() as conn:
+        conn.execute(
+            text("SELECT pg_advisory_xact_lock_shared(:lock)"),
+            {"lock": lock_key("settings", "", "setting", "password_login")},
+        )
+        revision = _revision(conn, "password_login")
+        required = password_required(conn)
+    response.headers["ETag"] = etag_of("setting:password_login", revision)
+    return PasswordLoginView(required=required, revision=revision)
+
+
+@router.post("/api/v1/password-login")
+def password_login_change(
+    body: PasswordLoginBody, http: Request, actor: Annotated[Actor, Depends(writer)]
+) -> Response:
+    from aegisflow.api.commands import _NAME, _fingerprint, _json, _render
+    from aegisflow.api.errors import error_response
+
+    if actor.kind != "owner":
+        raise ApiError(404, "not_found", "Not found")
+    ctx = _context(None, http, actor)
+    if not _NAME.fullmatch(ctx.idempotency_key):
+        raise ApiError(422, "invalid_idempotency_key", "Idempotency-Key is missing or not valid")
+    safe_body = _PasswordLoginCommand(required=body.required, revision=body.revision)
+    fingerprint = _fingerprint("setting:password_login", safe_body, ctx.if_match)
+    with ctx.engine.begin() as conn:
+        if not body.required:
+            if body.password is None:
+                raise ApiError(422, "invalid_request", "The request is not valid")
+            result = ctx.sessions.verify_password(conn, body.password)
+            if isinstance(result, timedelta):
+                error = ApiError(429, "login_throttled", "Too many failed attempts, try again later")
+                return error_response(
+                    error, ctx.trace_id, {"Retry-After": str(max(1, math.ceil(result.total_seconds())))}
+                )
+            if result == "wrong":
+                return error_response(ApiError(401, "invalid_credentials", "Wrong password"), ctx.trace_id)
+        if not ctx.sessions.hold(conn, ctx.token):
+            raise ApiError(401, "unauthorized", "Sign in to continue")
+        conn.execute(
+            text("SELECT pg_advisory_xact_lock(:lock)"),
+            {"lock": lock_key(actor.id, "", "safe-settings", ctx.idempotency_key)},
+        )
+        conn.execute(
+            text("SELECT pg_advisory_xact_lock(:lock)"),
+            {"lock": lock_key("settings", "", "setting", "password_login")},
+        )
+        saved = conn.execute(
+            select(t.audit_log.c.detail)
+            .where(
+                t.audit_log.c.action == _ACTION,
+                t.audit_log.c.actor_id == actor.id,
+                t.audit_log.c.detail["command_key"].astext == ctx.idempotency_key,
+            )
+            .order_by(t.audit_log.c.id.desc())
+            .limit(1)
+        ).first()
+        if saved:
+            outcome = (
+                Recorded({"revision": saved.detail["revision"]})
+                if saved.detail["fingerprint"] == fingerprint
+                else Conflict("idempotency_conflict")
+            )
+            return _json(*_render(ctx, outcome))
+        revision = _revision(conn, "password_login")
+        failure = check_version(
+            "setting:password_login", body.revision, if_match=ctx.if_match, seen_revision=revision
+        )
+        if failure:
+            return _json(*_render(ctx, failure))
+        old = password_required(conn)
+        stmt = pg_insert(t.safe_setting).values(
+            key="password_login",
+            value={"required": body.required},
+            revision=revision + 1,
+            changed_by=actor.id,
+            changed_at=func.clock_timestamp(),
+        )
+        conn.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[t.safe_setting.c.key],
+                set_={
+                    "value": stmt.excluded.value,
+                    "revision": stmt.excluded.revision,
+                    "changed_by": stmt.excluded.changed_by,
+                    "changed_at": stmt.excluded.changed_at,
+                },
+            )
+        )
+        if body.required:
+            conn.execute(
+                update(t.session)
+                .where(t.session.c.passwordless.is_(True), t.session.c.revoked_at.is_(None))
+                .values(revoked_at=ctx.sessions.clock())
+            )
+        conn.execute(
+            insert(t.audit_log).values(
+                actor_id=actor.id,
+                project_id=None,
+                action=_ACTION,
+                at=func.clock_timestamp(),
+                detail={
+                    "key": "password_login",
+                    "revision": revision + 1,
+                    "old": old,
+                    "new": body.required,
+                    "command_key": ctx.idempotency_key,
+                    "fingerprint": fingerprint,
+                },
+            )
+        )
+        return _json(*_render(ctx, Recorded({"revision": revision + 1})))
 
 
 @router.get("/api/v1/settings/{key}")

@@ -428,6 +428,8 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
     agents.agentRegistry,
     new Map(projects.map((project) => [project.projectId, project.projectName])),
   );
+  let passwordLoginRequired = true;
+  let passwordLoginRevision = 0;
   const client: Omit<StudioClient, "bootstrapProject" | "bootstrapRepository" | "bootstrapScaffold"> = {
     async dependencies(projectId, requestId) {
       return dependencies(projectId, requestId);
@@ -1012,6 +1014,18 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
         projectDayTokens: 100000,
         globalDayTokens: 200000,
       };
+    },
+    async passwordLogin() {
+      return {
+        required: passwordLoginRequired,
+        revision: passwordLoginRevision,
+        etag: `"setting:password_login-${passwordLoginRevision}"`,
+      };
+    },
+    async changePasswordLogin(input) {
+      if (input.revision !== passwordLoginRevision) throw new Error("stale");
+      passwordLoginRequired = input.required;
+      passwordLoginRevision++;
     },
     async defaultLanguage() {
       const value = settingDetail("language").value;

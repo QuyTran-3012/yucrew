@@ -39,6 +39,8 @@ _ERRORS = frozenset(
         ErrorKind.PREVIEW_UNAVAILABLE,
         ErrorKind.ENVIRONMENT_MISSING,
         ErrorKind.STALE_REVISION,
+        ErrorKind.SANDBOX_VIOLATION,
+        ErrorKind.SECURITY_BLOCKED,
     }
 )
 
@@ -162,13 +164,12 @@ def open_case(
         .ext(distinct_on(t.artifact.c.task_id))
         .order_by(t.artifact.c.task_id, t.artifact.c.created_at.desc(), t.artifact.c.id.desc())
     ).all()
-    if any(
+    security_stop = any(
         f.get("status") == "open" and f.get("severity") in ("high", "critical")
         for report in security
         if report is not None
         for f in report.get("findings", ())
-    ):
-        return False
+    )
     case = t.manager_case
     if (
         conn.scalar(
@@ -198,12 +199,17 @@ def open_case(
         )
     ).one()
     stop = (
-        "per_request"
+        "security_high"
+        if security_stop or kind is ErrorKind.SECURITY_BLOCKED
+        else "sandbox_violation"
+        if kind is ErrorKind.SANDBOX_VIOLATION
+        else "per_request"
         if total >= settings.perRequest
         else "per_task"
         if run.task_id is not None and task_total >= settings.perTask
         else None
     )
+    fingerprint, code = _fingerprints(conn, request, run, lease, kind, cause)
     if stop is not None:
         conn.execute(
             insert(t.manager_decision).values(
@@ -218,11 +224,10 @@ def open_case(
                 remaining_retries=0,
                 at=at,
                 event_key=f"manager_case_stopped:{lease.attempt_id}",
-                before={"task_cases": task_total, "request_cases": total},
-                after={"reason": stop},
+                before={"task_cases": task_total, "request_cases": total, "signature": fingerprint},
+                after={"reason": stop, "allowed": False},
             )
         )
-    fingerprint, code = _fingerprints(conn, request, run, lease, kind, cause)
     conn.execute(
         insert(case).values(
             project_id=request.project_id,

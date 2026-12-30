@@ -9,15 +9,16 @@ from typing import Literal
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
-from sqlalchemy import Connection, Engine, Row, insert, select, update
+from sqlalchemy import Connection, Engine, Row, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import SQLAlchemyError
 
 from aegisflow.contracts.base import Contract, Id
-from aegisflow.db.tables import actor, login_throttle, owner_credential, session
+from aegisflow.db.tables import actor, login_throttle, owner_credential, safe_setting, session
 
 COOKIE = "__Host-aegisflow"
-IDLE_TIMEOUT = timedelta(hours=12)
-MAX_AGE = timedelta(days=7)
+IDLE_TIMEOUT = timedelta(days=30)
+MAX_AGE = timedelta(days=30)
 THROTTLE_WINDOW = timedelta(seconds=60)
 MAX_FAILURES = 5
 
@@ -121,40 +122,76 @@ class SessionStore:
         except VerificationError:
             return False
 
-    def login(self, password: str, presented: str | None) -> tuple[str, Actor] | timedelta | Literal["wrong"]:
-        """Một giao dịch, commit cả khi sai mật khẩu để lượt sai được đếm.
+    def verify_password(self, conn: Connection, password: str) -> Row | timedelta | Literal["wrong"]:
+        throttle = lock_throttle(conn)
+        now = self.clock()
+        if throttle.blocked_until and throttle.blocked_until > now:
+            return throttle.blocked_until - now
+        owner = conn.execute(select(owner_credential).with_for_update()).first()
+        matched = self._verify(owner.password_hash if owner else self._no_owner_hash, password)
+        if owner is None or not matched:
+            failures = (0 if throttle.blocked_until else throttle.failures) + 1
+            until = now + self.throttle_window if failures >= MAX_FAILURES else None
+            conn.execute(update(login_throttle).values(failures=failures, blocked_until=until))
+            return "wrong"
+        conn.execute(update(login_throttle).values(failures=0, blocked_until=None))
+        return owner
 
-        Khóa hàng login_throttle suốt lượt thử nên các lượt song song xếp hàng, không vượt được giới hạn.
-        """
-        with self.engine.begin() as conn:
-            throttle = lock_throttle(conn)
-            now = self.clock()
-            if throttle.blocked_until and throttle.blocked_until > now:
-                return throttle.blocked_until - now
-            # Khóa hàng chủ: owner-recover chạy cùng lúc phải đợi rồi thu hồi cả phiên vừa tạo.
-            owner = conn.execute(select(owner_credential).with_for_update()).first()
-            matched = self._verify(owner.password_hash if owner else self._no_owner_hash, password)
-            if owner is None or not matched:
-                # Khóa đã hết hạn thì đếm lại từ đầu.
-                failures = (0 if throttle.blocked_until else throttle.failures) + 1
-                until = now + self.throttle_window if failures >= MAX_FAILURES else None
-                conn.execute(update(login_throttle).values(failures=failures, blocked_until=until))
-                return "wrong"
-            conn.execute(update(login_throttle).values(failures=0, blocked_until=None))
-            if presented:
-                revoke(conn, now, presented)
-            token = secrets.token_urlsafe(32)
-            conn.execute(
-                insert(session).values(
-                    token_sha256=_sha256(token),
-                    actor_id=owner.actor_id,
-                    created_at=now,
-                    last_seen_at=now,
-                    expires_at=now + self.max_age,
-                )
+    def _create(
+        self, conn: Connection, owner: Row, presented: str | None, *, passwordless: bool
+    ) -> tuple[str, Actor]:
+        now = self.clock()
+        if presented:
+            revoke(conn, now, presented)
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            insert(session).values(
+                token_sha256=_sha256(token),
+                actor_id=owner.actor_id,
+                created_at=now,
+                last_seen_at=now,
+                expires_at=now + self.max_age,
+                passwordless=passwordless,
             )
+        )
         return token, Actor(id=owner.actor_id, kind="owner")
+
+    def login(self, password: str, presented: str | None) -> tuple[str, Actor] | timedelta | Literal["wrong"]:
+        with self.engine.begin() as conn:
+            owner = self.verify_password(conn, password)
+            if isinstance(owner, (str, timedelta)):
+                return owner
+            return self._create(conn, owner, presented, passwordless=False)
+
+    def local_login(self, presented: str | None) -> tuple[str, Actor] | None:
+        from aegisflow.api.commands import lock_key
+
+        with self.engine.begin() as conn:
+            owner = conn.execute(select(owner_credential).with_for_update()).first()
+            if owner is None:
+                return None
+            if presented:
+                conn.execute(
+                    select(session.c.token_sha256)
+                    .where(session.c.token_sha256 == _sha256(presented))
+                    .with_for_update()
+                ).first()
+            conn.execute(
+                text("SELECT pg_advisory_xact_lock(:lock)"),
+                {"lock": lock_key("settings", "", "setting", "password_login")},
+            )
+            if password_required(conn):
+                return None
+            return self._create(conn, owner, presented, passwordless=True)
 
     def logout(self, token: str) -> None:
         with self.engine.begin() as conn:
             revoke(conn, self.clock(), token)
+
+
+def password_required(conn: Connection) -> bool:
+    try:
+        value = conn.scalar(select(safe_setting.c.value).where(safe_setting.c.key == "password_login"))
+    except SQLAlchemyError:
+        return True
+    return not (isinstance(value, dict) and set(value) == {"required"} and value["required"] is False)

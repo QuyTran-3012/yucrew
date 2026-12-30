@@ -23,7 +23,13 @@ from aegisflow.db.tables import project_member
 
 # Route không cần phiên. Mọi thứ khác, kể cả đường dẫn không tồn tại, trả 401.
 PUBLIC_ROUTES: frozenset[tuple[str, str]] = frozenset(
-    {("POST", "/api/v1/session"), ("GET", "/api/v1/session"), ("GET", "/healthz")}
+    {
+        ("POST", "/api/v1/session"),
+        ("GET", "/api/v1/session"),
+        ("GET", "/healthz"),
+        ("POST", "/api/v1/session/local"),
+        ("GET", "/api/v1/session/local"),
+    }
 )
 _LOGIN = ("POST", "/api/v1/session")
 _SAFE_METHODS = ("GET", "HEAD")
@@ -88,10 +94,13 @@ class Guard:
     async def _admit(self, scope: Scope, state: dict) -> None:
         """Host → phiên → Origin → CSRF. Chỉ request qua hết mới được tính lại thời gian rảnh."""
         connection = HTTPConnection(scope)
+        route = (scope["method"], scope["path"])
+        local_post = route == ("POST", "/api/v1/session/local")
         hosts = connection.headers.getlist("host")
         if len(hosts) != 1 or _hostname(hosts[0]) != self.hostname:
+            if local_post:
+                raise ApiError(403, "password_required", "Password required")
             raise ApiError(400, "invalid_host", "Unknown host")
-        route = (scope["method"], scope["path"])
         token = connection.cookies.get(COOKIE)
         actor = None
         if token and route != ("GET", "/healthz"):
@@ -100,8 +109,10 @@ class Guard:
             raise _unauthorized()
         if scope["method"] not in _SAFE_METHODS:
             if connection.headers.getlist("origin") != [self.console_origin]:
+                if local_post:
+                    raise ApiError(403, "password_required", "Password required")
                 raise ApiError(403, "invalid_origin", "Origin is not allowed")
-            if route != _LOGIN:
+            if route != _LOGIN and not local_post:
                 # Ngoài đăng nhập, lệnh ghi nào tới đây cũng đã có phiên.
                 presented = connection.headers.get("x-csrf-token", "").encode("latin-1")
                 if not token or not hmac.compare_digest(presented, csrf_token(token).encode()):

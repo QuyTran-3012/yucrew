@@ -195,8 +195,12 @@ class AppServer:
             raise
 
     def close(self) -> None:
-        for container in self.docker.owned("container", app=self.run_id):
-            self.docker.run("rm", "-f", "-v", container, check=False)
+        # Luồng dừng có thể đang xóa cùng hộp: Docker trả về ngay khi hộp chưa mất, volume còn bị giữ.
+        for _ in range(100):
+            if not (containers := self.docker.owned("container", app=self.run_id)):
+                break
+            self.docker.run("rm", "-f", "-v", *containers, check=False)
+            time.sleep(0.05)
         for volume in self.docker.owned("volume", app=self.run_id):
             self.docker.run("volume", "rm", volume, check=False)
         self.volume = None

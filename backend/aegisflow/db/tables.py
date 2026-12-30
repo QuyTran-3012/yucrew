@@ -150,6 +150,7 @@ session = Table(
     _time("last_seen_at", now=True),
     _time("expires_at"),
     _time("revoked_at", nullable=True),
+    _flag("passwordless"),
     _actor_fk(),
     Index(None, "actor_id"),
 )
@@ -2787,7 +2788,10 @@ safe_setting = Table(
     _big("revision"),
     _text("changed_by"),
     _time("changed_at", now=True),
-    _one_of("key", ("timezone", "language", "dependencies", "knowledge", "previews", "manager_fix")),
+    _one_of(
+        "key",
+        ("timezone", "language", "dependencies", "knowledge", "previews", "manager_fix", "password_login"),
+    ),
     CheckConstraint("revision > 0", name="revision"),
 )
 

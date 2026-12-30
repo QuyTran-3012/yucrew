@@ -16,6 +16,15 @@ export function createSessionClient(options: Options) {
     }
   }
   return {
+    async localAvailable(): Promise<boolean> {
+      const response = await options.fetch(`${url}/local`, { credentials: "same-origin" });
+      if (!response.ok) return false;
+      return (await response.json()).available === true;
+    },
+    async localLogin(): Promise<void> {
+      const response = await options.fetch(`${url}/local`, { method: "POST", credentials: "same-origin" });
+      if (!response.ok) throw new Error("response_lost");
+    },
     async login(password: string): Promise<LoginResult> {
       const response = await request({
         method: "POST",

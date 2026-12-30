@@ -49,7 +49,13 @@ from aegisflow.orchestration.fairness import rebalance
 from aegisflow.orchestration.merge_cycle import MergeCycle
 from aegisflow.orchestration.policy import EnginePolicy
 from aegisflow.orchestration.pull_watch import PullWatch
-from aegisflow.orchestration.recovery import reconcile_operations, recover, scan_expired, sweep_unknown
+from aegisflow.orchestration.recovery import (
+    reconcile_operations,
+    recover,
+    release_waiting,
+    scan_expired,
+    sweep_unknown,
+)
 from aegisflow.orchestration.registry import Registry, load_registry
 from aegisflow.orchestration.relay import redeliver, relay
 from aegisflow.orchestration.selector import settings_model_defaults
@@ -95,8 +101,13 @@ class RepositoryCycle:
         settings: Settings | None = None,
         clock: Callable[[], float] = monotonic,
         resolver=None,
+        registry=None,
+        policy=None,
     ) -> None:
         self.engine = engine
+        self.registry = registry
+        self.policy = policy
+        self.resolver = resolver
         self.stop: Callable[[], bool] = lambda: False
         self.settings = settings or Settings(database_url="unused", data_dir=data_dir)
         self.data_dir = data_dir
@@ -180,6 +191,9 @@ class RepositoryCycle:
                     lambda operation: reconciliation_lookup(
                         self.engine, data_dir=self.data_dir, operation=operation
                     ),
+                    registry=self.registry,
+                    policy=self.policy,
+                    resolver=self.resolver,
                 )
             except Exception as error:
                 log.error("repository_reconcile %s", type(error).__name__)
@@ -249,6 +263,8 @@ class WorkerService:
         self.claude_path = claude_path
         self.codex_path = codex_path
         self._next_probe = 0.0
+        self._next_runtime_retry = 0.0
+        self._next_reconciliation_release = 0.0
         self._next_statistics = 0.0
         self._next_library = 0.0
         self._next_scan = 0.0
@@ -437,6 +453,19 @@ class WorkerService:
             ("relay", self._relay),
             ("ask_schedule", lambda: run_due(self.engine, datetime.now(UTC), timezone)),
         ]
+        if monotonic() >= self._next_reconciliation_release:
+            self._next_reconciliation_release = monotonic() + 30
+            parts.append(
+                (
+                    "release_waiting",
+                    lambda: release_waiting(
+                        self.engine,
+                        registry=self.registry,
+                        policy=self.policy,
+                        resolver=self.runtime.registry,
+                    ),
+                )
+            )
         if monotonic() >= self._next_redelivery:
             self._next_redelivery = monotonic() + 5
             parts.append(("redeliver", self._redeliver))
@@ -473,19 +502,28 @@ class WorkerService:
         if monotonic() >= self._next_scan:
             parts.append(("library_scan", self._scan_library))
         parts.append(("fairness", self._fairness))
-        if monotonic() >= self._next_probe:
+        probe_due = monotonic() >= self._next_probe
+        if probe_due:
             self._next_probe = monotonic() + 600
             parts.append(("probe", self._probe))
             parts.append(("beat", self._beat))
+        if monotonic() >= self._next_runtime_retry:
+            self._next_runtime_retry = monotonic() + 5
             parts.append(
                 (
                     "retry_runtime",
                     lambda: retry_unknown(
-                        self.engine, self.docker, data_dir=self.data_dir, registry=self.registry
+                        self.engine,
+                        self.docker,
+                        data_dir=self.data_dir,
+                        registry=self.registry,
+                        policy=self.policy,
+                        resolver=self.runtime.registry,
                     ),
                 )
             )
             parts.append(("beat", self._beat))
+        if probe_due:
             if self.data_dir is not None:
                 root = self.data_dir
                 parts.append(("cleanup_runtime", lambda: sweep_runtime(self.engine, self.docker, root)))
@@ -911,7 +949,12 @@ def main() -> int:
             signin_cycle=SigninCycle(engine, settings.data_dir, settings.claude_path, settings.codex_path),
             settings=settings,
             repositories=RepositoryCycle(
-                engine, data_dir=settings.data_dir, settings=settings, resolver=runtime.registry
+                engine,
+                data_dir=settings.data_dir,
+                settings=settings,
+                resolver=runtime.registry,
+                registry=registry,
+                policy=policy,
             )
             if settings.github == "real"
             else None,

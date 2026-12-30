@@ -177,8 +177,9 @@ def visit(
             return docker.run(*args, stdin=stdin, timeout=min(timeout, remaining()), check=check)
 
     def remove_browser(labels: dict[str, str]) -> None:
-        for container in docker.owned("container", **labels):
-            docker.run("rm", "-f", container, check=False)
+        # Một lệnh cho mọi hộp để Docker xóa song song; -v vì ổ ẩn danh mất dấu khi hộp đã xóa.
+        if containers := docker.owned("container", **labels):
+            docker.run("rm", "-f", "-v", *containers, check=False)
 
     for env, group in groups.items():
         run_id = uuid4().hex

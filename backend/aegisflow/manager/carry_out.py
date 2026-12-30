@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, insert, or_, select, update
 
 from aegisflow.api.decisions import request_steps
 from aegisflow.db import tables as t
@@ -10,7 +10,6 @@ from aegisflow.manager.plan_approval import approved_plan
 from aegisflow.orchestration.attempts import Grant, authorize_extra_attempt, unconfirmed_runtime
 from aegisflow.orchestration.outputs import adapter_outputs
 from aegisflow.orchestration.repair import repair_target
-from aegisflow.orchestration.schedule import after_merge
 
 
 def lock_work(conn, request):
@@ -60,7 +59,6 @@ def restart(conn, case, request, at, registry, steps, target, task_id):
     if (
         request.status != "blocked"
         or request.blocked_reason != "manager_fixing"
-        or after_merge(request)
         or unconfirmed_runtime(conn, case.project_id, case.request_id)
     ):
         return
@@ -249,8 +247,121 @@ _HANDLERS = {
 }
 
 
+def _execution_refusal(conn, case, request, at):
+    from aegisflow.usage.policy import BudgetPolicy, day_of
+    from aegisflow.usage.policy_rows import active_policy
+
+    attempt = conn.execute(
+        select(t.attempt).where(t.attempt.c.project_id == case.project_id, t.attempt.c.id == case.attempt_id)
+    ).one()
+    if request.agent_version != attempt.subject_version:
+        return "agent_version_changed"
+    run = conn.execute(
+        select(t.stage_run).where(
+            t.stage_run.c.project_id == case.project_id, t.stage_run.c.id == case.stage_run_id
+        )
+    ).one()
+    if (
+        run.plan_version is not None
+        and approved_plan(conn, case.project_id, case.request_id, version=run.plan_version) is None
+    ):
+        return "approval_required"
+    if unconfirmed_runtime(conn, case.project_id, case.request_id):
+        return "reconciliation_required"
+    day = day_of(active_policy(conn, BudgetPolicy(), case.project_id), at)
+    exhausted = conn.scalar(
+        select(t.budget_fund.c.id)
+        .where(
+            t.budget_fund.c.limit_tokens.is_not(None),
+            t.budget_fund.c.spent_tokens + t.budget_fund.c.held_tokens >= t.budget_fund.c.limit_tokens,
+            or_(
+                and_(t.budget_fund.c.scope == "global_day", t.budget_fund.c.period == day),
+                and_(
+                    t.budget_fund.c.project_id == case.project_id,
+                    or_(
+                        and_(t.budget_fund.c.scope == "project_day", t.budget_fund.c.period == day),
+                        and_(
+                            t.budget_fund.c.scope == "request", t.budget_fund.c.scope_key == case.request_id
+                        ),
+                        and_(t.budget_fund.c.scope == "task", t.budget_fund.c.scope_key == case.task_id),
+                    ),
+                ),
+            ),
+        )
+        .limit(1)
+    )
+    return "budget" if exhausted is not None else None
+
+
+def _refuse_execution(conn, case, request, action, code, at, registry):
+    from uuid import uuid4
+
+    from aegisflow.events import append_event
+    from aegisflow.manager.question import open_question
+
+    key = f"{case.id}:execution:{code}"
+    if (
+        conn.scalar(
+            select(t.manager_decision.c.id).where(
+                t.manager_decision.c.project_id == case.project_id, t.manager_decision.c.event_key == key
+            )
+        )
+        is None
+    ):
+        conn.execute(
+            insert(t.manager_decision).values(
+                project_id=case.project_id,
+                request_id=case.request_id,
+                id=uuid4().hex,
+                stage_run_id=case.stage_run_id,
+                attempt_id=case.attempt_id,
+                source="policy",
+                code="manager_action_refused",
+                cause=code,
+                action=action,
+                remaining_retries=0,
+                before={"signature": case.signature, "code_digest": case.code_digest},
+                after={"allowed": False},
+                event_key=key,
+                at=at,
+            )
+        )
+        append_event(
+            conn,
+            case.project_id,
+            "manager.decision",
+            {
+                "requestId": case.request_id,
+                "caseId": case.id,
+                "code": code,
+                "action": action,
+                "remainingTries": 0,
+            },
+            actor_id=None,
+        )
+    open_question(
+        conn, case, request, at, code=code, registry=registry if request.status != "paused" else None
+    )
+    if request.status == "paused":
+        # Giữ pause dù câu hỏi đã bền vững.
+        conn.execute(
+            update(t.request)
+            .where(t.request.c.project_id == case.project_id, t.request.c.id == case.request_id)
+            .values(status="paused", blocked_reason=request.blocked_reason)
+        )
+
+
 def carry_out(conn, case, decision, request, at, registry, *, proposal=None):
-    if request.status != "blocked" or request.blocked_reason != "manager_fixing" or after_merge(request):
+    if (request.project_id, request.id) != (case.project_id, case.request_id):
+        current = conn.execute(
+            select(t.request).where(
+                t.request.c.project_id == case.project_id, t.request.c.id == case.request_id
+            )
+        ).one()
+        return _refuse_execution(conn, case, current, decision.action, "project_scope", at, registry)
+    if request.status == "paused":
+        return _refuse_execution(conn, case, request, decision.action, "paused", at, registry)
+    if request.status != "blocked" or request.blocked_reason != "manager_fixing":
         return
     from aegisflow.manager.decide import Accepted, collect, decide
     from aegisflow.manager.question import open_question
@@ -274,6 +385,9 @@ def carry_out(conn, case, decision, request, at, registry, *, proposal=None):
             )
         )
         return
+    refusal = _execution_refusal(conn, case, request, at)
+    if refusal is not None:
+        return _refuse_execution(conn, case, request, decision.action, refusal, at, registry)
     if decision.action not in _HANDLERS or not stored or stored.get("action") != decision.action:
         return open_question(conn, case, request, at, code="action_not_allowed", registry=registry)
     permission = decide(Ticket.model_validate(stored), facts)

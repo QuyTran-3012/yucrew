@@ -13,7 +13,14 @@ const files = [
   "manager/question.py",
   "ask_manager/provider.py",
 ];
-const codes = new Set(["manager_question", "manager_no_choice", "stopped", "approval_scope", "split"]);
+const codes = new Set([
+  "manager_question",
+  "manager_no_choice",
+  "stopped",
+  "approval_scope",
+  "split",
+  "security_high",
+]);
 for (const file of files) {
   const source = readFileSync(resolve(root, file), "utf8");
   for (const match of source.matchAll(/(?:\bcode\s*=\s*|\bHalt\(\s*)["']([a-z_]+)["']/g)) codes.add(match[1]);

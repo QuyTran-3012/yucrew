@@ -53,8 +53,6 @@ def test_exhausted_failure_opens_one_case(db, commit_case, stage, kind):
         ErrorKind.QUOTA,
         ErrorKind.AUTH,
         ErrorKind.BUDGET,
-        ErrorKind.SANDBOX_VIOLATION,
-        ErrorKind.SECURITY_BLOCKED,
         ErrorKind.RECONCILIATION_REQUIRED,
     ],
 )
@@ -63,6 +61,25 @@ def test_protected_failure_never_opens_case(db, commit_case, kind):
     result = fail(db, case, kind)
     assert result.reason == kind.value
     assert db.scalar(select(func.count()).select_from(t.manager_case)) == 0
+
+
+@pytest.mark.parametrize(
+    ("kind", "code"),
+    [(ErrorKind.SANDBOX_VIOLATION, "sandbox_violation"), (ErrorKind.SECURITY_BLOCKED, "security_high")],
+)
+def test_security_and_isolation_stops_ask_without_a_model(db, commit_case, kind, code):
+    case = commit_case(REGISTRY.workflows["feature"].per_task[0])
+    result = fail(db, case, kind)
+    assert (result.action, result.reason) == ("blocked", "manager_question")
+    stopped = db.execute(select(t.manager_case)).one()
+    assert stopped.state == "stopped" and stopped.stop_reason == code
+    question = db.execute(select(t.manager_question).where(t.manager_question.c.closed_at.is_(None))).one()
+    assert question.code == code and 2 <= len(question.payload["options"]) <= 3
+    assert db.scalar(select(func.count()).select_from(t.manager_call)) == 0
+    decision = db.execute(
+        select(t.manager_decision).where(t.manager_decision.c.code == "manager_case_stopped")
+    ).one()
+    assert decision.before["signature"] and decision.after == {"reason": code, "allowed": False}
 
 
 def test_fixed_rule_precedes_case(db, commit_case):
@@ -127,7 +144,7 @@ def test_protected_block_reason_never_opens_case(db, commit_case, reason):
     assert db.scalar(select(func.count()).select_from(t.manager_case)) == 0
 
 
-def test_open_high_security_finding_never_opens_case(db, commit_case):
+def test_open_high_security_finding_stops_and_asks(db, commit_case):
     case = commit_case("implement")
     from tests.api.conftest import artifact_row
 
@@ -144,8 +161,17 @@ def test_open_high_security_finding_never_opens_case(db, commit_case):
         )
     )
     db.execute(update(t.request).values(extra_attempts=4))
-    fail(db, case, ErrorKind.NO_CHANGE)
-    assert db.scalar(select(func.count()).select_from(t.manager_case)) == 0
+    result = fail(db, case, ErrorKind.NO_CHANGE)
+    assert (result.action, result.reason) == ("blocked", "manager_question")
+    stopped = db.execute(select(t.manager_case)).one()
+    assert stopped.state == "stopped" and stopped.stop_reason == "security_high"
+    question = db.execute(select(t.manager_question).where(t.manager_question.c.closed_at.is_(None))).one()
+    assert question.code == "security_high" and 2 <= len(question.payload["options"]) <= 3
+    assert db.scalar(select(func.count()).select_from(t.manager_call)) == 0
+    decision = db.execute(
+        select(t.manager_decision).where(t.manager_decision.c.code == "manager_case_stopped")
+    ).one()
+    assert decision.before["signature"] and decision.after == {"reason": "security_high", "allowed": False}
 
 
 def test_failed_transaction_leaves_no_case(engine, db, commit_case):
@@ -360,7 +386,7 @@ def test_exhausted_fix_does_not_override_approval_failure(db, commit_case):
     assert db.scalar(select(func.count()).select_from(t.manager_case)) == 0
 
 
-def test_security_in_another_task_is_still_open(db, commit_case):
+def test_security_in_another_task_stops_and_asks(db, commit_case):
     from tests.api.conftest import artifact_row
 
     case = commit_case("implement")
@@ -383,8 +409,13 @@ def test_security_in_another_task_is_still_open(db, commit_case):
             )
         )
     db.execute(update(t.request).values(extra_attempts=4))
-    fail(db, case, ErrorKind.NO_CHANGE)
-    assert db.scalar(select(func.count()).select_from(t.manager_case)) == 0
+    result = fail(db, case, ErrorKind.NO_CHANGE)
+    assert (result.action, result.reason) == ("blocked", "manager_question")
+    assert db.scalar(select(t.manager_case.c.stop_reason)) == "security_high"
+    assert (
+        db.scalar(select(t.manager_question.c.code).where(t.manager_question.c.closed_at.is_(None)))
+        == "security_high"
+    )
 
 
 def test_signature_and_code_digest_are_independent(db, commit_case, monkeypatch):

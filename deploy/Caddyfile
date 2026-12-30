@@ -24,11 +24,29 @@ console.yucrew.localhost:{$YUCREW_CONSOLE_PORT:8443} {
 	}
 	@api path /api/*
 	handle @api {
-		reverse_proxy 127.0.0.1:{$YUCREW_API_PORT:8100} {
-			flush_interval -1
-			header_up -X-Forwarded-*
-			header_up -Forwarded
-			header_up -X-Real-IP
+		@via_for header X-Forwarded-For *
+		@via_host header X-Forwarded-Host *
+		@via_real header X-Real-IP *
+		@via_forwarded header Forwarded *
+		@via_cf_ip header CF-Connecting-IP *
+		@via_cf_ray header CF-Ray *
+		@via_true_ip header True-Client-IP *
+		route {
+			request_header X-YuCrew-Path direct
+			request_header @via_for X-YuCrew-Path forwarded
+			request_header @via_host X-YuCrew-Path forwarded
+			request_header @via_real X-YuCrew-Path forwarded
+			request_header @via_forwarded X-YuCrew-Path forwarded
+			request_header @via_cf_ip X-YuCrew-Path forwarded
+			request_header @via_cf_ray X-YuCrew-Path forwarded
+			request_header @via_true_ip X-YuCrew-Path forwarded
+			reverse_proxy 127.0.0.1:{$YUCREW_API_PORT:8100} {
+				flush_interval -1
+				header_up X-YuCrew-Path {http.request.header.X-YuCrew-Path}
+				header_up -X-Forwarded-*
+				header_up -Forwarded
+				header_up -X-Real-IP
+			}
 		}
 	}
 	handle {

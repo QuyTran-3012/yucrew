@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlalchemy import Engine, exists, func, or_, select
 
 from aegisflow.db import tables as t
+from aegisflow.orchestration.policy import EnginePolicy
 from aegisflow.orchestration.quota_outcome import record_refusal, stored_error
 from aegisflow.orchestration.recovery import ExpiredLease, Observations, Probe, _release
 from aegisflow.orchestration.registry import Registry
@@ -172,6 +173,8 @@ def retry_unknown(
     *,
     data_dir: Path | None = None,
     registry: Registry | None = None,
+    policy: EnginePolicy | None = None,
+    resolver=None,
 ) -> int:
     if docker is None:
         return 0
@@ -199,6 +202,9 @@ def retry_unknown(
             )
             .order_by(t.attempt.c.ended_at)
         ).all()
+    from aegisflow.orchestration.claim import _REGISTRY
+    from aegisflow.orchestration.recovery import prepare_release
+
     count = 0
     probe = runtime_probe(engine, docker, data_dir=data_dir, registry=registry)
     for row in rows:
@@ -210,8 +216,13 @@ def retry_unknown(
             generation=row.generation,
         )
         if probe(expired).process == "stopped":
+            prepared = prepare_release(
+                engine, row.project_id, row.request_id, registry or _REGISTRY, policy, resolver
+            )
             with engine.begin() as conn:
-                _release(conn, row.project_id, row.request_id)
+                _release(
+                    conn, row.project_id, row.request_id, prepared=prepared, policy=policy or EnginePolicy()
+                )
             count += 1
         else:
             break  # Docker không trả lời thì các lượt sau cũng vậy, chờ vòng tới

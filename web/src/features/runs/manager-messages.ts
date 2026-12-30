@@ -85,6 +85,11 @@ export const managerCodes: Record<string, readonly [string, string]> = {
     "Bản duyệt không bao gồm công việc này; chủ dự án cần duyệt.",
   ],
   split: ["Split", "Đã chia nhỏ"],
+  security_high: [
+    "A serious security finding needs your decision.",
+    "Phát hiện bảo mật nghiêm trọng cần bạn quyết định.",
+  ],
+  manager_action_refused: ["The action was refused.", "Hành động đã bị từ chối."],
   approval_invalid: ["The approval is no longer valid.", "Bản duyệt không còn hiệu lực."],
   retry_with_guidance: ["Retried with guidance", "Đã chạy lại với chỉ dẫn"],
   stronger_model: ["Tried a stronger model", "Đã thử model mạnh hơn"],

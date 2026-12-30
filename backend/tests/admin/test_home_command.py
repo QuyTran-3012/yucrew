@@ -362,3 +362,10 @@ def test_failed_first_install_keeps_its_name_and_can_be_removed(shell):
     assert removed.returncode == 0, removed.stderr
     assert any(f"label=aegisflow.install={name}" in call for call in calls()[before:])
     assert not (home / "secrets").exists()
+
+
+def test_admin_password_login_is_forwarded(shell):
+    _, run, calls = shell
+    assert run("install").returncode == 0
+    assert run("admin", "password-login", "off").returncode == 0
+    assert any(call[-3:] == ["--admin", "password-login", "off"] for call in calls())

@@ -21,9 +21,9 @@ from aegisflow.context.projection import mask_secrets
 from aegisflow.db import tables as t
 from aegisflow.manager import decide as decisions
 from aegisflow.manager import evidence
-from aegisflow.manager.carry_out import carry_out, lock_work
+from aegisflow.manager.carry_out import _refuse_execution, carry_out, lock_work
 from aegisflow.manager.diagnose import diagnose
-from aegisflow.manager.ticket import Ticket
+from aegisflow.manager.ticket import Ticket, parse_ticket
 from aegisflow.orchestration.attempts import unconfirmed_runtime
 from aegisflow.orchestration.registry import Registry
 from aegisflow.usage import reserve as money
@@ -34,6 +34,14 @@ log = logging.getLogger(__name__)
 TTL = timedelta(seconds=45)
 TIMEOUT = timedelta(minutes=15)
 _BUDGET = BudgetPolicy()
+
+
+def _masked_ticket(ticket):
+    if ticket.guidance is not None:
+        ticket = ticket.model_copy(
+            update={"guidance": mask_secrets(ticket.guidance.encode()).decode("utf-8")[:1500]}
+        )
+    return Ticket.model_validate_json(mask_secrets(ticket.model_dump_json().encode()))
 
 
 class Halt(Exception):
@@ -204,13 +212,7 @@ class CaseCycle:
     def _finish(self, case, code=None, ticket=None, *, fallback_code=None, proposal=None):
         """Khóa request → task → run → attempt → case; pause trả lại hàng chờ."""
         if ticket is not None:
-            if ticket.guidance is not None:
-                ticket = ticket.model_copy(
-                    update={
-                        "guidance": mask_secrets(ticket.guidance.encode()).decode("utf-8")[:1500],
-                    }
-                )
-            ticket = Ticket.model_validate_json(mask_secrets(ticket.model_dump_json().encode()))
+            ticket = _masked_ticket(ticket)
         with self.engine.begin() as conn:
             request = conn.execute(
                 select(t.request)
@@ -278,6 +280,7 @@ class CaseCycle:
                         conn, row, ticket, facts, self.clock(), fallback_code=fallback_code
                     )
                 if isinstance(decision, decisions.Refused):
+                    conn.execute(update(t.manager_case).where(*self._owner(case)).values(ticket=None))
                     return decision
             conn.execute(
                 update(t.manager_case)
@@ -296,17 +299,17 @@ class CaseCycle:
             if decision is not None:
                 carry_out(conn, row, decision, request, self.clock(), self.registry, proposal=proposal)
             elif request.blocked_reason == "manager_fixing":
-                from aegisflow.manager.question import open_question
                 from aegisflow.manager.settings import read
 
                 if current and code != "disabled" and read(conn).enabled:
-                    open_question(
+                    _refuse_execution(
                         conn,
                         row,
                         request,
+                        "ask_owner",
+                        code or "manager_no_choice",
                         self.clock(),
-                        code=code or "manager_no_choice",
-                        registry=self.registry,
+                        self.registry,
                     )
                 else:
                     conn.execute(
@@ -399,7 +402,7 @@ class CaseCycle:
             )
         return call_id
 
-    def _send(self, case, account, call_id, messages, still_mine):
+    def _send(self, case, account, call_id, messages, still_mine, *, diagnosis=None):
         """Chỉ khóa case trước khi gửi; tất toán trong giao dịch riêng."""
         sendable = still_mine()
         with self.engine.begin() as conn:
@@ -428,6 +431,19 @@ class CaseCycle:
                 result = provider.Unknown(code="unknown")
         else:
             result = provider.NotSent(code="lease_lost")
+        saved = None
+        if (
+            diagnosis is not None
+            and isinstance(result, provider.Answered)
+            and not result.truncated
+            and not result.problem
+        ):
+            from aegisflow.manager.diagnose import case_scope
+
+            sources, tasks = case_scope(diagnosis)
+            parsed = parse_ticket(result.text, sources=sources, tasks=tasks)
+            if isinstance(parsed, Ticket):
+                saved = _masked_ticket(parsed).model_dump(mode="json")
         with self.engine.begin() as conn:
             usage_id = None
             if isinstance(result, provider.Answered):
@@ -469,6 +485,9 @@ class CaseCycle:
                 .where(t.manager_call.c.project_id == case.project_id, t.manager_call.c.id == call_id)
                 .values(state=state, usage_id=usage_id)
             )
+            if saved is not None and self._valid(conn, case):
+                # Lưu cùng khoản phí; khởi động lại vẫn kiểm quyền trước khi làm.
+                conn.execute(update(t.manager_case).where(*self._owner(case)).values(ticket=saved))
         if not still_mine():
             raise Halt("lease_lost")
         if isinstance(result, provider.NotSent):
@@ -591,7 +610,7 @@ class CaseCycle:
                         for m in messages
                     ),
                 )
-                return self._send(case, account, call_id, inputs, still_mine)
+                return self._send(case, account, call_id, inputs, still_mine, diagnosis=data)
 
             for _ in range(2):
                 with self.engine.connect() as conn:
@@ -608,13 +627,14 @@ class CaseCycle:
                         )
                         or 0
                     )
-                if failure_code and calls_used >= 2:
+                    saved = conn.scalar(select(t.manager_case.c.ticket).where(*self._owner(case)))
+                if saved is None and failure_code and calls_used >= 2:
                     self._finish(
                         case, ticket=decisions.owner_ticket(failure_code), fallback_code=failure_code
                     )
                     break
                 try:
-                    ticket = diagnose(data, ask)
+                    ticket = Ticket.model_validate(saved) if saved is not None else diagnose(data, ask)
                 except Halt as error:
                     if error.code != "unknown" or not failure_code:
                         raise

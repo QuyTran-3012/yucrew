@@ -466,6 +466,35 @@ export function createApiClient(options: Options): StudioClient {
     async settings() {
       return (await read("/api/v1/settings", "owner_only")) as import("../studio-client").SettingsView;
     },
+    async passwordLogin() {
+      const response = await request("/api/v1/password-login");
+      if (!response.ok) unexpected(await json(response));
+      const value = (await json(response)) as { required: boolean; revision: number };
+      return { ...value, etag: response.headers.get("ETag") ?? "" };
+    },
+    async changePasswordLogin(input) {
+      const csrfToken = await token();
+      const response = await options.fetch(`${options.origin}/api/v1/password-login`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+          "If-Match": input.etag,
+          "Idempotency-Key": input.idempotencyKey,
+        },
+        body: JSON.stringify({
+          required: input.required,
+          revision: input.revision,
+          ...(input.password === undefined ? {} : { password: input.password }),
+        }),
+      });
+      if (response.ok) return;
+      // 401 ở đây là sai mật khẩu hoặc hết phiên; chỉ hết phiên mới về trang đăng nhập.
+      const failure = await json(response);
+      if (stringField(failure, "code") === "unauthorized") sessionEnded();
+      unexpected(failure);
+    },
     async defaultLanguage() {
       const language = jsonObject(await read("/api/v1/session"))?.defaultLanguage;
       return language === "vi" || language === "en" ? language : null;

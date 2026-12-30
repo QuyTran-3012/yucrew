@@ -201,6 +201,7 @@ Certify again whenever the CLI changes. YuCrew refuses a version it has not chec
 | Command                                   | What it does                                                      |
 | ----------------------------------------- | ----------------------------------------------------------------- |
 | `./yucrew install`                        | Installs, or repairs an existing installation. Keeps your data.   |
+| `./yucrew adopt <old folder>`             | Moves an older installation into Docker. The old one is kept.     |
 | `./yucrew start` / `stop` / `status`      | Starts, stops or lists the services.                              |
 | `./yucrew logs [service]`                 | Shows the last 100 lines of a service.                            |
 | `./yucrew doctor`                         | Checks Docker, disk space, permissions, ports and tools.          |

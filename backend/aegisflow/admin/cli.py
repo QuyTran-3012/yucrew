@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import ValidationError
+from sqlalchemy import func, insert, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from aegisflow.admin.backup import BackupError, create_backup, prune_bundles, verify_backup
 from aegisflow.admin.baseline_import import import_baseline
@@ -35,6 +37,9 @@ from aegisflow.admin.runtime import (
     set_enabled,
 )
 from aegisflow.api.blobs import BlobStore
+from aegisflow.api.commands import lock_key
+from aegisflow.api.sessions import password_required
+from aegisflow.db import tables as t
 from aegisflow.db.engine import make_engine
 from aegisflow.design.errors import DesignRejected
 from aegisflow.orchestration.worker import _install_id
@@ -72,12 +77,66 @@ def failed_settings(error: ValueError) -> str:
     return ", ".join(f"YUCREW_{field.upper()}" for field in fields)
 
 
+def password_login(engine, mode: str) -> None:
+    from aegisflow.api.settings_views import _revision
+
+    with engine.begin() as conn:
+        conn.execute(
+            text("SELECT pg_advisory_xact_lock(:lock)"),
+            {"lock": lock_key("settings", "", "setting", "password_login")},
+        )
+        old = password_required(conn)
+        if mode == "status":
+            print("on" if old else "off")
+            return
+        owner_id = conn.scalar(select(t.owner_credential.c.actor_id))
+        if owner_id is None:
+            raise OwnerError(3, "there is no owner yet, run owner-init first")
+        revision = _revision(conn, "password_login")
+        required = mode == "on"
+        stmt = pg_insert(t.safe_setting).values(
+            key="password_login",
+            value={"required": required},
+            revision=revision + 1,
+            changed_by=owner_id,
+            changed_at=func.clock_timestamp(),
+        )
+        conn.execute(
+            stmt.on_conflict_do_update(
+                index_elements=[t.safe_setting.c.key],
+                set_={
+                    "value": stmt.excluded.value,
+                    "revision": stmt.excluded.revision,
+                    "changed_by": stmt.excluded.changed_by,
+                    "changed_at": stmt.excluded.changed_at,
+                },
+            )
+        )
+        if required:
+            conn.execute(
+                update(t.session)
+                .where(t.session.c.passwordless.is_(True), t.session.c.revoked_at.is_(None))
+                .values(revoked_at=func.clock_timestamp())
+            )
+        conn.execute(
+            insert(t.audit_log).values(
+                actor_id=owner_id,
+                action="owner.password_login",
+                detail={"old": old, "new": required, "revision": revision + 1},
+            )
+        )
+    if mode == "off":
+        print("Anyone and any program on this computer can open YuCrew.")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="aegisflow.admin.cli", allow_abbrev=False)
     commands = parser.add_subparsers(dest="command", required=True)
     for name in _COMMANDS:
         command = commands.add_parser(name, allow_abbrev=False)
         command.add_argument("--recovery-file", type=Path, required=True)
+    command = commands.add_parser("password-login", allow_abbrev=False)
+    command.add_argument("mode", choices=("on", "off", "status"))
     command = commands.add_parser("baseline-import", allow_abbrev=False)
     command.add_argument("--project", required=True)
     command.add_argument("--request", required=True)
@@ -169,7 +228,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         engine = make_engine(settings.database_url)
         try:
-            if arguments.command == "baseline-import":
+            if arguments.command == "password-login":
+                password_login(engine, arguments.mode)
+                return 0
+            elif arguments.command == "baseline-import":
                 digest, count = import_baseline(
                     engine,
                     BlobStore(settings.data_dir),

@@ -11,7 +11,45 @@ from aegisflow.db import tables as t
 pytest_plugins = ("tests.orchestration.test_manager_cycle", "tests.orchestration.test_manager_action")
 
 
-def test_ask_owner_persists_ticket_and_blocks(engine, db, cycle_case):
+@pytest.fixture
+def approved_cycle_case(engine, cycle_case, owner):
+    from uuid import uuid4
+
+    case = cycle_case.case
+    with engine.begin() as conn:
+        plan = conn.execute(select(t.plan)).one()
+        conn.execute(
+            insert(t.gate).values(
+                project_id=case.p,
+                request_id=case.r,
+                gate_run_id=case.run,
+                kind="plan",
+                target_revision=1,
+                revision=1,
+                digest=plan.digest,
+                blockers=[],
+            )
+        )
+        conn.execute(
+            insert(t.approval).values(
+                project_id=case.p,
+                request_id=case.r,
+                id=uuid4().hex,
+                gate_run_id=case.run,
+                gate="plan",
+                target_id=case.r,
+                revision=1,
+                digest=plan.digest,
+                decision="approved",
+                actor_id=owner,
+                active=True,
+            )
+        )
+    return cycle_case
+
+
+def test_ask_owner_persists_ticket_and_blocks(engine, db, approved_cycle_case):
+    cycle_case = approved_cycle_case
     assert cycle_case.cycle.run()
     assert db.scalar(select(t.request.c.blocked_reason)) == "manager_question"
     question = db.execute(select(t.manager_question)).one()
@@ -389,10 +427,10 @@ def test_invalid_answer_text_is_rejected(text):
         ManagerAnswer(questionId="q", revision=1, optionId=None, text=text)
 
 
-def test_fallback_uses_codes_not_synthetic_model_words(engine, db, cycle_case):
+def test_fallback_uses_codes_not_synthetic_model_words(engine, db, approved_cycle_case):
     from aegisflow.manager.decide import owner_ticket
 
-    item = cycle_case
+    item = approved_cycle_case
     item.cycle._finish(item.cycle._claim(), ticket=owner_ticket("no_choice"), fallback_code="no_choice")
     row = db.execute(select(t.manager_question)).one()
     assert row.code == "no_choice"
@@ -555,12 +593,12 @@ def test_answer_does_not_execute_model_option_instructions(
     assert db.scalar(select(t.request.c.status)) == "running"
 
 
-def test_unlisted_action_is_refused_at_execution(engine, db, cycle_case):
+def test_unlisted_action_is_refused_at_execution(engine, db, approved_cycle_case):
     from aegisflow.manager.carry_out import carry_out
     from aegisflow.manager.decide import Accepted
     from tests.orchestration.conftest import REGISTRY
 
-    item = cycle_case
+    item = approved_cycle_case
     with engine.begin() as conn:
         case = conn.execute(select(t.manager_case)).one()
         current = conn.execute(select(t.request)).one()

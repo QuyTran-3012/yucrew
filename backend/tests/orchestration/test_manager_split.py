@@ -399,7 +399,8 @@ def test_crash_at_each_write_rolls_back_and_two_workers_make_one_version(engine,
     assert other.run()
     claimed = claims[0] if claims else None
     assert claimed is not None and item.cycle._claim() is None
-    assert len(item.calls) == 4
+    assert len(item.calls) == 3
+    assert sum(not key.startswith("split-") for key in item.calls) == 1
     assert sum(key.startswith("split-") for key in item.calls) == 2
     # Bên cũ mất fence, không được ghi cả khi câu trả lời đã có.
     item.cycle._finish(claimed, ticket=item.ticket, proposal=Proposal(pieces=item.proposed))

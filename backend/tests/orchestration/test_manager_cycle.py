@@ -116,6 +116,36 @@ class Killed(BaseException):
     pass
 
 
+def test_answer_cannot_save_evidence_missing_from_case(engine, db, cycle_case, monkeypatch):
+    from aegisflow.manager import cycle, evidence
+    from tests.manager.test_diagnose import case
+
+    item = cycle_case
+    diagnosis = case(pieces=(evidence.Piece(id="history", text="ok"),))
+    monkeypatch.setattr(cycle.evidence, "collect", lambda *args, **kwargs: diagnosis)
+    original_answer = item.answer
+
+    def answer(*args, **kwargs):
+        result = original_answer(*args, **kwargs)
+        value = payload("ask_owner")
+        value["evidence"][0]["source"] = "missing"
+        return result.model_copy(update={"text": json.dumps(value)})
+
+    item.cycle.call = answer
+    original_send = item.cycle._send
+
+    def stop_after_answer(*args, **kwargs):
+        original_send(*args, **kwargs)
+        raise Killed()
+
+    monkeypatch.setattr(item.cycle, "_send", stop_after_answer)
+    with pytest.raises(Killed):
+        item.cycle.run()
+    assert db.scalar(select(t.manager_call.c.state)) == "answered"
+    assert db.scalar(select(t.manager_case.c.ticket)) is None
+    assert db.scalar(select(t.reservation.c.status)) == "settled"
+
+
 @pytest.mark.parametrize("sent", [False, True])
 def test_crash_reconciles_before_retry(engine, db, cycle_case, monkeypatch, sent):
     item = cycle_case
@@ -426,7 +456,7 @@ def test_prepare_locks_request_before_case_and_cancel_does_not_deadlock(engine, 
     assert db.scalar(select(t.manager_case.c.state)) == "stopped"
 
 
-def test_decision_and_event_are_atomic_and_replay_safe(engine, db, cycle_case, monkeypatch):
+def test_decision_and_refusal_events_are_atomic_and_replay_safe(engine, db, cycle_case, monkeypatch):
     from aegisflow.manager import cycle
 
     item = cycle_case
@@ -459,9 +489,13 @@ def test_decision_and_event_are_atomic_and_replay_safe(engine, db, cycle_case, m
     assert rows[0].code == "manager_accepted" and rows[0].cause == "accepted"
     assert claimed.id in rows[0].event_key
     assert rows[0].action == "ask_owner" and rows[0].remaining_retries == 2
-    assert (
-        db.scalar(select(func.count()).select_from(t.event).where(t.event.c.type == "manager.decision")) == 1
-    )
+    events = db.execute(select(t.event).where(t.event.c.type == "manager.decision")).all()
+    assert len(events) == 2
+    assert sum(event.payload.get("code") == "approval_required" for event in events) == 1
+    refusal = db.execute(
+        select(t.manager_decision).where(t.manager_decision.c.code == "manager_action_refused")
+    ).one()
+    assert refusal.cause == "approval_required" and refusal.after == {"allowed": False}
 
 
 @pytest.mark.parametrize("always_invalid", [False, True])

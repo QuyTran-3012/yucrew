@@ -467,6 +467,39 @@ def test_runtime_maintenance_runs_independently_when_disk_low(monkeypatch):
     assert calls == ["retry", "cleanup"]
 
 
+def test_runtime_reconciliation_retries_before_next_probe(monkeypatch):
+    now = [100.0]
+    calls = []
+    service = worker.WorkerService(
+        MagicMock(), MagicMock(), MagicMock(), MagicMock(), worker.EnginePolicy(), ""
+    )
+    monkeypatch.setattr(worker, "monotonic", lambda: now[0])
+    for name in (
+        "_beat",
+        "_repositories",
+        "_relay",
+        "_redeliver",
+        "_recover",
+        "_sweep",
+        "_probe",
+        "_fairness",
+        "_library",
+        "_scan_library",
+    ):
+        monkeypatch.setattr(service, name, lambda: None)
+    monkeypatch.setattr("aegisflow.ask_manager.schedule.run_due", lambda *args: 0)
+    monkeypatch.setattr("aegisflow.ask_manager.history.prune", lambda *args: 0)
+    monkeypatch.setattr(worker, "retry_unknown", lambda *_, **__: calls.append(now[0]))
+    service.tick()
+    now[0] += 4
+    service.tick()
+    assert calls == [100.0]
+    now[0] += 1
+    service.tick()
+    assert calls == [100.0, 105.0]
+    assert service._next_probe == 700.0
+
+
 def test_repository_cycle_passes_worker_stop_to_repository_operation(engine, db, tmp_path, monkeypatch):
     stopped = [False]
     observed = []
@@ -494,7 +527,7 @@ def test_repository_cycle_throttles_reconciliation_and_survives_errors(
     worked = [False]
     monkeypatch.setattr(worker, "run_repository_operation", lambda *a, **k: worked[0])
 
-    def reconcile(*args):
+    def reconcile(*args, **kwargs):
         calls.append(now[0])
         if len(calls) == 1:
             raise ValueError("private details")

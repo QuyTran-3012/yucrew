@@ -420,7 +420,7 @@ def test_empty_and_populated_databases_reach_the_same_constraints(scratch):
     with populated.connect() as connection:
         upgraded = migrate(connection, "head")
     assert upgraded == fresh
-    assert fresh.revision == "0041_skill_community"
+    assert fresh.revision == "0042_password_login"
     assert set(fresh.tables) == set(tables.metadata.tables)
     assert any("uq_repository_operation_running" in item for item in fresh.constraints)
 
@@ -548,7 +548,7 @@ def test_baseline_migration_roundtrip_preserves_0007_data(engine, db, make_proje
         command.downgrade(alembic_config(conn), "0007_merge")
         migrate(conn)
         assert conn.scalar(select(tables.request.c.id).where(tables.request.c.id == request)) == request
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0041_skill_community"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0042_password_login"
 
 
 def test_design_thread_migration_roundtrip_preserves_0008_data(engine, db, make_project, make_request):
@@ -562,7 +562,7 @@ def test_design_thread_migration_roundtrip_preserves_0008_data(engine, db, make_
         command.downgrade(alembic_config(conn), "0008_ui_baseline")
         migrate(conn)
         assert conn.scalar(select(tables.request.c.id).where(tables.request.c.id == request)) == request
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0041_skill_community"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0042_password_login"
 
 
 def test_base_refresh_migration_backfills_success_and_rejects_raw_errors(scratch):

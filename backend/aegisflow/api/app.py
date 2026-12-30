@@ -7,11 +7,12 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from pydantic import Field
-from sqlalchemy import Engine
-from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy import Engine, select
+from sqlalchemy.exc import InterfaceError, OperationalError, SQLAlchemyError
 from starlette.responses import JSONResponse
 from starlette.types import Scope
 
@@ -94,6 +95,7 @@ from aegisflow.api.sessions import (
     Clock,
     SessionStore,
     csrf_token,
+    password_required,
     utcnow,
 )
 from aegisflow.bootstrap.templates import TemplateError, load_templates
@@ -134,6 +136,7 @@ def _session_view(request: Request, actor: Actor, token: str) -> SessionView:
 
 @router.post("/api/v1/session", response_model=SessionView)
 def login(body: LoginBody, request: Request, response: Response) -> SessionView | JSONResponse:
+    started = request.app.state.sessions.clock()
     result = request.app.state.sessions.login(body.password, request.cookies.get(COOKIE))
     if isinstance(result, timedelta):
         error = ApiError(429, "login_throttled", "Too many failed attempts, try again later")
@@ -143,7 +146,69 @@ def login(body: LoginBody, request: Request, response: Response) -> SessionView 
     if result == "wrong":
         raise ApiError(401, "invalid_credentials", "Wrong password")
     token, actor = result
-    response.set_cookie(COOKIE, token, **_COOKIE_FLAGS)
+    remaining = request.app.state.sessions.max_age - (request.app.state.sessions.clock() - started)
+    response.set_cookie(COOKIE, token, max_age=max(0, int(remaining.total_seconds())), **_COOKIE_FLAGS)
+    return _session_view(request, actor, token)
+
+
+_FORWARDED_HEADERS = (
+    "x-forwarded-for",
+    "x-forwarded-host",
+    "x-real-ip",
+    "forwarded",
+    "cf-connecting-ip",
+    "cf-ray",
+    "true-client-ip",
+)
+
+
+class LocalSessionInfo(Contract):
+    available: bool
+
+
+def _local_request(request: Request) -> bool:
+    host = urlsplit(request.app.state.settings.console_origin).hostname
+    # Địa chỉ peer là proxy nội bộ, không chứng minh nguồn của request.
+    return bool(
+        host
+        and (host == "localhost" or host.endswith(".localhost"))
+        and request.headers.getlist("x-yucrew-path") == ["direct"]
+        and not any(request.headers.getlist(name) for name in _FORWARDED_HEADERS)
+    )
+
+
+@router.get("/api/v1/session/local", response_model=LocalSessionInfo)
+def local_session_info(request: Request) -> LocalSessionInfo:
+    from aegisflow.db.tables import owner_credential
+
+    available = False
+    origins = request.headers.getlist("origin")
+    if _local_request(request) and (not origins or origins == [request.app.state.settings.console_origin]):
+        try:
+            with request.app.state.engine.connect() as conn:
+                available = (
+                    not password_required(conn)
+                    and conn.scalar(select(owner_credential.c.actor_id)) is not None
+                )
+        except SQLAlchemyError:
+            pass
+    return LocalSessionInfo(available=available)
+
+
+@router.post("/api/v1/session/local", response_model=SessionView)
+def local_session(request: Request, response: Response) -> SessionView:
+    if not _local_request(request):
+        raise ApiError(403, "password_required", "Password required")
+    started = request.app.state.sessions.clock()
+    try:
+        result = request.app.state.sessions.local_login(request.cookies.get(COOKIE))
+    except SQLAlchemyError:
+        result = None
+    if result is None:
+        raise ApiError(403, "password_required", "Password required")
+    token, actor = result
+    remaining = request.app.state.sessions.max_age - (request.app.state.sessions.clock() - started)
+    response.set_cookie(COOKIE, token, max_age=max(0, int(remaining.total_seconds())), **_COOKIE_FLAGS)
     return _session_view(request, actor, token)
 
 

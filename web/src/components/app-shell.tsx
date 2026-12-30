@@ -54,6 +54,7 @@ export function AppShell({
         origin: window.location.origin,
         fetch: window.fetch.bind(window),
       }).logout();
+      sessionStorage.setItem("yucrew.signed-out", "1");
       navigate("/login");
     } catch {
       setLogoutFailed(true);

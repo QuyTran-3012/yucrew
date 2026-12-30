@@ -52,16 +52,21 @@ class Message(TypedDict):
 Ask = Callable[[str, tuple[Message, ...]], str | None]
 
 
+def case_scope(case: Case) -> tuple[set[str], set[str]]:
+    sources = {piece.id for piece in case.pieces}
+    tasks = {task.key for task in case.other_tasks}
+    if case.task is not None:
+        tasks.add(case.task.key)
+    return sources, tasks
+
+
 def diagnose(case: Case, ask: Ask) -> Ticket | TicketFailure:
     data = case.model_dump(mode="json")
     assert isinstance(data, dict)
     for task in data["other_tasks"]:
         task.pop("acceptance", None)
         task.pop("allowed_files", None)
-    sources = {str(piece["id"]) for piece in data["pieces"]}
-    tasks = {str(task["key"]) for task in data["other_tasks"]}
-    if data["task"] is not None:
-        tasks.add(str(data["task"]["key"]))
+    sources, tasks = case_scope(case)
     result = TicketFailure(code="ticket_invalid")
     for attempt in range(2):
         content = json.dumps(data, ensure_ascii=False, separators=(",", ":"))

@@ -378,7 +378,9 @@ def decision(conn, request, run, result, now, maximum, *, attempt_id=None, rule_
             remaining_retries=max(0, maximum - request.extra_attempts),
             at=now,
             rule=None,
-            after=result.model_dump(mode="json") | {"rule_version": rule_version},
+            before={"stage": run.stage_id, "extra_attempts": request.extra_attempts},
+            after=result.model_dump(mode="json")
+            | {"rule_version": rule_version, "allowed": isinstance(result, Chosen)},
         )
     )
 

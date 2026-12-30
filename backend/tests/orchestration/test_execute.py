@@ -545,7 +545,12 @@ def test_security_report_blocks_request(client, signed_in, member_project, bind_
     run_jobs(engine, store, FakeAdapter(REGISTRY, script={("security", None, 1): "report"}))
     with engine.connect() as conn:
         row = conn.execute(select(t.request).where(t.request.c.id == request.id)).one()
-        assert row.status == "blocked" and row.blocked_reason == "security_blocked"
+        # Lỗi bảo mật nặng: hỏi chủ dự án ngay, không gọi model, không tự sửa.
+        assert row.status == "blocked" and row.blocked_reason == "manager_question"
+        assert conn.scalars(
+            select(t.manager_question.c.code).where(t.manager_question.c.request_id == request.id)
+        ).all() == ["security_high"]
+        assert conn.execute(select(t.manager_call.c.id)).all() == []
         assert row.extra_attempts == 0
         assert conn.scalar(
             select(t.artifact.c.id).where(

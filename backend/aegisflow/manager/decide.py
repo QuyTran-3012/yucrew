@@ -407,6 +407,12 @@ def record(conn, case, ticket, facts: Facts, at, *, fallback_code=None) -> Accep
             remaining_retries=remaining,
             at=at,
             event_key=key,
+            before={
+                "signature": facts.signature,
+                "code_digest": facts.code_digest,
+                "evidence_sources": [piece.source for piece in ticket.evidence],
+            },
+            after={"allowed": accepted},
         )
     )
     append_event(

@@ -241,3 +241,94 @@ it("shows Manager settings in Vietnamese", async () => {
   expect(screen.getByText("Số lần xử lý cho một yêu cầu")).toBeVisible();
   expect(screen.getByText("Tắt thì app chỉ chạy lại theo luật cũ rồi chờ bạn.")).toBeVisible();
 });
+
+it("asks for the password before turning password sign-in off", async () => {
+  const { client } = createHarness();
+  show(client);
+  fireEvent.click(await screen.findByRole("switch", { name: "Sign in with a password" }));
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByLabelText("Password")).toBeVisible();
+  expect(within(dialog).getByText(/anybody and any program/i)).toBeVisible();
+});
+
+it.each([
+  ["invalid_credentials", "Incorrect password"],
+  ["login_throttled", "Too many attempts"],
+  ["response_lost", "Could not save"],
+])("shows a password change failure: %s", async (code, message) => {
+  const { client } = createHarness();
+  client.changePasswordLogin = async () => {
+    throw apiError(code);
+  };
+  show(client);
+  fireEvent.click(await screen.findByRole("switch", { name: "Sign in with a password" }));
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "wrong" } });
+  fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(screen.getByLabelText("Password")).toHaveValue("");
+});
+
+it("forgets the typed password when the dialog is dismissed", async () => {
+  const { client } = createHarness();
+  show(client);
+  const toggle = await screen.findByRole("switch", { name: "Sign in with a password" });
+  fireEvent.click(toggle);
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "typed" } });
+  fireEvent.keyDown(screen.getByLabelText("Password"), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByLabelText("Password")).toBeNull());
+  fireEvent.click(toggle);
+  expect(screen.getByLabelText("Password")).toHaveValue("");
+});
+
+it("turns password sign-in off and back on", async () => {
+  const { client } = createHarness();
+  show(client);
+  const toggle = await screen.findByRole("switch", { name: "Sign in with a password" });
+  fireEvent.click(toggle);
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "value" } });
+  fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+});
+
+it("shows loading and saving while password settings are pending", async () => {
+  const { client } = createHarness();
+  const original = client.passwordLogin.bind(client);
+  let finishLoad!: (value: Awaited<ReturnType<typeof original>>) => void;
+  client.passwordLogin = () =>
+    new Promise((resolve) => {
+      finishLoad = resolve;
+    });
+  let finishSave!: () => void;
+  client.changePasswordLogin = () =>
+    new Promise((resolve) => {
+      finishSave = resolve;
+    });
+  show(client);
+  expect(await screen.findByText("Loading…")).toBeVisible();
+  await waitFor(() => expect(finishLoad).toBeTypeOf("function"));
+  finishLoad(await original());
+  fireEvent.click(await screen.findByRole("switch", { name: "Sign in with a password" }));
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "value" } });
+  fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+  expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  finishSave();
+});
+
+it("shows password controls in Vietnamese", async () => {
+  localStorage.setItem("aegisflow.locale", "vi");
+  show(createHarness().client);
+  fireEvent.click(await screen.findByRole("switch", { name: "Đăng nhập bằng mật khẩu" }));
+  expect(screen.getByLabelText("Mật khẩu")).toBeVisible();
+  expect(screen.getByText(/Bất kỳ ai và chương trình nào/)).toBeVisible();
+});
+
+it("retries a failed password setting read", async () => {
+  const { client } = createHarness();
+  const original = client.passwordLogin.bind(client);
+  client.passwordLogin = vi.fn().mockRejectedValueOnce(new Error("offline")).mockImplementation(original);
+  show(client);
+  fireEvent.click(await screen.findByRole("button", { name: "Could not load. Try again" }));
+  expect(await screen.findByRole("switch", { name: "Sign in with a password" })).toBeEnabled();
+});

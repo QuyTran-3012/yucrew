@@ -11,6 +11,8 @@ from unittest.mock import patch
 from aegisflow.execution.claude_build import cli_builder
 from aegisflow.orchestration import worker
 from aegisflow.runtime.controller import TestEndpoint
+from aegisflow.runtime.docker import Docker
+from aegisflow.runtime.network import Allow, NetworkPool, RequestNetwork
 from aegisflow.runtime.provider_egress import Trust
 
 data = Path(os.environ["YUCREW_DATA_DIR"])
@@ -20,8 +22,20 @@ original = worker.RoutedAdapter
 
 
 @contextmanager
-def attached(_):
-    yield SimpleNamespace(proxy_url="http://127.0.0.1:9", internal=probe["network"])
+def attached(request_id):
+    if not probe.get("isolation"):
+        yield SimpleNamespace(proxy_url="http://127.0.0.1:9", internal=probe["network"])
+        return
+    docker = Docker((data / "runtime/install-id").read_text())
+    network = RequestNetwork(
+        docker, request_id, (Allow(host="allowed.invalid", port=443),), pool=NetworkPool()
+    ).start()
+    try:
+        docker.run("network", "connect", "--alias", "model", network.internal, probe["model"])
+        yield network
+    finally:
+        docker.run("network", "disconnect", network.internal, probe["model"])
+        network.close()
 
 
 def builds(engine, settings, docker):

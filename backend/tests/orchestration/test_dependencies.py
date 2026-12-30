@@ -257,7 +257,7 @@ def test_manager_old_row_roundtrip_and_repeated_event(case):
         ).one()
         assert decision.rule == "extra_attempt.temporary"
         assert decision.before == {"extra_attempts": 0}
-        assert decision.after == {"extra_attempts": 1, "grant_ordinal": 1}
+        assert decision.after == {"extra_attempts": 1, "grant_ordinal": 1, "allowed": True}
 
 
 def test_stale_base_waits_until_sync_with_ancestor_proof(

@@ -124,15 +124,15 @@ class Install:
         return int(self.query("SELECT count(*) FROM project WHERE name='Home acceptance'"))
 
     def cleanup(self):
-        self.run("uninstall", check=False)
         for kind, command in (
             ("container", ("rm", "-f")),
             ("network", ("network", "rm")),
             ("volume", ("volume", "rm")),
             ("image", ("image", "rm", "-f")),
         ):
+            options = ("--all",) if kind in {"container", "image"} else ()
             result = subprocess.run(
-                ("docker", kind, "ls", "-q", "--filter", f"label=aegisflow.install={self.name}"),
+                ("docker", kind, "ls", *options, "-q", "--filter", f"label=aegisflow.install={self.name}"),
                 capture_output=True,
                 text=True,
                 env=self.env,

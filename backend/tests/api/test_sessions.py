@@ -25,7 +25,13 @@ from aegisflow.db import tables
 COOKIE = "__Host-aegisflow"
 SESSION = "/api/v1/session"
 ORIGIN = "https://console.yucrew.localhost:8443"
-PUBLIC = {("POST", SESSION), ("GET", SESSION), ("GET", "/healthz")}
+PUBLIC = {
+    ("POST", SESSION),
+    ("GET", SESSION),
+    ("GET", "/healthz"),
+    ("GET", SESSION + "/local"),
+    ("POST", SESSION + "/local"),
+}
 
 
 def login(client, password, origin: str | None = ORIGIN):
@@ -61,6 +67,38 @@ def assert_error(response, status: int, code: str) -> None:
     assert body["message"] and body["trace_id"]
 
 
+def test_session_defaults_last_thirty_days():
+    from aegisflow.api.sessions import IDLE_TIMEOUT, MAX_AGE
+
+    assert IDLE_TIMEOUT == timedelta(days=30)
+    assert MAX_AGE == timedelta(days=30)
+
+
+def test_session_cookie_has_remaining_lifetime(client, owner, password):
+    response = login(client, password)
+    assert "max-age=2592000" in response.headers["set-cookie"].lower()
+
+
+def test_session_cookie_lifetime_accounts_for_elapsed_login(app, client, clock, owner, password, monkeypatch):
+    verify = app.state.sessions._verify
+
+    def slow_verify(hashed, secret):
+        clock.advance(seconds=12)
+        return verify(hashed, secret)
+
+    monkeypatch.setattr(app.state.sessions, "_verify", slow_verify)
+    response = login(client, password)
+    assert "max-age=2591988" in response.headers["set-cookie"].lower()
+
+
+def test_session_survives_day_29_but_not_day_31(client, clock, owner, password):
+    login(client, password)
+    clock.advance(days=29)
+    assert client.get(SESSION).status_code == 200
+    clock.advance(days=2)
+    assert_error(client.get(SESSION), 401, "unauthorized")
+
+
 def test_login_sets_host_only_secure_cookie(client, db, owner, password):
     response = login(client, password)
     assert response.status_code == 200
@@ -68,7 +106,7 @@ def test_login_sets_host_only_secure_cookie(client, db, owner, password):
     name, _, token = header.split(";")[0].partition("=")
     attributes = {part.strip().lower() for part in header.split(";")[1:]}
     assert name == COOKIE
-    assert attributes == {"secure", "httponly", "samesite=lax", "path=/"}
+    assert attributes == {"secure", "httponly", "samesite=lax", "path=/", "max-age=2592000"}
     assert len(token) >= 43  # 32 byte base64url
     [row] = session_rows(db)
     assert row.token_sha256 == sha256(token)
@@ -161,18 +199,14 @@ def test_write_requires_csrf_token_of_this_session(client, db, owner, password):
 
 def test_idle_and_absolute_expiry(client, clock, owner, password):
     login(client, password)
-    clock.advance(hours=12, seconds=-1)
-    assert client.get(SESSION).status_code == 200  # dùng lại thì tính giờ rảnh lại từ đầu
-    clock.advance(hours=12, seconds=-1)
-    assert client.get(SESSION).status_code == 200
-    clock.advance(hours=12)
+    clock.advance(days=30)
     assert_error(client.get(SESSION), 401, "unauthorized")
 
     login(client, password)
-    for _ in range(15):  # 15 * 11 giờ = 165 giờ, còn dưới 7 ngày
-        clock.advance(hours=11)
+    for _ in range(29):
+        clock.advance(days=1)
         assert client.get(SESSION).status_code == 200
-    clock.advance(hours=3)  # đúng 168 giờ
+    clock.advance(days=1)
     assert_error(client.get(SESSION), 401, "unauthorized")
 
 
@@ -309,7 +343,10 @@ def test_every_route_requires_a_session_and_every_write_uses_writer(app, client)
                 url = path.replace("{", "").replace("}", "")
                 response = client.request(method, url, headers={"Origin": ORIGIN})
                 assert response.status_code == 401, (method, path)
-            if method not in ("GET", "HEAD") and (method, path) != ("POST", SESSION):
+            if method not in ("GET", "HEAD") and (method, path) not in {
+                ("POST", SESSION),
+                ("POST", SESSION + "/local"),
+            }:
                 assert writer in _calls(context.dependant), (method, path)
     assert seen >= PUBLIC | {("DELETE", SESSION)}
 
@@ -528,7 +565,7 @@ def test_only_accepted_requests_refresh_idle_time(app, client, db, clock, owner,
     app.add_api_route("/api/v1/bare", lambda: {}, methods=["POST"])
     assert client.post("/api/v1/bare", headers=write_headers(headers["x-csrf-token"])).status_code == 200
     assert session_rows(db)[0].last_seen_at == clock.now
-    clock.advance(hours=12)
+    clock.advance(days=30)
     assert app.state.sessions.peek(token) is None
 
 
@@ -634,3 +671,8 @@ def test_recover_clears_the_throttle_and_locks_it_before_the_owner(client, engin
         event.remove(engine, "before_cursor_execute", record)
     assert locks == ["login_throttle", "owner_credential"]
     assert login(client, password + "-new").status_code == 200
+
+
+def test_local_signin_requires_password_by_default(client, owner):
+    response = client.post("/api/v1/session/local", headers={"Origin": ORIGIN, "X-YuCrew-Path": "direct"})
+    assert_error(response, 403, "password_required")

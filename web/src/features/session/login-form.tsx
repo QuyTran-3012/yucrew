@@ -18,7 +18,46 @@ export function LoginForm() {
   const [error, setError] = useState<"invalid" | "unavailable" | null>(null);
   const [wait, setWait] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [local, setLocal] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const client = createSessionClient({ origin: window.location.origin, fetch: window.fetch.bind(window) });
+    const signedOut = sessionStorage.getItem("yucrew.signed-out") === "1";
+    void client
+      .localAvailable()
+      .then(async (available) => {
+        if (!active || !available) return;
+        if (signedOut) {
+          setLocal(true);
+          return;
+        }
+        await client.localLogin();
+        if (active) navigate(safePath(new URLSearchParams(window.location.search).get("next")));
+      })
+      .catch(() => {
+        if (active) setLocal(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  async function openLocal() {
+    setBusy(true);
+    try {
+      await createSessionClient({
+        origin: window.location.origin,
+        fetch: window.fetch.bind(window),
+      }).localLogin();
+      sessionStorage.removeItem("yucrew.signed-out");
+      navigate(safePath(new URLSearchParams(window.location.search).get("next")));
+    } catch {
+      setLocal(false);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     if (!wait) return;
@@ -42,8 +81,10 @@ export function LoginForm() {
         fetch: window.fetch.bind(window),
       }).login(password);
       setPassword("");
-      if (result.kind === "ok") navigate(safePath(new URLSearchParams(window.location.search).get("next")));
-      else if (result.kind === "invalid") {
+      if (result.kind === "ok") {
+        sessionStorage.removeItem("yucrew.signed-out");
+        navigate(safePath(new URLSearchParams(window.location.search).get("next")));
+      } else if (result.kind === "invalid") {
         setError("invalid");
         field.current?.focus();
       } else {
@@ -78,31 +119,37 @@ export function LoginForm() {
           </Button>
         </div>
         <h1 className="text-2xl font-semibold">{t("session.signIn")}</h1>
-        <form onSubmit={(event) => void submit(event)} className="grid gap-4">
-          <label htmlFor="password">{t("session.password")}</label>
-          <Input
-            ref={field}
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            aria-invalid={error === "invalid"}
-            aria-describedby={error === "invalid" ? "login-error" : undefined}
-          />
-          {error && (
-            <Alert id="login-error">
-              {t(error === "invalid" ? "session.invalid" : "session.unavailable")}
-            </Alert>
-          )}
-          {wait > 0 && <p aria-hidden="true">{t("session.wait", { count: wait })}</p>}
-          <span className="sr-only" role="status">
-            {announcement}
-          </span>
-          <Button type="submit" disabled={busy || wait > 0 || !password} className="w-full">
-            {t("session.signIn")}
+        {local ? (
+          <Button disabled={busy} onClick={() => void openLocal()}>
+            {t("session.open")}
           </Button>
-        </form>
+        ) : (
+          <form onSubmit={(event) => void submit(event)} className="grid gap-4">
+            <label htmlFor="password">{t("session.password")}</label>
+            <Input
+              ref={field}
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              aria-invalid={error === "invalid"}
+              aria-describedby={error === "invalid" ? "login-error" : undefined}
+            />
+            {error && (
+              <Alert id="login-error">
+                {t(error === "invalid" ? "session.invalid" : "session.unavailable")}
+              </Alert>
+            )}
+            {wait > 0 && <p aria-hidden="true">{t("session.wait", { count: wait })}</p>}
+            <span className="sr-only" role="status">
+              {announcement}
+            </span>
+            <Button type="submit" disabled={busy || wait > 0 || !password} className="w-full">
+              {t("session.signIn")}
+            </Button>
+          </form>
+        )}
       </Card>
     </main>
   );

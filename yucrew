@@ -7,19 +7,134 @@ export DOCKER_HOST=unix:///var/run/docker.sock
 export BUILDX_CONFIG=${BUILDX_CONFIG:-$root/.buildx} DOCKER_CONFIG=${DOCKER_CONFIG:-$root/.docker-cli}
 home=$YUCREW_HOME
 fail() { printf '%s\n' "$1" >&2; exit 1; }
+adopt_stop() {
+    local target_install=$1 kind rows identifiers=() all=()
+    for kind in container network; do
+        all=(); [[ $kind != container ]] || all=(--all)
+        rows=$(docker "$kind" ls "${all[@]}" --quiet --filter "label=aegisflow.install=$target_install") || fail adopt_cleanup_failed
+        [[ -n $rows ]] || continue
+        mapfile -t identifiers <<< "$rows"
+        if [[ $kind == container ]]; then docker container rm --force "${identifiers[@]}" >/dev/null || fail adopt_cleanup_failed
+        else docker network rm "${identifiers[@]}" >/dev/null || fail adopt_cleanup_failed; fi
+    done
+}
 [[ $home != "$HOME" ]] || fail home_path_invalid
 [[ $home =~ ^/[a-zA-Z0-9_./-]+$ && $home != / && $home != */../* && $home != */.. ]] || fail home_path_invalid
 part=$home
 while [[ $part != / ]]; do [[ ! -L $part ]] || fail home_symlink; part=$(dirname -- "$part"); done
 command=${1:-help}; shift || true
+command_locked=0
 if [[ $command == help ]]; then
-    echo 'install [--execution simulated|claude], start, stop, status, logs [service], doctor, backup, backups, restore <bundle>, update, certify <cli>, enable <cli>, admin …, uninstall [--delete-data <install>]'
+    echo 'install [--execution simulated|claude], adopt <old-folder> [--execution claude] [--config file] [--again], start, stop, status, logs [service], doctor, backup, backups, restore <bundle>, update, certify <cli>, enable <cli>, admin …, uninstall [--delete-data <install>]'
     exit 0
+fi
+if [[ $command == adopt ]]; then
+    [[ $# -ge 1 ]] || fail adopt_arguments
+    old=$1; shift
+    again=0; adopt_complete=0; adopt_bootstrap=0; execution_seen=0; adopt_execution=simulated; adopt_config=
+    while (($#)); do
+        case $1 in
+            --again) ((again == 0)) || fail adopt_arguments; again=1; shift ;;
+            --config) (($# >= 2)) && [[ -z $adopt_config ]] || fail adopt_arguments; adopt_config=$2; shift 2 ;;
+            --execution)
+                (($# >= 2 && execution_seen == 0)) || fail adopt_arguments
+                [[ $2 == claude ]] || fail adopt_arguments
+                execution_seen=1; adopt_execution=$2; shift 2 ;;
+            *) fail adopt_arguments ;;
+        esac
+    done
+    [[ $old =~ ^/[a-zA-Z0-9_./-]+$ ]] || fail adopt_source_invalid
+    part=$old
+    while [[ $part != / ]]; do [[ ! -L $part && $(basename "$part") != .. ]] || fail adopt_source_invalid; part=$(dirname -- "$part"); done
+    old=$(realpath --canonicalize-missing -- "$old" 2>/dev/null) || fail adopt_source_invalid
+    home=$(realpath --canonicalize-missing -- "$home" 2>/dev/null) || fail home_path_invalid
+    export YUCREW_HOME=$home
+    [[ $old != "$home" && $old != "$home/"* && $home != "$old/"* ]] || fail adopt_source_invalid
+    if [[ -e $home ]]; then
+        if ((again)); then
+            [[ $(stat -c %u "$home") == "$(id -u)" && $(stat -c %a "$home") == 700 ]] || fail home_permissions_fix_chmod_700
+        fi
+        if ((again)) && [[ ! -e $home/.aegisflow-home ]]; then
+            for entry in "$home"/* "$home"/.[!.]* "$home"/..?*; do
+                [[ -e $entry || -L $entry ]] || continue
+                [[ -f $entry && ! -L $entry ]] || fail adopt_again_invalid
+                case $(basename "$entry") in
+                    command.lock) [[ ! -s $entry ]] || fail adopt_again_invalid ;;
+                    .aegisflow-home.tmp) [[ ! -s $entry || $(cat "$entry") =~ ^[a-z][a-z0-9-]{1,48}$ ]] || fail adopt_again_invalid ;;
+                    adopt-state|adopt-state.tmp) [[ ! -s $entry || $(cat "$entry") == preparing ]] || fail adopt_again_invalid ;;
+                    *) fail adopt_again_invalid ;;
+                esac
+            done
+            again=0; adopt_bootstrap=1
+        fi
+        if ((again)); then
+            [[ -f $home/.aegisflow-home && ! -L $home/.aegisflow-home && -f $home/adopt-state && ! -L $home/adopt-state ]] || fail adopt_again_invalid
+            [[ $(cat "$home/adopt-state") != done ]] || adopt_complete=1
+            [[ -z ${YUCREW_INSTALL:-} || $YUCREW_INSTALL == "$(cat "$home/.aegisflow-home")" ]] || fail adopt_again_invalid
+            for entry in "$home"/* "$home"/.[!.]* "$home"/..?*; do
+                [[ -e $entry || -L $entry ]] || continue
+                [[ ! -L $entry ]] || fail adopt_again_invalid
+                case $(basename "$entry") in
+                    .aegisflow-home|.aegisflow-home.tmp|adopt-state|adopt-state.tmp|command.lock|data|secrets|backups|postgres|caddy|releases|login|certification|adopt.tmp|config|compose-vars|compose-vars.tmp|tools.json|tools.json.tmp|revision|branch|github-token) ;;
+                    *) fail adopt_again_invalid ;;
+                esac
+            done
+        else
+            [[ -d $home && ( $adopt_bootstrap == 1 || -z $(find "$home" -mindepth 1 -maxdepth 1 -print -quit) ) ]] || fail home_not_empty
+        fi
+    elif ((again)); then again=0
+    fi
+    [[ -d $old && ! -L $old && $(stat -c %u "$old") == "$(id -u)" && $(stat -c %a "$old") == 700 ]] || fail adopt_source_invalid
+    for name in secrets data data/clones data/github data/runtime data/tmp login certification backups; do
+        [[ -d $old/$name && ! -L $old/$name && $(stat -c %u "$old/$name") == "$(id -u)" && $(stat -c %a "$old/$name") == 700 ]] || fail adopt_source_invalid
+    done
+    [[ -d $old/data/sha256 && ! -L $old/data/sha256 && $(stat -c %u "$old/data/sha256") == "$(id -u)" ]] || fail adopt_source_invalid
+    mode=$(stat -c %a "$old/data/sha256")
+    (( (8#$mode & 0026) == 0 )) || fail adopt_source_invalid
+    for name in secrets/aegisflow.env secrets/key secrets/db-password secrets/owner-recovery github-token; do
+        [[ -f $old/$name && ! -L $old/$name && $(stat -c %u "$old/$name") == "$(id -u)" && $(stat -c %a "$old/$name") == 600 ]] || fail adopt_source_invalid
+    done
+    for pidfile in "$old"/run/*.pid; do
+        [[ -f $pidfile && ! -L $pidfile ]] || continue
+        pid=$(cat "$pidfile")
+        [[ ! $pid =~ ^[0-9]+$ || ! -d /proc/$pid ]] || fail adopt_old_running
+    done
+    # Không chỉ tin pidfile: so tiến trình backend với thư mục nguồn.
+    for process in /proc/[0-9]*; do
+        [[ -r $process/cmdline && -r $process/environ ]] || continue
+        if tr '\0' '\n' < "$process/cmdline" 2>/dev/null | grep -Eq 'aegisflow\.(api|orchestration.worker)'; then
+            if tr '\0' '\n' < "$process/environ" 2>/dev/null | grep -Fqx -e "AEGISFLOW_DATA_DIR=$old/data" -e "YUCREW_DATA_DIR=$old/data"; then fail adopt_old_running; fi
+        fi
+    done
+    # Tiền kiểm nguồn trước khi tạo bất kỳ file nào trong home mới.
+    preflight_python=$root/backend/.venv/bin/python
+    [[ -x $preflight_python ]] || fail adopt_preflight_python_missing
+    config_args=(); config_mount=()
+    if [[ -n $adopt_config ]]; then
+        [[ $adopt_config == /* ]] || adopt_config=$PWD/$adopt_config
+        [[ $adopt_config =~ ^/[a-zA-Z0-9_./-]+$ ]] || fail adopt_config_invalid
+        part=$adopt_config
+        while [[ $part != / ]]; do [[ ! -L $part ]] || fail adopt_config_invalid; part=$(dirname -- "$part"); done
+        config_args=(--config "$adopt_config")
+        config_mount=(--mount "type=bind,src=$adopt_config,dst=$adopt_config,readonly")
+    fi
+    if ((again && !adopt_complete)); then
+        exec 9>"$home/command.lock"
+        flock -n 9 || fail command_already_running
+        command_locked=1
+        cleanup_install=$(cat "$home/.aegisflow-home")
+        [[ $cleanup_install =~ ^[a-z][a-z0-9-]{1,48}$ ]] || fail adopt_again_invalid
+        adopt_stop "$cleanup_install"
+    fi
+    PYTHONPATH="$root/backend" PYTHONDONTWRITEBYTECODE=1 "$preflight_python" -m aegisflow.admin.adopt \
+        --old "$old" --home "$home" --execution "$adopt_execution" "${config_args[@]}" --preflight || exit 1
 fi
 mkdir -p -- "$home"
 [[ $(stat -c %u "$home") == "$(id -u)" && $(stat -c %a "$home") == 700 ]] || fail home_permissions_fix_chmod_700
-exec 9>"$home/command.lock"
-flock -n 9 || fail command_already_running
+if (( !command_locked )); then
+    exec 9>"$home/command.lock"
+    flock -n 9 || fail command_already_running
+fi
 read_values() {
     local key value
     while IFS='=' read -r key value; do
@@ -87,9 +202,10 @@ compose_supported() {
     ((BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 24)))
 }
 write_vars() {
+    export YUCREW_DOCKER_GID=${adopt_gid:-$(stat -c %g /var/run/docker.sock)}
     {
         printf 'YUCREW_HOME=%s\nYUCREW_INSTALL=%s\n' "$home" "$install"
-        printf 'YUCREW_UID=%s\nYUCREW_GID=%s\nYUCREW_DOCKER_GID=%s\n' "$(id -u)" "$(id -g)" "$(stat -c %g /var/run/docker.sock)"
+        printf 'YUCREW_UID=%s\nYUCREW_GID=%s\nYUCREW_DOCKER_GID=%s\n' "$(id -u)" "$(id -g)" "$YUCREW_DOCKER_GID"
         printf 'YUCREW_BACKEND_IMAGE=%s\nYUCREW_WEB_IMAGE=%s\n' "$YUCREW_BACKEND_IMAGE" "$YUCREW_WEB_IMAGE"
         local key
         for key in DB API WEB CONSOLE PREVIEW PREVIEW_HTTPS; do
@@ -126,7 +242,7 @@ tools() {
     done < "$home/config"
     docker run --rm --pull never --label "aegisflow.install=$install" --network host --read-only \
         --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --cpus 4 --memory 4g --memory-swap 4g --user "$(id -u):$(id -g)" \
-        --group-add "$(stat -c %g /var/run/docker.sock)" --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock \
+        --group-add "${YUCREW_DOCKER_GID:-$(stat -c %g /var/run/docker.sock)}" --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock \
         --mount "type=bind,src=$home,dst=$home,readonly" "${mounts[@]}" \
         --entrypoint python "$YUCREW_BACKEND_IMAGE" /opt/aegisflow/deploy/home-admin.py --home-override "$home" > "$home/tools.json.tmp" || return
     mv "$home/tools.json.tmp" "$home/tools.json"
@@ -239,7 +355,107 @@ update() {
     rm "$home/update-state"
     trap - EXIT INT TERM
 }
+prepare_home() {
+        for name in data secrets backups postgres caddy; do
+            [[ ! -L $home/$name ]] || fail home_symlink
+            mkdir -p "$home/$name"
+            [[ $(stat -c %u "$home/$name") == "$(id -u)" && $(stat -c %a "$home/$name") == 700 ]] || fail folder_permissions
+        done
+        for name in db-password key database-url; do
+            [[ ! -L $home/secrets/$name ]] || fail secret_symlink
+            if [[ -e $home/secrets/$name ]]; then
+                [[ $(stat -c %u "$home/secrets/$name") == "$(id -u)" && $(stat -c %a "$home/secrets/$name") == 600 ]] || fail secret_permissions
+            fi
+        done
+        export YUCREW_DB_NAME=${YUCREW_DB_NAME:-aegisflow}
+        [[ $YUCREW_DB_NAME == aegisflow || $YUCREW_DB_NAME == aegisflow_test ]] || fail database_name_invalid
+        for name in db-password key; do
+            if [[ ! -f $home/secrets/$name ]]; then od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$home/secrets/$name"; fi
+        done
+        if [[ ! -f $home/secrets/database-url ]]; then
+            printf 'postgresql+psycopg://aegisflow:%s@127.0.0.1:%s/%s\n' "$(cat "$home/secrets/db-password")" "$YUCREW_DB_PORT" "$YUCREW_DB_NAME" > "$home/secrets/database-url"
+        fi
+}
+doctor() {
+        result=0
+        check() {
+            local code=$1 fix=$2; shift 2
+            if "$@" >/dev/null 2>&1; then printf '%s: ok; %s\n' "$code" "$fix"
+            else printf '%s: blocked; %s\n' "$code" "$fix"; result=1; fi
+        }
+        check docker 'khởi động Docker, kiểm quyền socket' docker info
+        check compose 'dùng Compose plugin từ 2.24' compose_supported
+        check architecture 'dùng Ubuntu amd64' test "$(uname -m)" = x86_64
+        check disk 'cần trống ít nhất 5 GiB trước build' test "$(df -Pk "$home" | awk 'NR==2 {print $4}')" -ge 5242880
+        check path-length 'chọn YUCREW_HOME ngắn hơn' test "${#home}" -lt 50
+        check mounts 'sửa config, symlink, quyền hoặc socket; chạy install' tools
+        if [[ -n $revision ]]; then YUCREW_INSTALL="$install" compose run --rm -T --no-deps --volume "$home:$home:ro" -e "YUCREW_INSTALL=$install" --entrypoint python worker /opt/aegisflow/deploy/home-admin.py --doctor "$home" || result=1; fi
+        return "$result"
+
+}
+adopt_mark() { printf '%s\n' "$1" > "$home/adopt-state.tmp"; mv "$home/adopt-state.tmp" "$home/adopt-state"; }
+adopt_run() {
+    docker run --rm --pull never --label "aegisflow.install=$install" --label aegisflow.role=adopt --network host \
+        --user "$(id -u):$(id -g)" --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --pids-limit 512 --cpus 4 --memory 4g --memory-swap 4g --tmpfs /tmp \
+        --mount "type=bind,src=$old,dst=$old,readonly" --mount "type=bind,src=$home,dst=$home" \
+        "${config_mount[@]}" --entrypoint python "$YUCREW_BACKEND_IMAGE" -m aegisflow.admin.adopt --old "$old" --home "$home" --execution "$adopt_execution" "${config_args[@]}"
+}
+adopt_finish() {
+    printf 'https://console.yucrew.localhost:%s/login\n' "$YUCREW_CONSOLE_PORT"
+    printf 'Kiểm tra project, blob, đăng nhập CLI, GitHub và trạng thái tạm dừng trước khi nhận việc.\n'
+    printf 'Không chạy hai bản cùng lúc; đăng nhập hoặc làm mới token ở bản mới có thể khiến bản cũ cần đăng nhập lại.\n'
+    printf 'Quay lại: YUCREW_HOME=%s ./yucrew stop; sau đó khởi động PostgreSQL, API, worker, web và Caddy cũ.\n' "$home"
+}
+adopt() {
+    if ((adopt_complete)); then doctor; adopt_finish; return; fi
+    if ((again)); then
+        # Chỉ xóa tên do adopt tạo, giữ nguyên khóa đang giữ.
+        for name in data secrets backups postgres caddy releases login certification adopt.tmp; do rm -rf -- "${home:?}/$name"; done
+        rm -f -- "$home"/{config,compose-vars,tools.json,tools.json.tmp,revision,branch,.aegisflow-home.tmp,adopt-state.tmp,github-token,compose-vars.tmp}
+        revision=
+    fi
+    adopt_mark preparing
+    printf '%s\n' "$install" > "$home/.aegisflow-home.tmp"
+    mv "$home/.aegisflow-home.tmp" "$home/.aegisflow-home"
+    execution=$adopt_execution
+    export YUCREW_EXECUTION=$execution
+    export YUCREW_DB_PORT=${YUCREW_DB_PORT:-55432} YUCREW_API_PORT=${YUCREW_API_PORT:-18100}
+    export YUCREW_WEB_PORT=${YUCREW_WEB_PORT:-13100} YUCREW_CONSOLE_PORT=${YUCREW_CONSOLE_PORT:-18443}
+    export YUCREW_PREVIEW_PORT=${YUCREW_PREVIEW_PORT:-18102} YUCREW_PREVIEW_HTTPS_PORT=${YUCREW_PREVIEW_HTTPS_PORT:-18444}
+    prepare_home
+    cp -- "$old/secrets/key" "$home/secrets/key"
+    chmod 600 "$home/secrets/key"
+    docker info >/dev/null
+    compose_supported || fail compose_version_requires_2_24
+    revision=$(git -C "$root" rev-parse HEAD)
+    adopt_mark building
+    build "$revision"
+    release "$revision"
+    export YUCREW_BACKEND_IMAGE="aegisflow-backend:$install-$revision" YUCREW_WEB_IMAGE="aegisflow-web:$install-$revision"
+    # Namespace host có thể ánh xạ GID socket; chỉ lấy metadata từ hộp cùng bản cài.
+    adopt_gid=$(docker run --rm --pull never --label "aegisflow.install=$install" --label aegisflow.role=adopt --network none \
+        --pids-limit 32 --cpus 0.25 --memory 64m --memory-swap 64m \
+        --user "$(id -u):$(id -g)" --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock,readonly \
+        --entrypoint stat "$YUCREW_BACKEND_IMAGE" -c %g /var/run/docker.sock)
+    [[ $adopt_gid =~ ^[0-9]+$ ]] || fail adopt_socket_invalid
+    write_vars
+    printf '%s\n' "$revision" > "$revision_file"
+    git -C "$root" branch --show-current > "$home/branch"
+    adopt_mark database
+    compose up --detach --wait db
+    adopt_run
+    tools
+    adopt_mark starting
+    up
+    adopt_mark doctor
+    doctor || fail adopt_doctor_failed
+    adopt_mark done
+    adopt_finish
+}
 case $command in
+    adopt) adopt ;;
     install)
         [[ ! -f $home/update-state ]] || fail update_pending_use_start
         if [[ -n $revision ]]; then
@@ -261,25 +477,7 @@ case $command in
         export YUCREW_DB_PORT=${YUCREW_DB_PORT:-55432} YUCREW_API_PORT=${YUCREW_API_PORT:-18100}
         export YUCREW_WEB_PORT=${YUCREW_WEB_PORT:-13100} YUCREW_CONSOLE_PORT=${YUCREW_CONSOLE_PORT:-18443}
         export YUCREW_PREVIEW_PORT=${YUCREW_PREVIEW_PORT:-18102} YUCREW_PREVIEW_HTTPS_PORT=${YUCREW_PREVIEW_HTTPS_PORT:-18444}
-        for name in data secrets backups postgres caddy; do
-            [[ ! -L $home/$name ]] || fail home_symlink
-            mkdir -p "$home/$name"
-            [[ $(stat -c %u "$home/$name") == "$(id -u)" && $(stat -c %a "$home/$name") == 700 ]] || fail folder_permissions
-        done
-        for name in db-password key database-url; do
-            [[ ! -L $home/secrets/$name ]] || fail secret_symlink
-            if [[ -e $home/secrets/$name ]]; then
-                [[ $(stat -c %u "$home/secrets/$name") == "$(id -u)" && $(stat -c %a "$home/secrets/$name") == 600 ]] || fail secret_permissions
-            fi
-        done
-        export YUCREW_DB_NAME=${YUCREW_DB_NAME:-aegisflow}
-        [[ $YUCREW_DB_NAME == aegisflow || $YUCREW_DB_NAME == aegisflow_test ]] || fail database_name_invalid
-        for name in db-password key; do
-            if [[ ! -f $home/secrets/$name ]]; then od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$home/secrets/$name"; fi
-        done
-        if [[ ! -f $home/secrets/database-url ]]; then
-            printf 'postgresql+psycopg://aegisflow:%s@127.0.0.1:%s/%s\n' "$(cat "$home/secrets/db-password")" "$YUCREW_DB_PORT" "$YUCREW_DB_NAME" > "$home/secrets/database-url"
-        fi
+        prepare_home
         if [[ -f $home/config && $# == 2 ]]; then
             awk -v mode="$execution" '$0 !~ /^YUCREW_EXECUTION=/ {print} END {print "YUCREW_EXECUTION=" mode}' "$home/config" > "$home/config.tmp"
             mv "$home/config.tmp" "$home/config"
@@ -329,21 +527,7 @@ case $command in
         up ;;
     update) update ;;
     admin) admin "$@" ;;
-    doctor)
-        result=0
-        check() {
-            local code=$1 fix=$2; shift 2
-            if "$@" >/dev/null 2>&1; then printf '%s: ok; %s\n' "$code" "$fix"
-            else printf '%s: blocked; %s\n' "$code" "$fix"; result=1; fi
-        }
-        check docker 'khởi động Docker, kiểm quyền socket' docker info
-        check compose 'dùng Compose plugin từ 2.24' compose_supported
-        check architecture 'dùng Ubuntu amd64' test "$(uname -m)" = x86_64
-        check disk 'cần trống ít nhất 5 GiB trước build' test "$(df -Pk "$home" | awk 'NR==2 {print $4}')" -ge 5242880
-        check path-length 'chọn YUCREW_HOME ngắn hơn' test "${#home}" -lt 50
-        check mounts 'sửa config, symlink, quyền hoặc socket; chạy install' tools
-        if [[ -n $revision ]]; then YUCREW_INSTALL="$install" compose run --rm -T --no-deps --volume "$home:$home:ro" -e "YUCREW_INSTALL=$install" --entrypoint python worker /opt/aegisflow/deploy/home-admin.py --doctor "$home" || result=1; fi
-        exit "$result" ;;
+    doctor) doctor ;;
     certify|enable)
         [[ $# == 1 && $1 =~ ^(claude|codex)$ ]] || fail cli_invalid
         cli=$1

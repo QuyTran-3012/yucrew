@@ -39,7 +39,7 @@ const snapshot = (streamSeq: number) => ({
   prChecks: [],
 });
 
-function harness(responses: Response[] = []) {
+function harness(responses: Response[] = [], onSessionEnded?: () => void) {
   const sources: FakeEventSource[] = [];
   const fetcher = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
     const path = new URL(String(input)).pathname;
@@ -55,11 +55,30 @@ function harness(responses: Response[] = []) {
       return source;
     },
     online: () => true,
+    onSessionEnded,
   });
   return { client, fetcher, sources };
 }
 
 describe("API StudioClient", () => {
+  it.each([
+    ["invalid_credentials", 401, 0],
+    ["unauthorized", 401, 1],
+    ["login_throttled", 429, 0],
+  ])("tells a wrong password from an ended session: %s", async (code, status, ended) => {
+    const onSessionEnded = vi.fn();
+    const h = harness([Response.json({ code }, { status })], onSessionEnded);
+    await expect(
+      h.client.changePasswordLogin({
+        required: false,
+        password: "typed",
+        revision: 0,
+        etag: '"e"',
+        idempotencyKey: "k",
+      }),
+    ).rejects.toMatchObject({ code });
+    expect(onSessionEnded).toHaveBeenCalledTimes(ended);
+  });
   it("reads and writes design threads with revision and precondition", async () => {
     const h = harness([
       Response.json([]),

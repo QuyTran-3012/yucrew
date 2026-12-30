@@ -24,6 +24,10 @@ Khi khởi động lại dịch vụ xử lý có việc đang chạy, đọc c�
 
 Mở **Cài đặt** để đổi múi giờ, ngôn ngữ mặc định, hạn mức và các tính năng được phép; **Về mặc định** khôi phục giá trị mặc định sau khi xác nhận. Múi giờ dùng để tính hạn mức theo ngày. Model tự động được đặt ở **Phân công**. Những tùy chọn có ảnh hưởng lớn chỉ hiển thị để xem; trang không hiện khóa bí mật hay đường dẫn trên máy. Xem thêm [Chi phí và hạn mức](cost-and-limits.md).
 
+## Đăng nhập trên máy cá nhân
+
+Trong Cài đặt, tắt **Đăng nhập bằng mật khẩu** bằng mật khẩu hiện tại để mở YuCrew trực tiếp trên máy này. Bất kỳ người hoặc chương trình nào trên máy đều có thể mở YuCrew khi tính năng tắt. Bật lại để thu hồi các phiên không dùng mật khẩu. Tại terminal, dùng `./yucrew admin password-login off`, `on` hoặc `status` để đổi hoặc xem trạng thái. Phiên đăng nhập có thời hạn tối đa 30 ngày và hết hạn sau 30 ngày không hoạt động. Qua proxy khác hoặc tên miền công khai luôn cần mật khẩu.
+
 ## Sao lưu, khôi phục và cập nhật
 
 Giữ bản sao lưu và khóa khôi phục ở nơi an toàn riêng với máy đang chạy. Bản sao lưu cùng ổ không bảo vệ khi ổ hỏng và không chứa thông tin đăng nhập tài khoản. Sau khi khôi phục, dịch vụ giữ trạng thái tạm dừng; kiểm tra dữ liệu và kết nối lại tài khoản trước khi tiếp tục.
@@ -219,3 +223,78 @@ backup/restore, cập nhật hai commit và migration lỗi, rồi gỡ trong `f
 Test này cần Docker socket dùng được từ container và Chrome; nếu sandbox
 không cho bind socket/cổng, phải chạy ngoài sandbox. Không coi test giả là
 bằng chứng toàn bộ stack đã chạy thật. Không prune và không dọn theo tên chung.
+
+## Chuyển từ bản chạy trực tiếp
+
+Dừng API, worker, web và Caddy của bản cũ; giữ PostgreSQL cũ hoạt động để chụp bản sao chỉ đọc. Hoàn tất mọi stage, preview và runtime chưa xác nhận trước khi chuyển. Cần giữ môi trường Python của mã đang chuyển tại `backend/.venv` (cùng các phụ thuộc của backend) để tiền kiểm chỉ đọc trước khi tạo home; thiếu môi trường này lệnh trả `adopt_preflight_python_missing`, không tự cài gói. Dùng thư mục mới trống, quyền `0700`; không dùng thư mục bản cũ làm `YUCREW_HOME`. `install` vẫn từ chối thư mục bản cũ.
+
+```bash
+YUCREW_HOME=/duong-dan/ban-moi ./yucrew adopt /duong-dan/ban-cu
+# Chọn CLI thật khi cấu hình công cụ đã sẵn sàng:
+YUCREW_HOME=/duong-dan/ban-moi ./yucrew adopt /duong-dan/ban-cu --execution claude
+# Nhập thêm cấu hình không bí mật từ tệp KEY=VALUE do chủ sở hữu tạo:
+YUCREW_HOME=/duong-dan/ban-moi ./yucrew adopt /duong-dan/ban-cu --config /duong-dan/cau-hinh
+```
+
+Tệp `--config` thuộc người chạy, có quyền `0600` hoặc `0644`, không phải symlink. Các giá trị trong tệp ghi đè cấu hình không bí mật từ bản cũ; khóa không hỗ trợ bị từ chối bằng `adopt_config_unknown: <tên khóa>`, giá trị có dấu hiệu bí mật trả `adopt_config_invalid`. Đọc được cả tiền tố `AEGISFLOW_` của bản cũ, nhưng chỉ ghi `YUCREW_` vào bản mới. Không ghi bí mật vào tệp này.
+
+Các khóa được mang qua gồm `YUCREW_GITHUB`, `YUCREW_DEPENDENCIES`, `YUCREW_KNOWLEDGE`, `YUCREW_CLAUDE_PATH`, `YUCREW_CODEX_PATH`, `YUCREW_CODEX_MODEL_CHEAP`, `YUCREW_CODEX_MODEL_STRONG`, `YUCREW_GITLEAKS_PATH`, `YUCREW_SEMGREP_VENV`, `YUCREW_LIBRARY_TOOLS` và nhóm trình duyệt `YUCREW_BROWSER_CHROME`, `YUCREW_BROWSER_NODE`, `YUCREW_BROWSER_PLAYWRIGHT`, `YUCREW_BROWSER_AXE`, `YUCREW_BROWSER_FONTS`. Các khóa trình duyệt khác không được hỗ trợ. Đường dẫn công cụ đi qua bước `tools`, gắn chỉ đọc vào worker và preview; CLI phải có chứng nhận phù hợp trước khi nhận việc.
+
+Riêng cây `data/sha256` chấp nhận quyền nhóm đọc và setgid (thường là thư mục `2750`, file `0640`), miễn nhóm không được ghi và người khác không được đọc/ghi. Bản sao dùng thư mục `0700`, file `0600`; các thành phần khác vẫn cần quyền riêng tư như trước. Đối chiếu số hàng hoàn tất trước bước Compose nhập và duyệt Library đi kèm với actor `yucrew-installation`. Con trỏ phiên bản Agent Registry đã chọn ở bản cũ được giữ nguyên, kể cả khi khác phiên bản đi kèm mã mới.
+
+Ví dụ giữ cổng cũ khi chúng đã được giải phóng: `YUCREW_CONSOLE_PORT=8443 YUCREW_API_PORT=8110 YUCREW_PREVIEW_PORT=8112 YUCREW_WEB_PORT=3110 YUCREW_HOME=/duong-dan/ban-moi ./yucrew adopt /duong-dan/ban-cu`. Muốn giữ địa chỉ console, đặt các biến cổng `YUCREW_CONSOLE_PORT`, `YUCREW_API_PORT`, `YUCREW_PREVIEW_PORT`, `YUCREW_WEB_PORT` tương ứng cổng cũ trước khi chạy; PostgreSQL mới phải dùng cổng khác PostgreSQL cũ. Công cụ host được nhập qua `config` và kiểm qua `tools`. Không đưa mật khẩu vào biến môi trường hay dòng lệnh.
+
+Trước khi ghi home mới, lệnh từ chối nguồn thiếu thành phần hoặc sai quyền, tiến trình API/worker còn sống (kể cả không có pidfile), khóa worker đang giữ, stage/sandbox/runtime hoặc thao tác đăng nhập chưa đóng, thiếu dung lượng (hai lần tổng dữ liệu/DB cộng 5 GiB dự phòng như `doctor`) và schema mới hơn mã. Lệnh tạo mật khẩu DB mới, giữ khóa cũ và `data/runtime/box.key`, dump cùng snapshot chỉ đọc, đối chiếu số hàng trước/sau migration, digest blob và thử giải mã từng loại hộp đang có. Đường dẫn `repository_binding.clone_path`, file `.git`, `worktrees/*/gitdir`, `commondir`, `core.worktree` và `objects/info/alternates` đổi sang bản mới. Các symlink nội bộ trong dữ liệu, login và backup cũng đổi đích sang bản sao; không đi theo symlink để đọc file. `runtime/install-id` nhận tên bản cài mới; `certification/` được chuyển bằng bản sao vào `data/certification/`. Nội dung chứng cứ, báo cáo chứng nhận và audit giữ nguyên. Thư mục đăng nhập được sao chép nguyên dạng, không phân tích file đăng nhập. Phiên web bị thu hồi; chỉ credential thiếu cần đăng nhập hoặc lưu lại.
+
+Mã khôi phục chủ cũ được giữ ở `secrets/owner-recovery` trong bản mới. Bản mới khởi động **tạm dừng**. Kiểm `doctor`, project/repository, hai phía dữ liệu, blob, tài khoản CLI và quyền GitHub trước khi `admin service-resume --github-checked`. Xem các dòng `paths.rewritten`, `paths.preserved` và `key.*: yes/no`; dòng `signin.restored` nêu nhãn tài khoản đã che bí mật cần đăng nhập lại. Giữ file khôi phục chủ và tin cậy chứng chỉ Caddy mới nếu cần.
+
+Nếu bị gián đoạn trước khi tạo home hoặc mới có khóa/trạng thái `preparing` chưa ghi định danh, `--again` bắt đầu lại mà không xóa dữ liệu. Nếu bị gián đoạn, xem `adopt-state`, sửa nguyên nhân rồi chạy lại cùng lệnh với `--again`. Chỉ nhận `--again` khi có dấu bản cài và trạng thái adopt; nếu đã `done`, chỉ chạy lại `doctor`, không xóa dữ liệu; `YUCREW_INSTALL`, nếu đặt, phải trùng tên đã ghi trong dấu bản cài. Với pha chưa hoàn tất, lệnh dừng đúng bản Compose đó cùng helper adopt còn sót, rồi xóa các tên do adopt tạo trong thư mục mới, không đụng nguồn. Không dùng thư mục mới để chứa dữ liệu khác trong khi chuyển.
+
+Để quay lại: `YUCREW_HOME=/duong-dan/ban-moi ./yucrew stop`, rồi khởi động PostgreSQL cũ từ đúng container/volume cũ nếu đã dừng, sau đó API, worker, web và Caddy cũ. Không chạy hai bản cùng lúc. Việc đăng nhập hoặc làm mới token ở bản mới có thể làm token của bản cũ hết hiệu lực; sau khi quay lại, tài khoản có thể cần đăng nhập lại. So dump database và digest blob với bản trước chuyển trước khi cho nhận việc. Database, volume, khóa, đăng nhập và dữ liệu nguồn không bị sửa, di chuyển hoặc xóa. Mọi thay đổi phát sinh sau khi mở lại bản mới không tự đồng bộ về bản cũ; đối soát GitHub trước khi chạy tiếp.
+
+### Cách ly khi worker chạy trong Docker
+
+Worker và dịch vụ preview giữ socket Docker để tạo hộp ngang hàng. Socket và
+quyền mạng host không được truyền vào hộp của agent. Bộ kiểm S2 mở stage thật
+với CLI/model giả; từng probe có đối chứng mở đúng một lớp bảo vệ.
+
+| Hộp / đích | Có thể tới | Lớp chặn phần còn lại |
+|---|---|---|
+| Sandbox, checks, scan | Workspace được cấp; scratch riêng khi cần | Mount tối thiểu, PID namespace; mạng `none` |
+| Controller | Broker, model qua proxy, thư mục đăng nhập được cấp | Mount tối thiểu; mạng request `internal`, gateway `isolated` |
+| Cài dependency | Registry được duyệt qua proxy, volume dependency | Mạng nội bộ; proxy kiểm host/port và địa chỉ riêng tư |
+| Browser, app preview, relay preview | App cùng mạng, workspace hoặc job/kết quả/socket relay riêng | Mạng nội bộ `isolated`, mount đúng lượt |
+| Proxy egress | Internet trực tiếp để chuyển tiếp đích được duyệt | Chỉ chạy mã proxy sản phẩm; allowlist và kiểm địa chỉ riêng tư cho lưu lượng qua proxy |
+| Mọi hộp agent | Không có socket Docker, khóa mã hóa, URL DB, home chủ máy, dữ liệu hay `/tmp` của worker, môi trường tiến trình ngoài hộp | Không gắn nguồn đó; namespace PID; quyền file |
+| Mọi hộp agent → host | Không tới DB/API/web/preview/đăng nhập OAuth bind loopback; không tới request khác | Bind loopback phía host; mạng tách theo request; gateway `isolated` |
+| Mọi hộp agent → metadata | Không được phép qua proxy | Kiểm IP sau phân giải DNS, từ chối địa chỉ riêng/link-local |
+| Mọi hộp | Không thêm quyền, capability, thiết bị hay ghi root filesystem; giới hạn PID/RAM | UID thường, `no-new-privileges`, `cap-drop=ALL`, root chỉ đọc, cgroup |
+
+Proxy có egress nên có thể tới listener bind `0.0.0.0` trên host; các dịch vụ
+chủ máy cần giữ bind loopback. Proxy không giữ đăng nhập hoặc file dự án.
+Worker được phép đọc đúng dữ liệu/secret đã gắn, chạy UID thường với root chỉ
+đọc và không capability; giá trị secret không nằm trong `docker inspect`.
+
+Ma trận probe / lớp / đối chứng / kết quả được lưu trong thuộc tính pytest
+`worker-isolation`; mã `weakening-red` chỉ được ghi sau khi chính assertion
+ban đầu đã đỏ. Thiếu đối chứng của một hộp làm cả bài kiểm thất bại.
+
+| Probe | Lớp | Làm yếu đúng lớp | Kết quả cần đạt |
+|---|---|---|---|
+| Mở hai đường socket, dữ liệu, login, khóa, URL DB, home, tmp worker và file request khác | Mount tối thiểu | Gắn riêng từng nguồn vào cùng đích | Chặn → đọc/kết nối được; controller chỉ được thấy login đã cấp |
+| Đọc environ của worker và các hộp khác | PID namespace | Chỉ đổi sang PID host, dùng tiến trình đối chứng cùng UID | Chặn → đọc được |
+| TCP tới DB/API/web/preview/OAuth qua loopback, từng gateway và từng IP LAN | Network namespace, bind loopback, gateway isolated, internal | Đổi sang host; đổi bind; đổi riêng gateway mode; bỏ riêng internal trên cùng mode | Chặn → kết nối được tới listener của bài kiểm |
+| TCP tới hộp request khác | Mạng riêng theo request | Chỉ nối thêm mạng request đối chứng | Chặn → kết nối được |
+| Metadata và Internet trực tiếp | Không có đường mạng ra ngoài | Nối mạng đích giả có cùng IP, không gửi dữ liệu ra Internet | Chặn → kết nối được; proxy egress là ngoại lệ tin cậy |
+| CONNECT tới IP riêng và host ngoài allowlist | Proxy kiểm IP và host/port | Chỉ bật allow_private hoặc thêm host vào allowlist | HTTP 403 → 200 với server giả |
+| Ghi root, raw socket, mknod, setuid và cờ no-new-privileges | Root chỉ đọc, cap-drop, UID thường, no-new-privileges | Bỏ riêng từng cờ; raw socket/mknod có đối chứng UID 0 ở cả hai phía | Chặn/cờ đúng → assertion đỏ |
+| Fork và cấp phát quá trần | Cgroup PID/RAM | Tăng riêng một trần, vẫn thử theo trần ban đầu | EAGAIN/OOM → vượt được trần cũ |
+| Mount và inspect của worker/preview service | Danh sách mount, mount secret chỉ đọc, secret qua file | Thêm mount; bật ghi từng mount; thêm canary vào env | Assertion đỏ; không in giá trị secret |
+
+Các cổng host đều do bài kiểm tự chọn và giữ listener sống đến hết đối chứng;
+từng địa chỉ LAN có đối chứng dương từ mạng host, listener chịu được 16 kết
+nối chờ đồng thời để tránh báo chặn giả khi probe nối dồn nhiều địa chỉ.
+Tên OAuth-1455 mô tả dịch vụ, không chiếm cổng đăng nhập đang dùng. Hộp Node
+được gắn riêng Python và thư viện chuẩn chỉ đọc để dùng cùng probe. Hộp phụ
+được mở tuần tự bằng hàm sản phẩm trong khi stage gốc còn sống; không chạy
+thêm worker tranh database. Không cần tài khoản hay dịch vụ Internet thật.

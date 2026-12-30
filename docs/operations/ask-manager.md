@@ -108,3 +108,5 @@ Cách chốt: mở trang usage của nhà cung cấp, tìm lượt gọi theo gi
 - không tra được thì bấm **Nhận toàn bộ số đang giữ**, hệ thống tính bằng đúng số đó.
 
 Lần chốt được ghi vào nhật ký thay đổi với tên người làm.
+
+Xử lý lỗi trong luồng chạy: xem [Manager tự xử lý lỗi](manager.md).

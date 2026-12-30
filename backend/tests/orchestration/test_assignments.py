@@ -478,7 +478,9 @@ def test_wait_and_refusal_decisions_store_assignment(engine, db, run_seed, state
 
             request = conn.execute(select(t.request)).one()
             stage_run = conn.execute(select(t.stage_run).where(t.stage_run.c.id == run)).one()
-            wait = s.Wait.model_validate({k: v for k, v in decision.after.items() if k != "rule_version"})
+            assert decision.after["allowed"] is False
+            recorded = {k: v for k, v in decision.after.items() if k not in ("rule_version", "allowed")}
+            wait = s.Wait.model_validate(recorded)
             for index, changes in enumerate(
                 (
                     {"assignment_version": "changed"},

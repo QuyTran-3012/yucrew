@@ -52,6 +52,7 @@ it("recovers after an unreachable service and shares both languages", async () =
   localStorage.setItem("aegisflow.locale", "en");
   const fetcher = vi
     .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ available: false }), { status: 200 }))
     .mockRejectedValueOnce(new Error("offline"))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", fetcher);
@@ -68,7 +69,7 @@ it("recovers after an unreachable service and shares both languages", async () =
   expect(localStorage.getItem("aegisflow.locale")).toBe("vi");
   fireEvent.change(screen.getByLabelText("Mật khẩu"), { target: { value: "value" } });
   fireEvent.click(screen.getByRole("button", { name: "Đăng nhập" }));
-  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
   vi.unstubAllGlobals();
   localStorage.clear();
 });
@@ -96,5 +97,44 @@ it("ends the countdown and enables a filled form", async () => {
   expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
   expect(screen.getByRole("status")).toHaveTextContent("try again now");
   vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("opens a local session automatically and safely follows next", async () => {
+  history.replaceState(null, "", "/login?next=%2Frequests");
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ available: true }), { status: 200 }))
+    .mockResolvedValueOnce(new Response("{}", { status: 200 }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<LoginForm />);
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith("/requests"));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  vi.unstubAllGlobals();
+});
+
+it("offers a button after sign-out and falls back if local sign-in fails", async () => {
+  sessionStorage.setItem("yucrew.signed-out", "1");
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ available: true }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<LoginForm />);
+  fireEvent.click(await screen.findByRole("button", { name: "Open YuCrew" }));
+  expect(await screen.findByLabelText("Password")).toBeVisible();
+  vi.unstubAllGlobals();
+});
+
+it("falls back to the password form when automatic sign-in fails", async () => {
+  sessionStorage.clear();
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ available: true }), { status: 200 }))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }));
+  vi.stubGlobal("fetch", fetcher);
+  render(<LoginForm />);
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  expect(screen.getByLabelText("Password")).toBeVisible();
   vi.unstubAllGlobals();
 });

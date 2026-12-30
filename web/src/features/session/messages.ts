@@ -1,4 +1,5 @@
 export const en = {
+  "session.open": "Open YuCrew",
   "session.password": "Password",
   "session.signIn": "Sign in",
   "session.invalid": "Incorrect password",
@@ -8,6 +9,7 @@ export const en = {
   "session.waitEnd": "You can try again now.",
 };
 export const vi = {
+  "session.open": "Vào YuCrew",
   "session.password": "Mật khẩu",
   "session.signIn": "Đăng nhập",
   "session.invalid": "Mật khẩu không đúng",

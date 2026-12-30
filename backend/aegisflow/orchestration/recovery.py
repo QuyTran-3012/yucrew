@@ -1,10 +1,12 @@
 """Thu hồi lượt mồ côi, quan sát ngoài giao dịch rồi quyết định đúng một lần."""
 
+import logging
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from sqlalchemy import Connection, Engine, Row, and_, exists, insert, or_, select, update
+from sqlalchemy.exc import SQLAlchemyError
 
 from aegisflow.api.decisions import change
 from aegisflow.contracts.base import Contract
@@ -81,6 +83,24 @@ class RecoveryDecision(Contract):
 
 type Probe = Callable[[ExpiredLease], Observations]
 type Lookup = Callable[[Row[Any]], tuple[Literal["confirmed", "failed", "unknown"], dict | None]]
+
+log = logging.getLogger(__name__)
+
+
+def prepare_release(engine, project_id, request_id, registry, policy, resolver):
+    from aegisflow.orchestration.agent_runtime import prepare_registry
+
+    if registry is None or policy is None:
+        return None
+    try:
+        prepared = prepare_registry(engine, project_id, request_id, registry, resolver)
+    except SQLAlchemyError:
+        raise
+    except Exception:
+        return None
+    if prepared is not None and prepared[0] is not None and resolver is None:
+        return None
+    return prepared
 
 
 def _step(conn: Connection, expired: ExpiredLease, step: str):
@@ -312,7 +332,15 @@ def recover(
         return result
 
 
-def reconcile_operations(engine: Engine, lookup: Lookup, *, now: datetime | None = None) -> int:
+def reconcile_operations(
+    engine: Engine,
+    lookup: Lookup,
+    *,
+    registry: Registry | None = None,
+    policy: EnginePolicy | None = None,
+    resolver=None,
+    now: datetime | None = None,
+) -> int:
     """Đối soát ngoài giao dịch; chỉ cập nhật thao tác chưa được giải quyết."""
     active = exists(
         select(1)
@@ -340,12 +368,17 @@ def reconcile_operations(engine: Engine, lookup: Lookup, *, now: datetime | None
             )
             .order_by(t.external_operation.c.project_id, t.external_operation.c.id)
         ).all()
+    from aegisflow.orchestration.claim import _REGISTRY
+
     settled = 0
     for operation in operations:
         try:
             status, receipt = lookup(operation)
         except Exception:
             continue
+        prepared = prepare_release(
+            engine, operation.project_id, operation.request_id, registry or _REGISTRY, policy, resolver
+        )
         with engine.begin() as conn:
             conn.execute(
                 select(t.request.c.id)
@@ -375,38 +408,86 @@ def reconcile_operations(engine: Engine, lookup: Lookup, *, now: datetime | None
             )
             if status != "unknown":
                 settled += 1
-                _release(conn, operation.project_id, operation.request_id)
+                _release(
+                    conn,
+                    operation.project_id,
+                    operation.request_id,
+                    prepared=prepared,
+                    policy=policy or EnginePolicy(),
+                    now=now,
+                )
     return settled
 
 
-def _release(conn: Connection, project_id: str, request_id: str) -> None:
-    """Hết thao tác treo và tiến trình cũ đã dừng thì chủ sở hữu được phép thử lại."""
+def release_waiting(
+    engine: Engine, *, registry: Registry | None, policy: EnginePolicy | None, resolver=None, now=None
+) -> int:
+    from aegisflow.orchestration.release import unresolved
+
+    with engine.connect() as conn:
+        waiting = conn.execute(
+            select(t.request.c.project_id, t.request.c.id)
+            .where(
+                t.request.c.status == "blocked",
+                t.request.c.blocked_reason == "reconciliation_required",
+                ~unresolved(t.request.c.project_id, t.request.c.id),
+            )
+            .order_by(t.request.c.project_id, t.request.c.id)
+            .limit(50)
+        ).all()
+    count = 0
+    for project_id, request_id in waiting:
+        try:
+            prepared = prepare_release(engine, project_id, request_id, registry, policy, resolver)
+            with engine.begin() as conn:
+                count += bool(
+                    _release(
+                        conn,
+                        project_id,
+                        request_id,
+                        prepared=prepared,
+                        policy=policy or EnginePolicy(),
+                        now=now,
+                    )
+                )
+        except SQLAlchemyError as exc:
+            log.warning("release_waiting: %s", type(exc).__name__)
+    return count
+
+
+def _release(
+    conn: Connection,
+    project_id: str,
+    request_id: str,
+    *,
+    prepared,
+    policy: EnginePolicy,
+    now: datetime | None = None,
+) -> bool | None:
+    from aegisflow.orchestration.release import release
+
+    pin, registry = prepared if prepared is not None else (None, None)
     row = conn.execute(
         select(t.request)
         .where(t.request.c.project_id == project_id, t.request.c.id == request_id)
         .with_for_update()
-    ).one()
-    if row.blocked_reason != "reconciliation_required":
-        return
-    pending = exists().where(
-        t.external_operation.c.project_id == project_id,
-        t.external_operation.c.request_id == request_id,
-        t.external_operation.c.status.in_(("intended", "unknown")),
-    )
-    confirmed = exists().where(
-        t.runtime_attempt.c.project_id == t.attempt.c.project_id,
-        t.runtime_attempt.c.attempt_id == t.attempt.c.id,
-        t.runtime_attempt.c.closed_at.is_not(None),
-        t.runtime_attempt.c.extinction == "confirmed",
-    )
-    alive = exists().where(
-        t.recovery_step.c.project_id == project_id,
-        t.recovery_step.c.attempt_id == t.attempt.c.id,
-        t.attempt.c.project_id == project_id,
-        t.attempt.c.request_id == request_id,
-        t.recovery_step.c.step == "process",
-        t.recovery_step.c.result["status"].astext != "stopped",
-        ~confirmed,
-    )
-    if not conn.scalar(select(or_(pending, alive))):
-        change(conn, t.request, row, blocked_reason=ErrorKind.CRASH.value)
+    ).one_or_none()
+    if row is not None:
+        try:
+            with conn.begin_nested():
+                return release(
+                    conn,
+                    row,
+                    registry=registry if row.agent_version == pin else None,
+                    policy=policy,
+                    now=_time(conn, now),
+                )
+        except SQLAlchemyError:
+            raise
+        except Exception:
+            if row.status == "blocked" and row.blocked_reason == "reconciliation_required":
+                from aegisflow.api.decisions import change
+
+                change(conn, t.request, row, blocked_reason="crash", updated_at=_time(conn, now))
+                return True
+    return False

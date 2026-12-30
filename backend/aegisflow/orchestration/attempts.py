@@ -210,7 +210,8 @@ def authorize_extra_attempt(
         rule="extra_attempt."
         + (cause if cause in (*_LIMITS, "owner", "manager", "quota") else "not_retryable"),
         before={"extra_attempts": before},
-        after={"extra_attempts": total} | ({"grant_ordinal": ordinal} if ordinal is not None else {}),
+        after={"extra_attempts": total, "allowed": isinstance(result, Grant)}
+        | ({"grant_ordinal": ordinal} if ordinal is not None else {}),
         event_key=event_key,
         cause=cause if cause in (*_LIMITS, "owner", "manager", "quota") else "not_retryable",
         action="granted" if isinstance(result, Grant) else result.reason,

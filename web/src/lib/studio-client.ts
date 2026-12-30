@@ -522,6 +522,14 @@ export interface StudioClient
   now?(): string;
   runtime(): Promise<RuntimeView>;
   settings(): Promise<SettingsView>;
+  passwordLogin(): Promise<{ required: boolean; revision: number; etag: string }>;
+  changePasswordLogin(input: {
+    required: boolean;
+    password?: string;
+    revision: number;
+    etag: string;
+    idempotencyKey: string;
+  }): Promise<void>;
   /** Ngôn ngữ mặc định của bản cài, cho người chưa tự chọn. */
   defaultLanguage(): Promise<"en" | "vi" | null>;
   setting(key: SettingKey): Promise<SettingValue>;

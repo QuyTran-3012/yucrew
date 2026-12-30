@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Select, SelectField } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { DailyLimits } from "@/features/usage/daily-limits";
@@ -45,7 +46,13 @@ export function Settings() {
   const [error, setError] = useState<"owner" | "error" | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<"general" | "reset" | "manager" | null>(null);
+  const [dialog, setDialog] = useState<"general" | "reset" | "manager" | "password" | null>(null);
+  const [passwordSetting, setPasswordSetting] = useState<Awaited<
+    ReturnType<NonNullable<typeof client>["passwordLogin"]>
+  > | null>(null);
+  const [passwordLoadError, setPasswordLoadError] = useState(false);
+  const [password, setPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<"wrong" | "throttled" | "error" | null>(null);
   const [language, setLanguage] = useState("");
   const [timezone, setTimezone] = useState("");
   const [perTask, setPerTask] = useState(3);
@@ -65,6 +72,53 @@ export function Settings() {
   useEffect(() => {
     void load();
   }, [load]);
+  const loadPassword = useCallback(() => {
+    void client?.passwordLogin().then(
+      (value) => {
+        setPasswordSetting(value);
+        setPasswordLoadError(false);
+      },
+      () => setPasswordLoadError(true),
+    );
+  }, [client]);
+  useEffect(() => {
+    loadPassword();
+  }, [loadPassword]);
+  function closeDialog() {
+    setPassword("");
+    setPasswordError(null);
+    setDialog(null);
+  }
+  async function savePassword(required: boolean) {
+    if (!client || !passwordSetting || busy) return;
+    setBusy(true);
+    setPasswordError(null);
+    try {
+      await client.changePasswordLogin({
+        required,
+        revision: passwordSetting.revision,
+        etag: passwordSetting.etag,
+        idempotencyKey: crypto.randomUUID(),
+        ...(required ? {} : { password }),
+      });
+      setPassword("");
+      setDialog(null);
+      loadPassword();
+      setNotice({ text: vi ? "Đã lưu, có hiệu lực ngay." : "Saved, in effect now." });
+    } catch (reason) {
+      setPassword("");
+      setPasswordError(
+        isApiError(reason, "invalid_credentials")
+          ? "wrong"
+          : isApiError(reason, "login_throttled")
+            ? "throttled"
+            : "error",
+      );
+      if (required) loadPassword();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function apply(changes: Change[]) {
     if (!client || busy || !changes.length) return;
@@ -239,6 +293,27 @@ export function Settings() {
               {data.timezone}
             </Row>
           </Group>
+          <Group title={vi ? "Đăng nhập" : "Sign in"}>
+            <Row name={vi ? "Đăng nhập bằng mật khẩu" : "Sign in with a password"}>
+              {passwordLoadError ? (
+                <Button variant="link" onClick={loadPassword}>
+                  {vi ? "Không tải được. Thử lại" : "Could not load. Try again"}
+                </Button>
+              ) : !passwordSetting ? (
+                <span role="status">{vi ? "Đang tải…" : "Loading…"}</span>
+              ) : (
+                <Switch
+                  checked={passwordSetting.required}
+                  aria-label={vi ? "Đăng nhập bằng mật khẩu" : "Sign in with a password"}
+                  disabled={!writable || busy}
+                  onClick={() => (passwordSetting.required ? setDialog("password") : void savePassword(true))}
+                />
+              )}
+            </Row>
+            {passwordError && dialog !== "password" && (
+              <p role="alert">{vi ? "Không lưu được. Thử lại." : "Could not save. Try again."}</p>
+            )}
+          </Group>
           <Group title={vi ? "Tính năng" : "Features"}>
             {(["knowledge", "dependencies", "previews"] as const).map((key) => {
               const value = data[key];
@@ -362,7 +437,56 @@ export function Settings() {
           </Group>
         </div>
       )}
-      <Dialog open={dialog !== null} onOpenChange={(open) => !open && !busy && setDialog(null)}>
+      <Dialog open={dialog !== null} onOpenChange={(open) => !open && !busy && closeDialog()}>
+        {dialog === "password" && (
+          <DialogContent>
+            <DialogTitle>{vi ? "Tắt đăng nhập bằng mật khẩu?" : "Turn off password sign-in?"}</DialogTitle>
+            <DialogDescription>
+              {vi
+                ? "Bất kỳ ai và chương trình nào trên máy tính này đều có thể mở YuCrew."
+                : "Anybody and any program on this computer can open YuCrew."}
+            </DialogDescription>
+            <form
+              className="mt-4 grid gap-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void savePassword(false);
+              }}
+            >
+              <label htmlFor="confirm-password">{vi ? "Mật khẩu" : "Password"}</label>
+              <Input
+                id="confirm-password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              {passwordError && (
+                <p role="alert">
+                  {passwordError === "wrong"
+                    ? vi
+                      ? "Mật khẩu không đúng"
+                      : "Incorrect password"
+                    : passwordError === "throttled"
+                      ? vi
+                        ? "Quá nhiều lần thử. Vui lòng chờ."
+                        : "Too many attempts. Please wait."
+                      : vi
+                        ? "Không lưu được. Thử lại."
+                        : "Could not save. Try again."}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" disabled={busy} onClick={closeDialog}>
+                  {vi ? "Hủy" : "Cancel"}
+                </Button>
+                <Button type="submit" disabled={!writable || busy || !password}>
+                  {busy ? (vi ? "Đang lưu…" : "Saving…") : vi ? "Tắt" : "Turn off"}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        )}
         {dialog === "general" && data && (
           <DialogContent>
             <DialogTitle className="text-lg font-semibold">{vi ? "Chung" : "General"}</DialogTitle>
