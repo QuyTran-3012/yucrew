@@ -328,7 +328,8 @@ runpy.run_module("aegisflow.execution.fake", run_name="__main__")
                 while time.perf_counter() < gap:
                     pass
         # Tín hiệu tới lúc Python đang thoát thì mã là -SIGTERM; điều cần chứng minh là không treo.
-        codes = {proc.wait(timeout=5) for proc in processes}
+        # 24 tiến trình thoát hết mất khoảng 7 giây trên 4 nhân.
+        codes = {proc.wait(timeout=60) for proc in processes}
         errors = [proc.communicate(timeout=5)[1].decode() for proc in processes if proc.returncode == 1]
         assert codes <= {0, -signal.SIGTERM}, errors
     finally:
