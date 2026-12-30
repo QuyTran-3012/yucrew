@@ -43,7 +43,9 @@ def test_fresh_install_never_reads_or_removes_shared_cache(monkeypatch, tmp_path
             if args[:2] == ("volume", "rm"):
                 volumes.discard(args[-1])
             if args[:2] == ("image", "inspect"):
-                return SimpleNamespace(stdout=module.IMAGE.split("@", 1)[1].encode(), returncode=0)
+                digest = module.IMAGE.split("@", 1)[1]
+                found = [{"Id": digest, "RepoDigests": ["node@" + digest]}]
+                return SimpleNamespace(stdout=json.dumps(found).encode(), returncode=0)
             if args[:1] == ("create",):
                 return SimpleNamespace(stdout=b"container", returncode=0)
             return SimpleNamespace(stdout=b"", returncode=1 if broken and args[:2] == ("exec", "-i") else 0)

@@ -310,7 +310,7 @@ runpy.run_module("aegisflow.execution.fake", run_name="__main__")
         for folder in folders
     ]
     try:
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 90  # 24 tiến trình Python cùng khởi động trên máy ít nhân
         while True:
             with engine.connect() as conn:
                 beats = tuple(conn.scalars(select(worker_heartbeat.c.worker_id)))

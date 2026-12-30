@@ -47,6 +47,17 @@ class Dependencies(Contract):
     key: Sha256
 
 
+def pinned_image(inspected: bytes) -> str:
+    """Mã image trên máy này, sau khi đối chiếu digest đã ghim.
+
+    `Id` chỉ trùng digest với kho containerd; kho overlay2 cũ ghi digest của config.
+    """
+    found = json.loads(inspected)[0]
+    if "node@" + IMAGE.split("@", 1)[1] not in (found.get("RepoDigests") or ()):
+        raise DependenciesRejected("dependencies_failed")
+    return found["Id"]
+
+
 def dependency_mount(dependencies: Dependencies) -> str:
     return f"type=volume,src={dependencies.volume},dst=/workspace/node_modules,readonly"
 
@@ -240,9 +251,7 @@ def install_dependencies(
         if fresh:
             # Khóa riêng: không đọc, xóa hay công bố lại cache chung.
             key = hashlib.sha256(f"{key}:{operation}".encode()).hexdigest()
-        image = run("image", "inspect", "--format", "{{.Id}}", IMAGE).stdout.decode().strip()
-        if image != IMAGE.split("@", 1)[1]:
-            raise DependenciesRejected("dependencies_failed")
+        image = pinned_image(run("image", "inspect", IMAGE).stdout)
         lock_dir = Path(tempfile.gettempdir()) / "aegisflow-dependencies"
         lock_dir.mkdir(mode=0o700, exist_ok=True)
         fd = os.open(

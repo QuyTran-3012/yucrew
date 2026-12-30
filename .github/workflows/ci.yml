@@ -67,8 +67,8 @@ jobs:
       - run: uv sync --project backend --locked
       - run: npm --prefix web ci
       - run: scripts/test-db.sh up
-      - if: matrix.part == 'boxes'
-        run: docker pull node:22-slim
+      - name: Prepare the images of the boxes
+        run: scripts/ci-images.sh
       - run: scripts/ci-tests.sh ${{ matrix.part }}
 
   e2e:

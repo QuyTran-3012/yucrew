@@ -244,6 +244,18 @@ def test_node_image_comes_from_the_node_dockerfile():
     assert IMAGE == node_image_ref()
 
 
+def test_pinned_image_is_checked_by_its_repository_digest():
+    from aegisflow.runtime.dependencies import IMAGE, DependenciesRejected, pinned_image
+
+    digest = IMAGE.split("@", 1)[1]
+    # Kho overlay2 cũ: Id là digest của config, khác digest đã ghim.
+    older = {"Id": "sha256:" + "c" * 64, "RepoDigests": ["node@" + digest]}
+    assert pinned_image(json.dumps([older]).encode()) == older["Id"]
+    for digests in ([], None, ["node@sha256:" + "d" * 64], ["other/node@" + digest]):
+        with pytest.raises(DependenciesRejected):
+            pinned_image(json.dumps([{"Id": digest, "RepoDigests": digests}]).encode())
+
+
 def test_proxy_refuses_other_host(dependency_lab):
     from aegisflow.runtime.network import Allow, NetworkPool, RequestNetwork
     from aegisflow.runtime.sandbox import ensure_image
