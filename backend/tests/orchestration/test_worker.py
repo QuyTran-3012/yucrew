@@ -915,13 +915,15 @@ def test_sigterm_releases_waiting_system_claim_without_grant(
     )
     assert response.status_code == 201
     env = os.environ | {"YUCREW_DATABASE_URL": database_url, "YUCREW_DATA_DIR": str(tmp_path)}
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "aegisflow.orchestration.worker", "--loop"], env=env, stderr=subprocess.DEVNULL
-    )
+    errors = tmp_path / "worker.log"
+    with errors.open("wb") as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "aegisflow.orchestration.worker", "--loop"], env=env, stderr=log
+        )
     try:
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline:
-            assert proc.poll() is None
+            assert proc.poll() is None, errors.read_text()[-2000:]
             with engine.connect() as conn:
                 active = conn.scalar(
                     text("SELECT EXISTS (SELECT 1 FROM procrastinate_jobs WHERE status = 'doing')")
