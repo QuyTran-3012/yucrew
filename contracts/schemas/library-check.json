@@ -1,0 +1,200 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "argv": {
+      "items": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "title": "Argv",
+      "type": "array"
+    },
+    "baseline_allowed": {
+      "title": "Baseline Allowed",
+      "type": "boolean"
+    },
+    "case_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "title": "Case Ids",
+      "type": "array"
+    },
+    "config_digest": {
+      "anyOf": [
+        {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Config Digest"
+    },
+    "cwd": {
+      "title": "Cwd",
+      "type": "string"
+    },
+    "exceptions": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "title": "Exceptions",
+      "type": "array"
+    },
+    "id": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "image_digest": {
+      "anyOf": [
+        {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Image Digest"
+    },
+    "memory_mb": {
+      "maximum": 1048576,
+      "minimum": 1,
+      "title": "Memory Mb",
+      "type": "integer"
+    },
+    "mode": {
+      "enum": [
+        "advisory",
+        "blocking"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "negative": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "title": "Negative",
+      "type": "array"
+    },
+    "positive": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "title": "Positive",
+      "type": "array"
+    },
+    "receipt": {
+      "anyOf": [
+        {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Receipt"
+    },
+    "rule_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "title": "Rule Ids",
+      "type": "array"
+    },
+    "scope": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Scope",
+      "type": "string"
+    },
+    "timeout_s": {
+      "maximum": 1048576,
+      "minimum": 1,
+      "title": "Timeout S",
+      "type": "integer"
+    },
+    "tool": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Tool",
+      "type": "string"
+    },
+    "tool_digest": {
+      "anyOf": [
+        {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tool Digest"
+    },
+    "tool_version": {
+      "anyOf": [
+        {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Tool Version"
+    }
+  },
+  "required": [
+    "id",
+    "rule_ids",
+    "case_ids",
+    "tool",
+    "tool_version",
+    "tool_digest",
+    "image_digest",
+    "config_digest",
+    "argv",
+    "cwd",
+    "timeout_s",
+    "memory_mb",
+    "scope",
+    "baseline_allowed",
+    "mode",
+    "positive",
+    "negative",
+    "exceptions",
+    "receipt"
+  ],
+  "title": "LibraryCheck",
+  "type": "object"
+}

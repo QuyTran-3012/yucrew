@@ -1,0 +1,47 @@
+{
+  "id": "typescript",
+  "content_version": "1",
+  "detector_ids": [
+    "typescript"
+  ],
+  "requires": [],
+  "detect_packages": [
+    "typescript"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "typescript": "5.9",
+    "node": "22"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test-template.test.mjs"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/parser.json",
+    "templates/client.json",
+    "templates/service.json"
+  ],
+  "cases": [
+    "typescript-case-page-size-config",
+    "typescript-case-save-validation",
+    "typescript-case-notification-patch",
+    "typescript-case-review-status"
+  ],
+  "source_digests": {
+    "aegisflow/research/k22/results/typescript.md": "9c1ed5261b7dd415d2d18d916ed563ca81c674a21263739abecfac01a8c982d4",
+    "lessons/01-javascript-typescript/01-execution-context.md": "f24ece509cfe47f2f2a6b7758eddadd3483c979aaf8ed7d34bb3b476bb2588bf",
+    "lessons/01-javascript-typescript/06-typescript-type-system.md": "c8c327c8a0cad45fc48aeb6c3831993d66d95570f0a9313f3d54cf844c501158",
+    "rules/syntax/typescript.md": "f3aa92e3be7b8811f30a00f1893ab7af9440d3d3d3376270926e9e596b67362c",
+    "rules/syntax/javascript.md": "9838c56c0dad1d46da3354c4b2f6e0ba7ae95eed0fb4913dd962978b8e60f12c"
+  },
+  "sample_profile": "typescript"
+}

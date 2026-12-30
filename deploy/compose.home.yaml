@@ -1,0 +1,267 @@
+# Bản cài bằng Docker trên Ubuntu. Lệnh ./yucrew đặt các biến và tạo file bí mật 0600.
+# Worker, preview và ops có quyền điều khiển Docker; mọi cổng chỉ nghe 127.0.0.1.
+name: ${YUCREW_INSTALL:-aegisflow}
+
+# Cấu hình không bí mật (KEY=VALUE), dùng chung cho API, worker và preview.
+x-config: &config
+  - path: ${YUCREW_HOME:?required}/config
+    required: false
+
+x-backend: &backend
+  image: ${YUCREW_BACKEND_IMAGE:-aegisflow-backend:local}
+  user: "${YUCREW_UID:-1000}:${YUCREW_GID:-1000}"
+  network_mode: host
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 512
+  cpus: 4
+  mem_limit: 4g
+  restart: unless-stopped
+  tmpfs: [/tmp]
+  labels:
+    aegisflow.install: ${YUCREW_INSTALL:-aegisflow}
+
+x-env: &env
+  YUCREW_DATA_DIR: ${YUCREW_HOME:?required}/data
+  YUCREW_DATABASE_URL_FILE: ${YUCREW_HOME:?required}/secrets/database-url
+  YUCREW_EXECUTION: ${YUCREW_EXECUTION:-simulated}
+  YUCREW_LIBRARY: bundled
+  HOME: /nonexistent
+
+x-worker-volumes: &worker-volumes
+  - ${YUCREW_HOME:?required}/data:${YUCREW_HOME:?required}/data
+  - ${YUCREW_HOME:?required}/secrets/database-url:${YUCREW_HOME:?required}/secrets/database-url:ro
+  - ${YUCREW_HOME:?required}/secrets/key:${YUCREW_HOME:?required}/secrets/key:ro
+  - /var/run/docker.sock:/var/run/docker.sock
+
+services:
+  db:
+    image: postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c
+    user: "${YUCREW_UID:-1000}:${YUCREW_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    cpus: 2
+    mem_limit: 1g
+    restart: unless-stopped
+    labels:
+      aegisflow.install: ${YUCREW_INSTALL:-aegisflow}
+    environment:
+      POSTGRES_USER: aegisflow
+      POSTGRES_DB: ${YUCREW_DB_NAME:-aegisflow}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db-password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - ${YUCREW_HOME:?required}/postgres:/var/lib/postgresql/data
+      - ${YUCREW_HOME:?required}/secrets/db-password:/run/secrets/db-password:ro
+    tmpfs: [/tmp, /var/run/postgresql]
+    ports:
+      - "127.0.0.1:${YUCREW_DB_PORT:-5435}:5432"
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U aegisflow -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *backend
+    restart: "no"
+    depends_on:
+      db: {condition: service_healthy}
+    environment: *env
+    volumes:
+      - ${YUCREW_HOME:?required}/secrets/database-url:${YUCREW_HOME:?required}/secrets/database-url:ro
+    entrypoint: [python, -c]
+    command:
+      - "import os; from pathlib import Path; from aegisflow.db.engine import make_engine; from aegisflow.db.migrate import migrate; e=make_engine(Path(os.environ['YUCREW_DATABASE_URL_FILE']).read_text().strip()); c=e.connect(); migrate(c); c.commit(); c.close(); e.dispose(); import sys; from aegisflow.library.bundled import main; sys.exit(main())"
+
+  api:
+    <<: *backend
+    env_file: *config
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      <<: *env
+      YUCREW_BIND_PORT: ${YUCREW_API_PORT:-8100}
+      YUCREW_CONSOLE_ORIGIN: https://console.yucrew.localhost:${YUCREW_CONSOLE_PORT:-8443}
+      YUCREW_PREVIEW_INSTALL_ID: ${YUCREW_INSTALL:-aegisflow}-preview
+    volumes:
+      - ${YUCREW_HOME:?required}/data:${YUCREW_HOME:?required}/data:ro
+      - ${YUCREW_HOME:?required}/secrets/database-url:${YUCREW_HOME:?required}/secrets/database-url:ro
+    entrypoint: [python, -c]
+    command:
+      - "import os,runpy; from pathlib import Path; os.environ['YUCREW_DATABASE_URL']=Path(os.environ['YUCREW_DATABASE_URL_FILE']).read_text().strip(); runpy.run_module('aegisflow.api',run_name='__main__')"
+    healthcheck:
+      test: [CMD, python, -c, "import os,urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:'+os.environ['YUCREW_BIND_PORT']+'/healthz',headers={'Host':'console.yucrew.localhost'}),timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  web:
+    image: ${YUCREW_WEB_IMAGE:-aegisflow-web:local}
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    cpus: 2
+    mem_limit: 1g
+    restart: unless-stopped
+    labels:
+      aegisflow.install: ${YUCREW_INSTALL:-aegisflow}
+    environment:
+      PORT: ${YUCREW_WEB_PORT:-3100}
+      YUCREW_DATA_SOURCE: api
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:'+process.env.PORT+'/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  proxy:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    user: "${YUCREW_UID:-1000}:${YUCREW_GID:-1000}"
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 128
+    cpus: 1
+    mem_limit: 256m
+    restart: unless-stopped
+    labels:
+      aegisflow.install: ${YUCREW_INSTALL:-aegisflow}
+    extra_hosts:
+      - "console.yucrew.localhost:127.0.0.1"
+    depends_on:
+      api: {condition: service_healthy}
+      web: {condition: service_healthy}
+    environment:
+      YUCREW_API_PORT: ${YUCREW_API_PORT:-8100}
+      YUCREW_WEB_PORT: ${YUCREW_WEB_PORT:-3100}
+      YUCREW_CONSOLE_PORT: ${YUCREW_CONSOLE_PORT:-8443}
+      YUCREW_PREVIEW_PORT: ${YUCREW_PREVIEW_PORT:-8102}
+      YUCREW_PREVIEW_HTTPS_PORT: ${YUCREW_PREVIEW_HTTPS_PORT:-8444}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${YUCREW_HOME:?required}/caddy:/data
+    tmpfs: ["/tmp:exec,mode=1777", /config]
+    entrypoint: [/bin/sh, -c]
+    command: ['cp /usr/bin/caddy /tmp/caddy && exec /tmp/caddy run --config /etc/caddy/Caddyfile']
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q --spider --no-check-certificate "https://console.yucrew.localhost:$$YUCREW_CONSOLE_PORT/login"']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  worker:
+    <<: *backend
+    env_file: *config
+    labels:
+      aegisflow.install: ${YUCREW_INSTALL:-aegisflow}
+      aegisflow.role: worker
+    init: true
+    stop_grace_period: 60s
+    group_add: ["${YUCREW_DOCKER_GID:?required}"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      <<: *env
+      YUCREW_KEY_FILE: ${YUCREW_HOME:?required}/secrets/key
+    volumes: *worker-volumes
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import os,socket; from pathlib import Path; from sqlalchemy import create_engine,text;
+          e=create_engine(Path(os.environ['YUCREW_DATABASE_URL_FILE']).read_text().strip());
+          c=e.connect(); assert c.scalar(text("SELECT count(*) FROM worker_heartbeat WHERE worker_id LIKE :id AND stopped_at IS NULL AND seen_at > now() - interval '60 seconds'"),{'id':socket.gethostname()+'-%'}) > 0
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  ops:
+    <<: *backend
+    cpus: 1
+    mem_limit: 512m
+    env_file: *config
+    group_add: ["${YUCREW_DOCKER_GID:?required}"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      <<: *env
+      YUCREW_INSTALL: ${YUCREW_INSTALL:-aegisflow}
+    volumes:
+      - ${YUCREW_HOME:?required}/data:${YUCREW_HOME:?required}/data:ro
+      - ${YUCREW_HOME:?required}/secrets/database-url:${YUCREW_HOME:?required}/secrets/database-url:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    entrypoint: [python, -c]
+    command:
+      - "import runpy; runpy.run_module('aegisflow.ops',run_name='__main__')"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import os; from pathlib import Path; from sqlalchemy import create_engine,text;
+          e=create_engine(Path(os.environ['YUCREW_DATABASE_URL_FILE']).read_text().strip());
+          c=e.connect(); assert c.scalar(text("SELECT count(*) FROM system_status WHERE checked_at > now() - interval '60 seconds'")) > 0
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  timer:
+    <<: *backend
+    env_file: *config
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      <<: *env
+      YUCREW_BACKUP_DIR: ${YUCREW_HOME:?required}/backups
+      YUCREW_KEY_FILE: ${YUCREW_HOME:?required}/secrets/key
+    volumes:
+      - ${YUCREW_HOME:?required}/data:${YUCREW_HOME:?required}/data
+      - ${YUCREW_HOME:?required}/backups:${YUCREW_HOME:?required}/backups
+      - ${YUCREW_HOME:?required}/secrets/database-url:${YUCREW_HOME:?required}/secrets/database-url:ro
+      - ${YUCREW_HOME:?required}/secrets/key:${YUCREW_HOME:?required}/secrets/key:ro
+      - /etc/localtime:/etc/localtime:ro
+    entrypoint: [python, -m, aegisflow.admin.timer]
+    healthcheck:
+      test: [CMD, python, -c, "import os; os.kill(1,0)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  preview:
+    <<: *backend
+    env_file: *config
+    profiles: [preview]
+    init: true
+    stop_grace_period: 60s
+    group_add: ["${YUCREW_DOCKER_GID:?required}"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      <<: *env
+      YUCREW_KEY_FILE: ${YUCREW_HOME:?required}/secrets/key
+      YUCREW_PREVIEW_INSTALL_ID: ${YUCREW_INSTALL:-aegisflow}-preview
+      YUCREW_PREVIEW_PORT: ${YUCREW_PREVIEW_PORT:-8102}
+    volumes: *worker-volumes
+    entrypoint: [python, -c]
+    command:
+      - "import os,runpy; from pathlib import Path; os.environ['YUCREW_DATABASE_URL']=Path(os.environ['YUCREW_DATABASE_URL_FILE']).read_text().strip(); runpy.run_module('aegisflow.design.preview_server',run_name='__main__')"
+    healthcheck:
+      test: [CMD, python, -c, "import os,socket; s=socket.create_connection(('127.0.0.1',int(os.environ['YUCREW_PREVIEW_PORT'])),3); s.close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+networks:
+  default:
+    labels:
+      aegisflow.install: ${YUCREW_INSTALL:-aegisflow}

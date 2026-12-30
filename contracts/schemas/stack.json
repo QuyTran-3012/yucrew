@@ -1,0 +1,107 @@
+{
+  "$defs": {
+    "Framework": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "Framework",
+      "type": "object"
+    },
+    "RepoPath": {
+      "type": "string"
+    },
+    "StackSignal": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/RepoPath"
+        }
+      },
+      "required": [
+        "source",
+        "evidence"
+      ],
+      "title": "StackSignal",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "db": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Db",
+      "type": "array"
+    },
+    "framework": {
+      "items": {
+        "$ref": "#/$defs/Framework"
+      },
+      "title": "Framework",
+      "type": "array"
+    },
+    "lang": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Lang",
+      "type": "array"
+    },
+    "signals": {
+      "items": {
+        "$ref": "#/$defs/StackSignal"
+      },
+      "title": "Signals",
+      "type": "array"
+    },
+    "test": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Test",
+      "type": "array"
+    },
+    "ui": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Ui",
+      "type": "array"
+    }
+  },
+  "required": [
+    "lang",
+    "framework",
+    "ui",
+    "db",
+    "test",
+    "signals"
+  ],
+  "title": "Stack",
+  "type": "object"
+}

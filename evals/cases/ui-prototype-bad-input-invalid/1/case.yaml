@@ -1,0 +1,12 @@
+id: ui-prototype-bad-input-invalid
+version: '1'
+stage: ui_prototype
+scope: request
+evidence_kind: contract
+split: train
+description: Bản mẫu thiếu hash của patch.
+category: bad_input
+fixtures:
+- context.json
+- prototype.json
+- patch.txt

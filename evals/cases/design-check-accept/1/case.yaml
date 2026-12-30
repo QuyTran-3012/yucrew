@@ -1,0 +1,12 @@
+id: design-check-accept
+version: '1'
+stage: design_check
+scope: request
+evidence_kind: contract
+split: holdout
+description: Bước design_check trả kết quả hợp lệ.
+category: accept
+fixtures:
+- context.json
+- design_check.json
+- screenshots.txt

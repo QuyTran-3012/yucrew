@@ -1,0 +1,10 @@
+gitleaks:
+  version: 8.30.1
+  ruleset: config/scan/gitleaks.toml
+  sha256: 27630a96d6c55755cc37620f3933d5cab94b1eb78a726a32e11212972525d76e
+  timeout: 120
+semgrep:
+  version: 1.190.0
+  ruleset: config/scan/semgrep.yaml
+  sha256: daad67e023cd28ff82162fc2a6fc61393cce364f85b58ad2a80e7622def5a783
+  timeout: 120

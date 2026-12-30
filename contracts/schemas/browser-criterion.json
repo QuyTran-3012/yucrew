@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "Result": {
+      "enum": [
+        "pass",
+        "fail",
+        "skip",
+        "unverified"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "keys": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Keys",
+      "type": "array"
+    },
+    "note": {
+      "title": "Note",
+      "type": "string"
+    },
+    "result": {
+      "$ref": "#/$defs/Result"
+    }
+  },
+  "required": [
+    "id",
+    "result",
+    "note"
+  ],
+  "title": "BrowserCriterion",
+  "type": "object"
+}

@@ -1,0 +1,37 @@
+{
+  "id": "nextjs-template-action",
+  "content_version": "1",
+  "kind": "action",
+  "path_pattern": "features/{{name}}/actions.ts",
+  "content": "'use server';\nimport { cookies } from 'next/headers';\n\ntype State = { status: 'ok' | 'invalid' | 'unauthorized' | 'forbidden' };\ntype Session = { permissions: string[] };\n// Thay adapter này bằng nguồn session đáng tin cậy của project.\nasync function readSession(): Promise<Session | null> { return null; }\nexport async function save(_previous: State, form: FormData): Promise<State> {\n  const session = await readSession();\n  if (!session) return { status: 'unauthorized' };\n  if (!session.permissions.includes('preferences:write')) return { status: 'forbidden' };\n  const values = form.getAll('density');\n  if (values.length !== 1 || (values[0] !== 'compact' && values[0] !== 'comfortable'))\n    return { status: 'invalid' };\n  (await cookies()).set('density', values[0], { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' });\n  return { status: 'ok' };\n}\n",
+  "placeholders": [
+    "name"
+  ],
+  "rule_ids": [
+    "nextjs-authorization",
+    "nextjs-async-request"
+  ],
+  "test": "templates/action.test.mjs",
+  "versions": {
+    "next": "16.4",
+    "react": "19.3"
+  },
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "aegisflow/research/k22/results/nextjs.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "f3cba4012a170842fb6a63a24a460c5a244e9361b930cc1f7f87ba03da6fc10b",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Minh họa dựa trên báo cáo",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Minh họa viết lại để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "f2c8ee7b370a8670dc6fadccafb9b3b871620c5ea221858ac6b1bb470c6fef7b", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/next.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-30", "tool_digest": "1deeabdbc7fb167d1396bb303ad3520346fd101cb67071e454c9b65da04b72b5", "image_digest": "001c7d2454d84366705ce6e01a8ee571f5ce78494a6d6febf3ed1fe1eb912683", "config_digest": "54c21891ef8fb719c5f4f6b38a93fdda4dcd600bbd884128a8d58df754ced1cc", "receipt_digest": "8c9370e5ed96974e6848e23bcd17f958a6ea59765b7dffb9165811d305ba06fe"}
+}

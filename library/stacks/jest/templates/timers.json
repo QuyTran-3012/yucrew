@@ -1,0 +1,35 @@
+{
+  "id": "jest-timers-template",
+  "content_version": "1",
+  "kind": "timers",
+  "path_pattern": "tests/retry.spec.ts",
+  "content": "import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';\nimport { retry } from '../src/retry';\n\nbeforeEach(() => {\n  jest.useFakeTimers();\n});\nafterEach(() => {\n  jest.clearAllTimers();\n  jest.useRealTimers();\n});\n\ntest('retries once after the delay', async () => {\n  const load = jest.fn<() => Promise<string>>()\n    .mockRejectedValueOnce(new Error('offline'))\n    .mockResolvedValueOnce('ready');\n  const pending = retry(load, 20);\n  await jest.advanceTimersByTimeAsync(19);\n  expect(load).toHaveBeenCalledTimes(1);\n  await jest.advanceTimersByTimeAsync(1);\n  await expect(pending).resolves.toBe('ready');\n  expect(load).toHaveBeenCalledTimes(2);\n  expect(jest.getTimerCount()).toBe(0);\n});\n\ntest('refuses an invalid delay', async () => {\n  const load = jest.fn<() => Promise<string>>();\n  await expect(retry(load, -1)).rejects.toThrow(RangeError);\n  expect(load).not.toHaveBeenCalled();\n});\n\ntest('propagates the second failure', async () => {\n  const load = jest.fn<() => Promise<string>>().mockRejectedValue(new Error('offline'));\n  const pending = retry(load, 20);\n  const assertion = expect(pending).rejects.toThrow('offline');\n  await jest.advanceTimersByTimeAsync(20);\n  await assertion;\n  expect(load).toHaveBeenCalledTimes(2);\n});\n",
+  "placeholders": [],
+  "rule_ids": [
+    "jest-async",
+    "jest-error",
+    "jest-oracle",
+    "jest-timers",
+    "jest-timer-async"
+  ],
+  "test": "templates/timers.test.mjs",
+  "versions": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "jest.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "F06 — Timer với promise",
+      "source_digest": "cf92c8a346b15c63ed383a092dcadd2c28e27fd567f39aa5a6d1616f8770e270",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "854b49c541819fbabc9a5d59ff501e28ace1cc93cfb4f703f1e45a5c1bc4f47c", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "7465b8bb33359188b0cbb6f185bda9315b463d2a1ab6bcb02193c4c7ebafffb2", "receipt_digest": "42376126a1c2e1f164192e9195762a9bf7114e5fe64e111220da8ada83fb9990"}
+}

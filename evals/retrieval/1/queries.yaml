@@ -1,0 +1,37 @@
+# Viết trước khi có các mục hiện tại, bởi người không viết các mục. Không sửa để số đẹp hơn.
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Khách nói 'xong rồi' nhưng tôi không biết dựa vào đâu để chốt là đạt?", limit: 3}
+  expected: ["acceptance"]
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Người dùng báo hỏng mà chạy ở máy tôi lại bình thường, bắt đầu từ đâu?", limit: 3}
+  expected: ["reproduce"]
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "PATCH bỏ trống một trường thì giữ nguyên hay xóa?", limit: 3}
+  expected: ["partial-update"]
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Đổi id trên URL là xem được đơn hàng của người khác", limit: 3}
+  expected: ["permissions"]
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "mang chap chon, bam thanh toan hai lan thi bi tru tien hai lan", limit: 3}
+  expected: ["retry"]
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Thêm cột NOT NULL vào bảng đang có sẵn hàng triệu dòng", limit: 3}
+  expected: ["migration"]
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Nút bấm bị mờ khi đang tải, danh sách trống thì hiện gì?", limit: 3}
+  expected: ["ui-state"]
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "getByRole tìm không ra nút trong Playwright", limit: 3}
+  expected: ["browser-test"]
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "chay npm test bao xanh nhung thuc ra khong co ca nao duoc chay", limit: 3}
+  expected: ["commands"]
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Sửa thêm một commit rồi thì kết quả kiểm tra hôm qua còn dùng được không?", limit: 3}
+  expected: ["handoff"]
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Cách nấu phở bò ngon", limit: 3}
+  expected: []
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Lịch nghỉ Tết năm nay thế nào?", limit: 3}
+  expected: []
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Cấu hình BGP cho router biên", limit: 3}
+  expected: []
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Chọn màu sơn phòng khách", limit: 3}
+  expected: []
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Phát hành hóa đơn điện tử bị sai mã số thuế", limit: 3}
+  expected: []
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Hibernate lazy loading gây N+1", limit: 3}
+  expected: []
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "asyncio.coroutine với yield from", limit: 3}
+  expected: []
+- query: {project_id: demo, stack: python, stack_version: '3.12', text: "Tắt kiểm chứng chỉ TLS khi gọi dịch vụ nội bộ", limit: 3}
+  expected: []

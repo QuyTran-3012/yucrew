@@ -1,0 +1,42 @@
+{
+  "id": "mysql",
+  "content_version": "1",
+  "detector_ids": [
+    "mysql"
+  ],
+  "requires": [],
+  "detect_packages": [
+    "mysql2"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "mysql2": "3"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test_template.test.ts"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/pool.json",
+    "templates/transaction.json",
+    "templates/migration.json"
+  ],
+  "cases": [
+    "mysql-lost-decrement",
+    "mysql-ignore-invalid",
+    "mysql-ddl-implicit-commit",
+    "mysql-pool-open-transaction"
+  ],
+  "source_digests": {
+    "mysql.md": "81395969283aa95a33a6d266366506c3907f8d058dc649005c223b86f797712e"
+  },
+  "sample_profile": "mysql"
+}

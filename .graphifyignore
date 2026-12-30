@@ -1,0 +1,10 @@
+# Not project code: installed skills, kit state, generated schemas, lock files, static assets.
+.claude/
+skills/
+.agents/
+.agent-kit/
+.githooks/
+contracts/
+web/public/
+web/package-lock.json
+backend/uv.lock

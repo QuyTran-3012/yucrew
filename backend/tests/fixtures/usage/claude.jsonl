@@ -1,0 +1,4 @@
+{"type":"result","usage":{"input_tokens":2,"cache_read_input_tokens":null,"output_tokens":4},"extra":"ignored"}
+[1,2]
+not-json
+{"type":"result"

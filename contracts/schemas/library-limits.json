@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "description": "Phần chủ dự án được chỉnh cho một stage; trần nằm ở đây, không chỗ nào khác.",
+  "properties": {
+    "foundation_tokens": {
+      "default": 1200,
+      "maximum": 1200,
+      "minimum": 0,
+      "title": "Foundation Tokens",
+      "type": "integer"
+    },
+    "stack_tokens": {
+      "default": 3000,
+      "maximum": 3000,
+      "minimum": 0,
+      "title": "Stack Tokens",
+      "type": "integer"
+    },
+    "stage_id": {
+      "minLength": 1,
+      "title": "Stage Id",
+      "type": "string"
+    },
+    "total_tokens": {
+      "default": 10000,
+      "maximum": 10000,
+      "minimum": 0,
+      "title": "Total Tokens",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "stage_id"
+  ],
+  "title": "LibraryLimits",
+  "type": "object"
+}

@@ -1,0 +1,9 @@
+id: workflow-small-change-accept
+version: '1'
+workflow: small-change
+evidence_kind: contract
+split: train
+description: Mở rộng workflow với hai task có phụ thuộc.
+category: accept
+fixtures:
+- context.json

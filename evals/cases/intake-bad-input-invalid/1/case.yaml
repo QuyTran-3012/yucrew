@@ -1,0 +1,12 @@
+id: intake-bad-input-invalid
+version: '1'
+stage: intake
+scope: request
+evidence_kind: contract
+split: holdout
+description: Hai tiêu chí nghiệm thu trùng mã.
+category: bad_input
+fixtures:
+- context.json
+- requirements.txt
+- acceptance.json

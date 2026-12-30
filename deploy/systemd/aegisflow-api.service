@@ -1,0 +1,22 @@
+[Unit]
+Description=AegisFlow api
+After=aegisflow-db.service
+Wants=aegisflow-db.service
+
+[Service]
+User=aegisflow-api
+Group=aegisflow
+WorkingDirectory=/opt/aegisflow
+EnvironmentFile=/etc/aegisflow/api.env
+ExecStart=/opt/aegisflow/backend/.venv/bin/python -m aegisflow.api
+ReadOnlyPaths=/var/lib/aegisflow/artifacts
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

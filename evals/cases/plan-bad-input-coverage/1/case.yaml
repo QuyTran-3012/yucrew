@@ -1,0 +1,13 @@
+id: plan-bad-input-coverage
+version: '1'
+stage: plan
+scope: request
+evidence_kind: contract
+split: holdout
+description: Plan không có task nào nhận tiêu chí bắt buộc.
+category: bad_input
+fixtures:
+- context.json
+- plan.json
+- plan_md.txt
+- inputs/acceptance.json

@@ -1,0 +1,608 @@
+{
+  "$defs": {
+    "LibraryItem": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Digest",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "rule",
+            "review",
+            "check",
+            "syntax",
+            "structure",
+            "file_template",
+            "test_template",
+            "case"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "content",
+        "digest"
+      ],
+      "title": "LibraryItem",
+      "type": "object"
+    },
+    "LibraryRule": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 0,
+          "title": "Checks",
+          "type": "array"
+        },
+        "id": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Key"
+        },
+        "level": {
+          "enum": [
+            "required",
+            "advisory"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "principles": {
+          "items": {
+            "enum": [
+              "S",
+              "O",
+              "L",
+              "I",
+              "D",
+              "DRY",
+              "KISS",
+              "YAGNI"
+            ],
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 0,
+          "title": "Principles",
+          "type": "array"
+        },
+        "scope": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Scope",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/$defs/LibrarySource"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Sources",
+          "type": "array"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "version": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "scope",
+        "level",
+        "key",
+        "value",
+        "principles",
+        "sources",
+        "checks"
+      ],
+      "title": "LibraryRule",
+      "type": "object"
+    },
+    "LibraryRuleContent": {
+      "additionalProperties": false,
+      "properties": {
+        "metadata": {
+          "$ref": "#/$defs/LibraryRule"
+        },
+        "metadata_digest": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Metadata Digest",
+          "type": "string"
+        },
+        "prose": {
+          "$ref": "#/$defs/LibraryItem"
+        }
+      },
+      "required": [
+        "metadata",
+        "metadata_digest",
+        "prose"
+      ],
+      "title": "LibraryRuleContent",
+      "type": "object"
+    },
+    "LibrarySource": {
+      "additionalProperties": false,
+      "properties": {
+        "accessed": {
+          "anyOf": [
+            {
+              "maxLength": 10,
+              "minLength": 10,
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accessed"
+        },
+        "anchor": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Anchor"
+        },
+        "attribution": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Attribution"
+        },
+        "author": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Author"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "License"
+        },
+        "parent_digest": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Parent Digest"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Path"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Repository"
+        },
+        "scope": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Scope",
+          "type": "string"
+        },
+        "source_digest": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Source Digest"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "minLength": 1,
+              "pattern": "^https://[^\\s]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        }
+      },
+      "required": [
+        "path",
+        "anchor",
+        "source_digest",
+        "author",
+        "license",
+        "attribution",
+        "scope",
+        "parent_digest",
+        "url",
+        "accessed",
+        "repository"
+      ],
+      "title": "LibrarySource",
+      "type": "object"
+    },
+    "LibraryStack": {
+      "additionalProperties": false,
+      "properties": {
+        "cases": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 0,
+          "title": "Cases",
+          "type": "array"
+        },
+        "checks_path": {
+          "title": "Checks Path",
+          "type": "string"
+        },
+        "content_version": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Content Version",
+          "type": "string"
+        },
+        "detect_packages": {
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 0,
+          "title": "Detect Packages",
+          "type": "array"
+        },
+        "detector_ids": {
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 0,
+          "title": "Detector Ids",
+          "type": "array"
+        },
+        "file_templates": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 256,
+              "minItems": 0,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File Templates"
+        },
+        "id": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "requires": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 0,
+          "title": "Requires",
+          "type": "array"
+        },
+        "review_path": {
+          "title": "Review Path",
+          "type": "string"
+        },
+        "rule_paths": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Rule Paths",
+          "type": "array"
+        },
+        "sample_profile": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Sample Profile",
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 1,
+          "title": "Scopes",
+          "type": "array"
+        },
+        "source_digests": {
+          "additionalProperties": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "maxLength": 256,
+          "minLength": 0,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Source Digests",
+          "type": "object"
+        },
+        "structure_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure Path"
+        },
+        "supports": {
+          "additionalProperties": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxLength": 256,
+          "minLength": 0,
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Supports",
+          "type": "object"
+        },
+        "syntax_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Syntax Path"
+        },
+        "test_templates": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 0,
+          "title": "Test Templates",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "content_version",
+        "detector_ids",
+        "requires",
+        "detect_packages",
+        "scopes",
+        "supports",
+        "rule_paths",
+        "review_path",
+        "checks_path",
+        "test_templates",
+        "cases",
+        "source_digests",
+        "sample_profile"
+      ],
+      "title": "LibraryStack",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "cases": {
+      "items": {
+        "$ref": "#/$defs/LibraryItem"
+      },
+      "title": "Cases",
+      "type": "array"
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/LibraryItem"
+      },
+      "title": "Checks",
+      "type": "array"
+    },
+    "file_templates": {
+      "additionalProperties": {
+        "$ref": "#/$defs/LibraryItem"
+      },
+      "title": "File Templates",
+      "type": "object"
+    },
+    "metadata": {
+      "$ref": "#/$defs/LibraryStack"
+    },
+    "metadata_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Metadata Digest",
+      "type": "string"
+    },
+    "review": {
+      "$ref": "#/$defs/LibraryItem"
+    },
+    "rules": {
+      "items": {
+        "$ref": "#/$defs/LibraryRuleContent"
+      },
+      "title": "Rules",
+      "type": "array"
+    },
+    "structure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibraryItem"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "syntax": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibraryItem"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "test_templates": {
+      "additionalProperties": {
+        "$ref": "#/$defs/LibraryItem"
+      },
+      "title": "Test Templates",
+      "type": "object"
+    }
+  },
+  "required": [
+    "metadata",
+    "metadata_digest",
+    "rules",
+    "review",
+    "checks",
+    "cases",
+    "syntax",
+    "structure",
+    "file_templates",
+    "test_templates"
+  ],
+  "title": "LibraryStackContent",
+  "type": "object"
+}

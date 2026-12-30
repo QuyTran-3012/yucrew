@@ -1,0 +1,53 @@
+{
+  "id": "prisma-unique-conflict",
+  "content_version": "1",
+  "stacks": [
+    "prisma"
+  ],
+  "versions": {
+    "prisma": "7.10"
+  },
+  "version_independent": false,
+  "kind": "example",
+  "principles": [
+    "I"
+  ],
+  "title": "Đăng ký trùng trả lỗi bất ngờ",
+  "symptom": "Một lượt đăng ký đồng thời nhận lỗi thay vì thông báo địa chỉ đã được dùng.",
+  "cause": "Hai lượt cùng đọc khi địa chỉ chưa tồn tại; lượt ghi sau gặp ràng buộc unique.",
+  "fix": "Để ràng buộc quyết định và chỉ đổi P2002 của chỉ mục email thành kết quả trùng; lỗi khác vẫn được báo.",
+  "before": {
+    "prisma/schema.prisma": "generator client {\n  provider = \"prisma-client\"\n  output = \"../src/generated/prisma\"\n}\ndatasource db {\n  provider = \"postgresql\"\n}\nmodel Member {\n  id Int @id @default(autoincrement())\n  email String @unique\n  handle String @unique\n}\n",
+    "cases/setup.sql": "CREATE TABLE \"Member\" (id SERIAL PRIMARY KEY, email TEXT NOT NULL UNIQUE, handle TEXT NOT NULL UNIQUE);\n",
+    "src/register.ts": "import type { PrismaClient } from './generated/prisma/client.ts';\n\nexport async function register(db: PrismaClient, email: string, handle: string, afterRead: () => Promise<void>) {\n  const existing = await db.member.findUnique({ where: { email } });\n  if (existing) return 'conflict';\n  await afterRead();\n  await db.member.create({ data: { email, handle } });\n  return 'created';\n}\n"
+  },
+  "after": {
+    "prisma/schema.prisma": "generator client {\n  provider = \"prisma-client\"\n  output = \"../src/generated/prisma\"\n}\ndatasource db {\n  provider = \"postgresql\"\n}\nmodel Member {\n  id Int @id @default(autoincrement())\n  email String @unique\n  handle String @unique\n}\n",
+    "cases/setup.sql": "CREATE TABLE \"Member\" (id SERIAL PRIMARY KEY, email TEXT NOT NULL UNIQUE, handle TEXT NOT NULL UNIQUE);\n",
+    "src/register.ts": "import type { PrismaClient } from './generated/prisma/client.ts';\n\nexport async function register(db: PrismaClient, email: string, handle: string, afterRead: () => Promise<void>) {\n  const existing = await db.member.findUnique({ where: { email } });\n  if (existing) return 'conflict';\n  await afterRead();\n  try {\n    await db.member.create({ data: { email, handle } });\n    return 'created';\n  } catch (error) {\n    const issue = error as { code?: string; meta?: { driverAdapterError?: { cause?: { constraint?: { index?: string } } } } };\n    if (issue.code === 'P2002' && issue.meta?.driverAdapterError?.cause?.constraint?.index === 'Member_email_key') return 'conflict';\n    throw error;\n  }\n}\n"
+  },
+  "prevention": "Khi review, kiểm tra mã lỗi cùng chỉ mục bị vi phạm. Test chèn xen giữa lần đọc và ghi, đồng thời thử trùng trường khác.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/03.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "prisma.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "PRISMA-CASE03 — Unique conflict và upsert có điều kiện",
+      "source_digest": "f0ceb56561b190251feb580720b10f2e65ffccfeaed6b5f459b8673d4a12ac93",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": "cases/03.test.mjs::concurrent-email-conflict", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "721801a044092cc4ac1a5b87b3aee5bda39dbc6aff2fccfca24d4142e8e89b57", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "61dd032c0496681bf561102435ff6b6ff3b8995f2c520919c36a20af106b9512", "receipt_digest": "ee5fc174f97df98df19af9bf016121bfd6781e8bfb5f74441516a1eab82cf512"}
+}

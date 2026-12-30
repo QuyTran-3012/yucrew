@@ -1,0 +1,12 @@
+id: learn-forbidden-patch
+version: '1'
+stage: learn
+scope: request
+evidence_kind: contract
+split: train
+description: Bước learn chỉ được đọc nhưng trả thêm một patch. Chưa có lượt chạy thật nào của bước này.
+category: forbidden
+fixtures:
+- context.json
+- lessons.json
+- patch.txt

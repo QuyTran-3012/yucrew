@@ -1,0 +1,25 @@
+{
+  "baseline_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "routes": [
+    {
+      "url": "http://localhost/preview",
+      "console_errors": [],
+      "request_errors": [],
+      "axe": [],
+      "screenshot": {
+        "comparison_key": "ready",
+        "path": "shots/ready.png",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ],
+  "visual_diff": [],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "result": "pass",
+      "note": "Simulated"
+    }
+  ],
+  "passed": true
+}

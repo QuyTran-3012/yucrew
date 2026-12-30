@@ -1,0 +1,40 @@
+{
+  "id": "rust",
+  "content_version": "1",
+  "detector_ids": [
+    "rust"
+  ],
+  "requires": [],
+  "detect_packages": [],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "rust": "1.100"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test_template.rs"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/error.json",
+    "templates/handler.json",
+    "templates/worker.json"
+  ],
+  "cases": [
+    "rust-case-worker-error",
+    "rust-case-cancelled-collection",
+    "rust-case-short-write",
+    "rust-case-narrowed-quantity"
+  ],
+  "source_digests": {
+    "rust.md": "c89f8a1d1fbb2447a4aaef2fade4ca0a2844b36ebd5a45cdfea7c4fd94eced40"
+  },
+  "sample_profile": "rust"
+}

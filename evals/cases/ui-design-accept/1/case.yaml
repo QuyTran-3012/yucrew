@@ -1,0 +1,12 @@
+id: ui-design-accept
+version: '1'
+stage: ui_design
+scope: request
+evidence_kind: contract
+split: train
+description: Bước ui_design trả kết quả hợp lệ.
+category: accept
+fixtures:
+- context.json
+- tokens.json
+- design_spec.txt

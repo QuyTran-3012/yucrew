@@ -1,0 +1,45 @@
+{
+  "id": "postgresql-case-outer-join-filter",
+  "content_version": "1",
+  "stacks": [
+    "postgresql"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Dashboard ẩn đội chỉ có phiếu đã đóng",
+  "symptom": "Dashboard không hiển thị một đội chỉ có phiếu đã đóng. Đội không có phiếu cũng biến mất dù báo cáo cần hiện số không.",
+  "cause": "Điều kiện trạng thái ở WHERE lọc hàng sau LEFT JOIN, kể cả hàng không có phiếu mở. Việc gom nhóm không thể khôi phục các đội đã bị loại.",
+  "fix": "Chuyển điều kiện phiếu mở vào ON và đếm mã phiếu. Hàng đội vẫn được giữ và phần phiếu không khớp đóng góp số không.",
+  "before": {
+    "schema.sql": "CREATE TABLE team (\n id integer PRIMARY KEY,\n name text NOT NULL\n);\nCREATE TABLE ticket (\n id integer PRIMARY KEY,\n team_id integer NOT NULL REFERENCES team (id),\n status text NOT NULL\n);\nCREATE VIEW team_open AS\n SELECT\n  a.id,\n  count(t.id) AS open_count\n FROM team a LEFT JOIN ticket t ON t.team_id = a.id\n WHERE t.status = 'open'\n GROUP BY a.id;\n"
+  },
+  "after": {
+    "schema.sql": "CREATE TABLE team (\n id integer PRIMARY KEY,\n name text NOT NULL\n);\nCREATE TABLE ticket (\n id integer PRIMARY KEY,\n team_id integer NOT NULL REFERENCES team (id),\n status text NOT NULL\n);\nCREATE VIEW team_open AS\n SELECT\n  a.id,\n  count(t.id) AS open_count\n FROM team a LEFT JOIN ticket t ON t.team_id = a.id AND t.status = 'open'\n GROUP BY a.id;\n"
+  },
+  "prevention": "Khi review hãy kiểm tra điều kiện trên phía phải của outer join. Test báo cáo phải có đội không có phiếu, đội chỉ có phiếu đóng và đội có phiếu mở.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/02.test.sql",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "lessons/05-database-search/01-postgresql-modeling.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "### Case: Dashboard ẩn đội chỉ có phiếu đã đóng",
+      "source_digest": "232c19df55fd144e3c7db25aa82e39ae4546295345e772d243623d7533808bf9",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu nguồn",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["psql", "-X", "-U", "sample", "-d", "aegisflow_test", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=sqlstate"], "cwd": "samples", "expected": "Z0001", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "image_digest": "6e1b615269c3844083d42020efef03ca5487f74c861091f47e3196f44bb03e24", "config_digest": "5e161608d10058b337af945cf547ee5bd91e674276a0c7cc1f5368a69d76b996", "receipt_digest": "e0da853db79ba2801202a33431647fc4f3cb239f4a8b05f689f24d9764824893"}
+}

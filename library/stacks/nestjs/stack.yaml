@@ -1,0 +1,43 @@
+{
+  "id": "nestjs",
+  "content_version": "1",
+  "detector_ids": [
+    "nestjs"
+  ],
+  "requires": [
+    "typescript",
+    "nodejs"
+  ],
+  "detect_packages": [
+    "@nestjs/core"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "nestjs": "11"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": ["test-template.test.mjs"],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": ["templates/service.json", "templates/guard.json", "templates/filter.json"],
+  "cases": [
+    "nestjs-module-token-export",
+    "nestjs-shared-cache",
+    "nestjs-guard-route-param",
+    "nestjs-response-passthrough"
+  ],
+  "source_digests": {
+    "aegisflow/research/k22/results/nestjs.md": "257e317b2339ad36c51f3b6ac5133008a260e1ec27dd84cc10fe9eea5570aa78",
+    "lessons/04-backend/03-nestjs-architecture.md": "0a60b0f0360990d5498487378f17829d22bb9e4c587063be7211adbca7f28955",
+    "lessons/04-backend/04-nestjs-request-lifecycle.md": "1087b006cfa09f3fa71368f900346fd11610824e34938744b13d6cca7ab2b408",
+    "lessons/04-backend/06-dto-validation-logging.md": "5c844865b32992c585be80814fef21872addaf7c83f753b880fdc668805d23e0",
+    "rules/topics/api.md": "5e3d05549a505741604af8f0e4703f0a4d6d6bf6ee2a3a5d9c896a9c294bceef"
+  },
+  "sample_profile": "nestjs"
+}

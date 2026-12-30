@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "Scope": {
+      "enum": [
+        "task",
+        "request"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "StageRunStatus": {
+      "enum": [
+        "queued",
+        "running",
+        "waiting_approval",
+        "succeeded",
+        "failed",
+        "skipped",
+        "cancelled"
+      ],
+      "title": "StageRunStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "project_id": {
+      "minLength": 1,
+      "title": "Project Id",
+      "type": "string"
+    },
+    "request_id": {
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "stage_id": {
+      "pattern": "^[a-z_]+$",
+      "title": "Stage Id",
+      "type": "string"
+    },
+    "stage_run_id": {
+      "minLength": 1,
+      "title": "Stage Run Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/StageRunStatus"
+    },
+    "task_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Task Id"
+    }
+  },
+  "required": [
+    "stage_run_id",
+    "project_id",
+    "request_id",
+    "stage_id",
+    "scope",
+    "revision",
+    "status"
+  ],
+  "title": "StageRun",
+  "type": "object"
+}

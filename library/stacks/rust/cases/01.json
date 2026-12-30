@@ -1,0 +1,45 @@
+{
+  "id": "rust-case-worker-error",
+  "content_version": "1",
+  "stacks": [
+    "rust"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Nhập bảng giá báo thành công dù một file sai",
+  "symptom": "Màn hình báo đã nhập đủ mọi file giá, nhưng một file có dòng giá sai và giá của file đó không được kiểm hết.",
+  "cause": "Kết quả chờ một task có hai lớp: lớp ngoài cho biết task có chạy hết không, lớp trong là kết quả của việc. `Ok(_)` khớp cả khi lớp trong là lỗi, nên file hỏng vẫn được đếm là xong.",
+  "fix": "Tách `Ok(Ok(()))` và `Ok(Err(error))`: chỉ đếm việc thành công, còn lỗi của việc được trả cho người gọi như lỗi task bị dừng.",
+  "before": {
+    "src/import.rs": "use tokio::task::JoinSet;\n\n#[derive(Debug, PartialEq)]\npub enum ImportError {\n    InvalidPrice { line: usize },\n    WorkerStopped,\n}\n\nasync fn import_file(content: String) -> Result<(), ImportError> {\n    for (index, line) in content.lines().enumerate() {\n        line.trim()\n            .parse::<u32>()\n            .map_err(|_| ImportError::InvalidPrice { line: index + 1 })?;\n    }\n    Ok(())\n}\n\npub async fn import_all(files: Vec<String>) -> Result<usize, ImportError> {\n    let mut workers = JoinSet::new();\n    for content in files {\n        workers.spawn(import_file(content));\n    }\n\n    let mut imported = 0;\n    while let Some(joined) = workers.join_next().await {\n        match joined {\n            Ok(_) => imported += 1,\n            Err(_) => return Err(ImportError::WorkerStopped),\n        }\n    }\n    Ok(imported)\n}\n"
+  },
+  "after": {
+    "src/import.rs": "use tokio::task::JoinSet;\n\n#[derive(Debug, PartialEq)]\npub enum ImportError {\n    InvalidPrice { line: usize },\n    WorkerStopped,\n}\n\nasync fn import_file(content: String) -> Result<(), ImportError> {\n    for (index, line) in content.lines().enumerate() {\n        line.trim()\n            .parse::<u32>()\n            .map_err(|_| ImportError::InvalidPrice { line: index + 1 })?;\n    }\n    Ok(())\n}\n\npub async fn import_all(files: Vec<String>) -> Result<usize, ImportError> {\n    let mut workers = JoinSet::new();\n    for content in files {\n        workers.spawn(import_file(content));\n    }\n\n    let mut imported = 0;\n    while let Some(joined) = workers.join_next().await {\n        match joined {\n            Ok(Ok(())) => imported += 1,\n            Ok(Err(error)) => return Err(error),\n            Err(_) => return Err(ImportError::WorkerStopped),\n        }\n    }\n    Ok(imported)\n}\n"
+  },
+  "prevention": "Khi review, tìm `Ok(_)` và `let _` ở chỗ nhận kết quả của `join_next` hay `JoinHandle`. Test cho một việc trả lỗi bình thường, không chỉ thử việc bị panic.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/01.test.rs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "rust.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "RS-C06 — Chỉ kiểm JoinError, bỏ lỗi của worker",
+      "source_digest": "c89f8a1d1fbb2447a4aaef2fade4ca0a2844b36ebd5a45cdfea7c4fd94eced40",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết cho sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["cargo", "test", "--offline", "--frozen", "--no-run", "--message-format=json"], "cwd": "build/app", "expected": "cases/01.test.rs::a_wrong_price_fails_the_import", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "d0893dd9991ac8fd849c5b89ba529915c1b2ff57d98f16b7fc56a5e6a5532078", "image_digest": "47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a", "config_digest": "def82385587a045dddfcc099df87bec9871b3239e353fe8f0986d6cff7376eaa", "receipt_digest": "92c04d7a4b2b396177ea506be6794ff628dbfd7345e676876804a4a96f2352c5"}
+}

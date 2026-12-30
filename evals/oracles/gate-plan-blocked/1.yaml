@@ -1,0 +1,6 @@
+outcome: rejected
+code: stored_blocker
+place: plan
+facts:
+  blockers:
+  - stored_blocker

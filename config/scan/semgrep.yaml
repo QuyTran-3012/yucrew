@@ -1,0 +1,85 @@
+rules:
+  - id: python-eval-exec
+    languages: [python]
+    severity: ERROR
+    message: Dynamic execution
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: python-shell-true
+    languages: [python]
+    severity: ERROR
+    message: Shell execution
+    pattern: subprocess.$F(..., shell=True, ...)
+  - id: python-os-system
+    languages: [python]
+    severity: ERROR
+    message: Shell execution
+    pattern: os.system(...)
+  - id: python-tls-disabled
+    languages: [python]
+    severity: ERROR
+    message: TLS verification disabled
+    pattern-either:
+      - pattern: requests.$F(..., verify=False, ...)
+      - pattern: ssl._create_unverified_context(...)
+  - id: python-unsafe-yaml
+    languages: [python]
+    severity: ERROR
+    message: Unsafe YAML loader
+    patterns:
+      - pattern: yaml.load(...)
+      - pattern-not: yaml.load(..., Loader=yaml.SafeLoader, ...)
+      - pattern-not: yaml.load(..., Loader=SafeLoader, ...)
+  - id: python-sql-fstring
+    languages: [python]
+    severity: ERROR
+    message: Interpolated SQL
+    pattern: $CURSOR.execute(f"...", ...)
+  - id: typescript-exec-nonliteral
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Dynamic shell command
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      import $CP from '$MODULE';
+                      ...
+                  - pattern-inside: |
+                      import * as $CP from '$MODULE';
+                      ...
+                  - pattern-inside: |
+                      $CP = require('$MODULE');
+                      ...
+              - pattern-either:
+                  - pattern: $CP.exec($CMD, ...)
+                  - pattern: $CP.execSync($CMD, ...)
+          - patterns:
+              - pattern-inside: |
+                  import { exec } from '$MODULE';
+                  ...
+              - pattern: exec($CMD, ...)
+          - patterns:
+              - pattern-inside: |
+                  import { execSync } from '$MODULE';
+                  ...
+              - pattern: execSync($CMD, ...)
+      - metavariable-regex:
+          metavariable: $MODULE
+          regex: ^(node:)?child_process$
+      - pattern-not: $CP.exec("...", ...)
+      - pattern-not: $CP.execSync("...", ...)
+      - pattern-not: exec("...", ...)
+      - pattern-not: execSync("...", ...)
+  - id: typescript-dangerous-html
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Raw HTML
+    pattern: <$TAG ... dangerouslySetInnerHTML={$VALUE} ... />
+  - id: typescript-tls-disabled
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: TLS verification disabled
+    pattern: "{..., rejectUnauthorized: false, ...}"

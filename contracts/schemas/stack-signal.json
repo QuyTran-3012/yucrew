@@ -1,0 +1,25 @@
+{
+  "$defs": {
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "evidence": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Evidence",
+      "type": "string"
+    },
+    "source": {
+      "$ref": "#/$defs/RepoPath"
+    }
+  },
+  "required": [
+    "source",
+    "evidence"
+  ],
+  "title": "StackSignal",
+  "type": "object"
+}

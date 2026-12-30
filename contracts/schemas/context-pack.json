@@ -1,0 +1,331 @@
+{
+  "$defs": {
+    "Component": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "$ref": "#/$defs/RepoPath"
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "title": "Component",
+      "type": "object"
+    },
+    "DesignSystem": {
+      "additionalProperties": false,
+      "properties": {
+        "components": {
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "title": "Components",
+          "type": "array"
+        },
+        "preview_mode": {
+          "$ref": "#/$defs/PreviewMode"
+        },
+        "token_sources": {
+          "items": {
+            "$ref": "#/$defs/RepoPath"
+          },
+          "title": "Token Sources",
+          "type": "array"
+        },
+        "tokens": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TokenValue"
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "title": "Tokens",
+          "type": "object"
+        }
+      },
+      "required": [
+        "token_sources",
+        "tokens",
+        "components",
+        "preview_mode"
+      ],
+      "title": "DesignSystem",
+      "type": "object"
+    },
+    "ExitCode": {
+      "type": "integer"
+    },
+    "Framework": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "title": "Framework",
+      "type": "object"
+    },
+    "Number": {
+      "type": "number"
+    },
+    "PreviewMode": {
+      "enum": [
+        "route",
+        "storybook",
+        "static_html"
+      ],
+      "type": "string"
+    },
+    "RepoPath": {
+      "type": "string"
+    },
+    "RuleSource": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/RepoPath"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "RuleSource",
+      "type": "object"
+    },
+    "Stack": {
+      "additionalProperties": false,
+      "properties": {
+        "db": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Db",
+          "type": "array"
+        },
+        "framework": {
+          "items": {
+            "$ref": "#/$defs/Framework"
+          },
+          "title": "Framework",
+          "type": "array"
+        },
+        "lang": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Lang",
+          "type": "array"
+        },
+        "signals": {
+          "items": {
+            "$ref": "#/$defs/StackSignal"
+          },
+          "title": "Signals",
+          "type": "array"
+        },
+        "test": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Test",
+          "type": "array"
+        },
+        "ui": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Ui",
+          "type": "array"
+        }
+      },
+      "required": [
+        "lang",
+        "framework",
+        "ui",
+        "db",
+        "test",
+        "signals"
+      ],
+      "title": "Stack",
+      "type": "object"
+    },
+    "StackSignal": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Evidence",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/RepoPath"
+        }
+      },
+      "required": [
+        "source",
+        "evidence"
+      ],
+      "title": "StackSignal",
+      "type": "object"
+    },
+    "TokenValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/ExitCode"
+        },
+        {
+          "$ref": "#/$defs/Number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/TokenValue"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/TokenValue"
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "base_sha": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "commands": {
+      "additionalProperties": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "propertyNames": {
+        "enum": [
+          "test",
+          "lint",
+          "typecheck",
+          "build",
+          "dev"
+        ]
+      },
+      "title": "Commands",
+      "type": "object"
+    },
+    "config_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Config Digest",
+      "type": "string"
+    },
+    "design_system": {
+      "$ref": "#/$defs/DesignSystem"
+    },
+    "extractor_version": {
+      "minLength": 1,
+      "title": "Extractor Version",
+      "type": "string"
+    },
+    "rule_sources": {
+      "items": {
+        "$ref": "#/$defs/RuleSource"
+      },
+      "title": "Rule Sources",
+      "type": "array"
+    },
+    "size_bytes": {
+      "minimum": 0,
+      "title": "Size Bytes",
+      "type": "integer"
+    },
+    "stack": {
+      "$ref": "#/$defs/Stack"
+    },
+    "summary": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Summary",
+      "type": "string"
+    },
+    "symbols": {
+      "additionalProperties": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "propertyNames": {
+        "$ref": "#/$defs/RepoPath"
+      },
+      "title": "Symbols",
+      "type": "object"
+    },
+    "tree": {
+      "items": {
+        "$ref": "#/$defs/RepoPath"
+      },
+      "title": "Tree",
+      "type": "array"
+    }
+  },
+  "required": [
+    "base_sha",
+    "summary",
+    "tree",
+    "symbols",
+    "commands",
+    "rule_sources",
+    "size_bytes",
+    "config_digest",
+    "extractor_version",
+    "design_system",
+    "stack"
+  ],
+  "title": "ContextPack",
+  "type": "object"
+}

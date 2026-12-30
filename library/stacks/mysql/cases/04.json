@@ -1,0 +1,60 @@
+{
+  "id": "mysql-pool-open-transaction",
+  "content_version": "1",
+  "stacks": [
+    "mysql"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [
+    "I"
+  ],
+  "title": "Đơn đã báo lỗi vẫn xuất hiện sau đơn kế tiếp",
+  "symptom": "Khách đặt đơn bị báo lỗi. Một lúc sau, khi có người khác đặt thành công, đơn lỗi cũng hiện trong danh sách và không có dòng hàng nào.",
+  "cause": "Khi lỗi, kết nối được trả về pool mà transaction vẫn mở. Người kế tiếp dùng lại kết nối đó, và lệnh mở transaction mới tự commit phần dở của đơn lỗi.",
+  "fix": "Rollback trước khi trả kết nối; nếu rollback cũng lỗi thì hủy kết nối, vì không còn biết nó đang ở trạng thái nào.",
+  "before": {
+    "src/orders.mjs": "export async function placeOrder(pool, { id, lines }) {\n  const connection = await pool.getConnection();\n  try {\n    await connection.beginTransaction();\n    await connection.execute('INSERT INTO orders (id) VALUES (?)', [id]);\n    for (const { sku, quantity } of lines) {\n      await connection.execute('INSERT INTO order_lines (order_id, sku, quantity) VALUES (?, ?, ?)', [\n        id,\n        sku,\n        quantity,\n      ]);\n    }\n    await connection.commit();\n  } finally {\n    connection.release();\n  }\n}\n"
+  },
+  "after": {
+    "src/orders.mjs": "export async function placeOrder(pool, { id, lines }) {\n  const connection = await pool.getConnection();\n  try {\n    await connection.beginTransaction();\n    await connection.execute('INSERT INTO orders (id) VALUES (?)', [id]);\n    for (const { sku, quantity } of lines) {\n      await connection.execute('INSERT INTO order_lines (order_id, sku, quantity) VALUES (?, ?, ?)', [\n        id,\n        sku,\n        quantity,\n      ]);\n    }\n    await connection.commit();\n  } catch (error) {\n    // Kết nối không rollback được thì bỏ hẳn, không trả về pool.\n    await connection.rollback().catch(() => connection.destroy());\n    throw error;\n  } finally {\n    connection.release();\n  }\n}\n"
+  },
+  "prevention": "Khi review, lần theo đường lỗi từ `beginTransaction` tới `release`, đường nào cũng phải qua `rollback`. Test dùng pool một kết nối, cho một lượt hỏng rồi một lượt thành công.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/04.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "mysql.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "MYSQL-R04 — Rollback lỗi, rồi release hoặc destroy",
+      "source_digest": "81395969283aa95a33a6d266366506c3907f8d058dc649005c223b86f797712e",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    },
+    {
+      "repository": "stack-research",
+      "path": "mysql.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "MYSQL-R03 — Transaction giữ đúng một connection",
+      "source_digest": "81395969283aa95a33a6d266366506c3907f8d058dc649005c223b86f797712e",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "cases/04.test.mjs::refused-order-is-never-saved", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "774b0ec594a4466a5ad01a1ce676ef2d777f02e63b32da9e59335c521524857b", "image_digest": "e7d39263154f221bd3a19d351c57978ca35d2917f8a1d2f0bce7958e0a0fe0c8", "config_digest": "1f06fbf7cd989035ea6beec3a6d8e3a652e3214fecfdf5726a54fced8ae201f1", "receipt_digest": "7f4a1f0913b06946bb72aec57deeb753fac6fbfed9438ebc974440e95d4b5763"}
+}

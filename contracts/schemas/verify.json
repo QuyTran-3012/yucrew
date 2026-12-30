@@ -1,0 +1,287 @@
+{
+  "$defs": {
+    "Duration": {
+      "minimum": 0,
+      "type": "number"
+    },
+    "ExitCode": {
+      "type": "integer"
+    },
+    "Scope": {
+      "enum": [
+        "task",
+        "request"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "VerifyCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "cmd": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Cmd",
+          "type": "string"
+        },
+        "duration_s": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExitCode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "output_tail": {
+          "title": "Output Tail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cmd",
+        "exit_code",
+        "duration_s",
+        "output_tail"
+      ],
+      "title": "VerifyCommand",
+      "type": "object"
+    },
+    "VerifyLibraryCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/VerifyLibraryFinding"
+          },
+          "maxItems": 50,
+          "title": "Findings",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "advisory",
+            "blocking"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "omitted": {
+          "title": "Omitted",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "passed",
+            "failed",
+            "sample_only",
+            "tool_missing",
+            "tool_changed",
+            "timeout",
+            "oom",
+            "report_invalid"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "mode",
+        "state",
+        "findings",
+        "omitted"
+      ],
+      "title": "VerifyLibraryCheck",
+      "type": "object"
+    },
+    "VerifyLibraryFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        },
+        "new": {
+          "title": "New",
+          "type": "boolean"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "path",
+        "line",
+        "new"
+      ],
+      "title": "VerifyLibraryFinding",
+      "type": "object"
+    },
+    "VerifyLibraryOmission": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
+      ],
+      "title": "VerifyLibraryOmission",
+      "type": "object"
+    },
+    "VerifySuite": {
+      "additionalProperties": false,
+      "properties": {
+        "executed": {
+          "minimum": 0,
+          "title": "Executed",
+          "type": "integer"
+        },
+        "failed": {
+          "minimum": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "failed_ids": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Failed Ids",
+          "type": "array"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "passed": {
+          "minimum": 0,
+          "title": "Passed",
+          "type": "integer"
+        },
+        "skipped": {
+          "minimum": 0,
+          "title": "Skipped",
+          "type": "integer"
+        },
+        "test_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Test Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "executed",
+        "passed",
+        "failed",
+        "skipped",
+        "test_ids"
+      ],
+      "title": "VerifySuite",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "commands": {
+      "items": {
+        "$ref": "#/$defs/VerifyCommand"
+      },
+      "title": "Commands",
+      "type": "array"
+    },
+    "head_sha": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{40}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Head Sha"
+    },
+    "library": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/VerifyLibraryCheck"
+      },
+      "title": "Library",
+      "type": "array"
+    },
+    "library_omitted": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/VerifyLibraryOmission"
+      },
+      "title": "Library Omitted",
+      "type": "array"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "snapshot_id": {
+      "minLength": 1,
+      "title": "Snapshot Id",
+      "type": "string"
+    },
+    "suites": {
+      "items": {
+        "$ref": "#/$defs/VerifySuite"
+      },
+      "title": "Suites",
+      "type": "array"
+    }
+  },
+  "required": [
+    "scope",
+    "snapshot_id",
+    "commands",
+    "suites",
+    "passed"
+  ],
+  "title": "Verify",
+  "type": "object"
+}

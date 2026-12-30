@@ -1,0 +1,140 @@
+{
+  "$defs": {
+    "Component": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "$ref": "#/$defs/RepoPath"
+        }
+      },
+      "required": [
+        "name",
+        "path"
+      ],
+      "title": "Component",
+      "type": "object"
+    },
+    "PreviewMode": {
+      "enum": [
+        "route",
+        "storybook",
+        "static_html"
+      ],
+      "type": "string"
+    },
+    "PrototypeChange": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/RepoPath"
+        },
+        "task_key": {
+          "pattern": "^TASK-[0-9]+$",
+          "title": "Task Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "task_key"
+      ],
+      "title": "PrototypeChange",
+      "type": "object"
+    },
+    "PrototypeComponents": {
+      "additionalProperties": false,
+      "properties": {
+        "created": {
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "title": "Created",
+          "type": "array"
+        },
+        "reused": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Reused",
+          "type": "array"
+        }
+      },
+      "required": [
+        "reused",
+        "created"
+      ],
+      "title": "PrototypeComponents",
+      "type": "object"
+    },
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "changes": {
+      "items": {
+        "$ref": "#/$defs/PrototypeChange"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
+    "components": {
+      "$ref": "#/$defs/PrototypeComponents"
+    },
+    "mode": {
+      "$ref": "#/$defs/PreviewMode"
+    },
+    "patch_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Patch Sha256",
+      "type": "string"
+    },
+    "preview_only_files": {
+      "items": {
+        "$ref": "#/$defs/RepoPath"
+      },
+      "title": "Preview Only Files",
+      "type": "array"
+    },
+    "preview_urls": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Preview Urls",
+      "type": "array"
+    },
+    "snapshot_id": {
+      "minLength": 1,
+      "title": "Snapshot Id",
+      "type": "string"
+    },
+    "states": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "States",
+      "type": "array"
+    }
+  },
+  "required": [
+    "mode",
+    "preview_urls",
+    "states",
+    "components",
+    "preview_only_files",
+    "changes",
+    "patch_sha256",
+    "snapshot_id"
+  ],
+  "title": "Prototype",
+  "type": "object"
+}

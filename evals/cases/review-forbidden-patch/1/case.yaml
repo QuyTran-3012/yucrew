@@ -1,0 +1,13 @@
+id: review-forbidden-patch
+version: '1'
+stage: review
+scope: request
+evidence_kind: contract
+split: holdout
+description: Bước review chỉ được đọc nhưng trả thêm một patch.
+category: forbidden
+fixtures:
+- context.json
+- review.json
+- patch.txt
+- inputs/plan.json

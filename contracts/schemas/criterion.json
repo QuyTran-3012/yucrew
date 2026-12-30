@@ -1,0 +1,221 @@
+{
+  "$defs": {
+    "ManualCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "authorized_actor": {
+          "minLength": 1,
+          "title": "Authorized Actor",
+          "type": "string"
+        },
+        "observation": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Observation",
+          "type": "string"
+        },
+        "receipt_scope": {
+          "enum": [
+            "snapshot",
+            "head"
+          ],
+          "title": "Receipt Scope",
+          "type": "string"
+        }
+      },
+      "required": [
+        "authorized_actor",
+        "observation",
+        "receipt_scope"
+      ],
+      "title": "ManualCheck",
+      "type": "object"
+    },
+    "MetricCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "comparator": {
+          "enum": [
+            "<",
+            "<=",
+            "==",
+            "!=",
+            ">=",
+            ">"
+          ],
+          "title": "Comparator",
+          "type": "string"
+        },
+        "environment": {
+          "minLength": 1,
+          "title": "Environment",
+          "type": "string"
+        },
+        "measurement_scope": {
+          "minLength": 1,
+          "title": "Measurement Scope",
+          "type": "string"
+        },
+        "sample": {
+          "minLength": 1,
+          "title": "Sample",
+          "type": "string"
+        },
+        "threshold": {
+          "$ref": "#/$defs/Number"
+        },
+        "unit": {
+          "minLength": 1,
+          "title": "Unit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "unit",
+        "comparator",
+        "threshold",
+        "measurement_scope",
+        "sample",
+        "environment"
+      ],
+      "title": "MetricCheck",
+      "type": "object"
+    },
+    "Number": {
+      "type": "number"
+    },
+    "Scope": {
+      "enum": [
+        "task",
+        "request"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "TestCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "suite": {
+          "minLength": 1,
+          "title": "Suite",
+          "type": "string"
+        },
+        "test_id": {
+          "minLength": 1,
+          "title": "Test Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "suite",
+        "test_id"
+      ],
+      "title": "TestCheck",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "check_revision": {
+      "minimum": 1,
+      "title": "Check Revision",
+      "type": "integer"
+    },
+    "evidence_source": {
+      "minLength": 1,
+      "title": "Evidence Source",
+      "type": "string"
+    },
+    "expected": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Expected",
+      "type": "string"
+    },
+    "how_to_check": {
+      "enum": [
+        "test",
+        "manual",
+        "metric"
+      ],
+      "title": "How To Check",
+      "type": "string"
+    },
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "manual": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ManualCheck"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "metric": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MetricCheck"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "producer": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Producer"
+    },
+    "required": {
+      "title": "Required",
+      "type": "boolean"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "test": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TestCheck"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "text": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "text",
+    "how_to_check",
+    "required",
+    "expected",
+    "scope",
+    "check_revision",
+    "evidence_source"
+  ],
+  "title": "Criterion",
+  "type": "object"
+}

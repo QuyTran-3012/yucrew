@@ -1,0 +1,47 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "argv": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Argv",
+      "type": "array"
+    },
+    "cwd": {
+      "title": "Cwd",
+      "type": "string"
+    },
+    "env_profile": {
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+      "title": "Env Profile",
+      "type": "string"
+    },
+    "executable_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Executable Digest",
+      "type": "string"
+    },
+    "image_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Image Digest",
+      "type": "string"
+    },
+    "policy_epoch": {
+      "minimum": 0,
+      "title": "Policy Epoch",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "argv",
+    "executable_digest",
+    "cwd",
+    "env_profile",
+    "image_digest",
+    "policy_epoch"
+  ],
+  "title": "CommandBinding",
+  "type": "object"
+}

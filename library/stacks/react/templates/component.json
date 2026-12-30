@@ -1,0 +1,37 @@
+{
+  "id": "react-template-component",
+  "content_version": "1",
+  "kind": "component",
+  "path_pattern": "src/{{file}}.tsx",
+  "content": "type Item = Readonly<{ id: string; title: string }>;\ntype State = { status: 'loading' } | { status: 'empty' } | { status: 'error'; message: string } | { status: 'data'; items: readonly Item[] };\nexport function {{name}}({ state }: { state: State }) {\n  switch (state.status) {\n    case 'loading': return <p role=\"status\">Loading</p>;\n    case 'empty': return <p>No data</p>;\n    case 'error': return <p role=\"alert\">{state.message}</p>;\n    case 'data': return <ul aria-label=\"Items\">{state.items.map(item => <li key={item.id}>{item.title}</li>)}</ul>;\n  }\n}\n",
+  "placeholders": [
+    "file",
+    "name"
+  ],
+  "rule_ids": [
+    "react-narrow-props",
+    "react-stable-keys"
+  ],
+  "test": "templates/component.test.mjs",
+  "versions": {
+    "react": "19.3"
+  },
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "aegisflow/research/k22/results/react.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "b257e53717570878e3b0d1a591be30be31f8b49c470735c8059c08074909691e",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "6c3cd230ac1e2bfa0721994d36998644c638b5c32c4095e4f72045f90490f06e", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "bd1f660a4b8646e6d0045bd53ff5114561959848c963d08893f050ed1843e35d", "receipt_digest": "7228c97e58d17c95e2f8898c22a475acfed48abf7b2f4442b37a0c66ccf7eb81"}
+}

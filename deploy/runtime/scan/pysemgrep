@@ -1,0 +1,7 @@
+#!/usr/local/bin/python -s
+import sys
+
+sys.path.insert(0, "/opt/semgrep")
+from semgrep.console_scripts.pysemgrep import main
+
+sys.exit(main())

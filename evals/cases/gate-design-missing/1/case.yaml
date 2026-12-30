@@ -1,0 +1,10 @@
+id: gate-design-missing
+version: '1'
+stage: gate_design
+scope: request
+evidence_kind: contract
+split: holdout
+description: Cổng thiết kế thiếu kết quả kiểm thiết kế.
+category: bad_input
+fixtures:
+- context.json

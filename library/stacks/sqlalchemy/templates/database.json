@@ -1,0 +1,34 @@
+{
+  "id": "sqlalchemy-template-database",
+  "content_version": "1",
+  "kind": "database",
+  "path_pattern": "{{name}}.py",
+  "content": "from sqlalchemy import create_engine\nfrom sqlalchemy.engine import Engine\nfrom sqlalchemy.orm import Session, sessionmaker\n\n\ndef make_engine(url: str) -> Engine:\n    return create_engine(\n        url,\n        pool_size=2,\n        max_overflow=0,\n        pool_timeout=5,\n        connect_args={\"connect_timeout\": 5},\n        hide_parameters=True,\n    )\n\n\ndef make_sessions(engine: Engine) -> sessionmaker[Session]:\n    return sessionmaker(engine, expire_on_commit=False)\n",
+  "placeholders": [
+    "name"
+  ],
+  "rule_ids": [
+    "sqlalchemy-lifecycle",
+    "sqlalchemy-pool"
+  ],
+  "test": "templates/database_test.py",
+  "versions": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "sqlalchemy.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "29920fbb30a1cd28079297da2c1fe0bf78423976c0e5561e12a1155e5b3aaadd",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "3135575cef600e535b501672f0a732a3b751a87479c19f171b9dcdab6af5cc9f", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "bb417ac854c282fe9aac143d3faa0e15586901e71c102bad643d221e40122ad8", "receipt_digest": "7d93339c741ce92325e35360cd2fa366a74160dc4a948ba50e5bea7ed4f3fd3d"}
+}

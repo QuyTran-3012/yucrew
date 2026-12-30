@@ -1,0 +1,59 @@
+scripts:
+  pytest:
+    id: pytest
+    argv: [python, -m, pytest, '--junitxml={report}', -p, 'no:cacheprovider']
+    timeout_s: 300
+    needs:
+      - module: pytest
+    suite: pytest
+  node-test:
+    id: node-test
+    # Báo cáo thứ hai ra stdout: agent sửa lỗi chỉ đọc được đuôi stdout, không đọc JUnit.
+    argv:
+      - node
+      - --test
+      - --test-reporter=junit
+      - '--test-reporter-destination={report}'
+      - --test-reporter=spec
+      - --test-reporter-destination=stdout
+    timeout_s: 300
+    needs: []
+    suite: node-test
+  vitest:
+    id: vitest
+    # node_modules gắn chỉ đọc: khóa API của vitest ghi vào scratch, và cách nạp cấu hình mặc định
+    # (ghi node_modules/.vite-temp khi dự án dùng ESM) được thay bằng `runner`.
+    argv:
+      - env
+      - XDG_DATA_HOME=/build/data
+      - NO_COLOR=1
+      - node
+      - node_modules/vitest/vitest.mjs
+      - run
+      - --configLoader=runner
+      - --reporter=default
+      - --reporter=junit
+      - '--outputFile.junit={report}'
+    timeout_s: 300
+    needs:
+      - path: node_modules/vitest/vitest.mjs
+    suite: vitest
+  typecheck:
+    id: typecheck
+    argv: [node, node_modules/typescript/bin/tsc, --noEmit]
+    next_argv: [sh, -c, 'node node_modules/next/dist/bin/next typegen && exec node node_modules/typescript/bin/tsc --noEmit']
+    timeout_s: 300
+    needs:
+      - path: node_modules/typescript/bin/tsc
+  lint:
+    id: lint
+    argv: [node, node_modules/eslint/bin/eslint.js, .]
+    timeout_s: 300
+    needs:
+      - path: node_modules/eslint/bin/eslint.js
+  build:
+    id: build
+    argv: [node, node_modules/next/dist/bin/next, build]
+    timeout_s: 600
+    needs:
+      - path: node_modules/next/dist/bin/next

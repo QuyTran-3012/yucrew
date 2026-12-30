@@ -1,0 +1,44 @@
+{
+  "id": "prisma",
+  "content_version": "1",
+  "detector_ids": [
+    "prisma"
+  ],
+  "requires": [
+    "typescript"
+  ],
+  "detect_packages": [
+    "prisma",
+    "@prisma/client"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "prisma": "7.10"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": ["test_template.test.ts"],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/client.json",
+    "templates/repository.json",
+    "templates/migration.json",
+    "templates/transaction.json"
+  ],
+  "cases": [
+    "prisma-transaction-client",
+    "prisma-list-n-plus-one",
+    "prisma-unique-conflict",
+    "prisma-required-column-migration"
+  ],
+  "source_digests": {
+    "prisma.md": "f0ceb56561b190251feb580720b10f2e65ffccfeaed6b5f459b8673d4a12ac93"
+  },
+  "sample_profile": "prisma"
+}

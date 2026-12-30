@@ -1,0 +1,45 @@
+{
+  "id": "sqlalchemy-case-list-orders",
+  "content_version": "1",
+  "stacks": [
+    "sqlalchemy"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Danh sách khách hàng chậm dần",
+  "symptom": "Danh sách khách hàng mất thêm công sức truy vấn khi số khách hàng tăng.",
+  "cause": "Mỗi lần đọc collection chưa tải phát thêm một truy vấn cho từng khách hàng.",
+  "fix": "Tải các đơn của cả nhóm khách hàng cùng lúc trước khi duyệt.",
+  "before": {
+    "sample.py": "from sqlalchemy import ForeignKey, String, select\nfrom sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship\n\n\nclass Base(DeclarativeBase):\n    pass\n\n\nclass Customer(Base):\n    __tablename__ = \"customers\"\n    id: Mapped[int] = mapped_column(primary_key=True)\n    name: Mapped[str] = mapped_column(String(80))\n    orders: Mapped[list[\"Order\"]] = relationship(back_populates=\"customer\")\n\n\nclass Order(Base):\n    __tablename__ = \"orders\"\n    id: Mapped[int] = mapped_column(primary_key=True)\n    customer_id: Mapped[int] = mapped_column(ForeignKey(\"customers.id\"))\n    customer: Mapped[Customer] = relationship(back_populates=\"orders\")\n\n\ndef list_orders(session, limit: int) -> list[int]:\n    customers = session.scalars(select(Customer).order_by(Customer.id).limit(limit)).all()\n    return [len(customer.orders) for customer in customers]\n"
+  },
+  "after": {
+    "sample.py": "from sqlalchemy import ForeignKey, String, select\nfrom sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, selectinload\n\n\nclass Base(DeclarativeBase):\n    pass\n\n\nclass Customer(Base):\n    __tablename__ = \"customers\"\n    id: Mapped[int] = mapped_column(primary_key=True)\n    name: Mapped[str] = mapped_column(String(80))\n    orders: Mapped[list[\"Order\"]] = relationship(back_populates=\"customer\")\n\n\nclass Order(Base):\n    __tablename__ = \"orders\"\n    id: Mapped[int] = mapped_column(primary_key=True)\n    customer_id: Mapped[int] = mapped_column(ForeignKey(\"customers.id\"))\n    customer: Mapped[Customer] = relationship(back_populates=\"orders\")\n\n\ndef list_orders(session, limit: int) -> list[int]:\n    customers = session.scalars(select(Customer).options(selectinload(Customer.orders)).order_by(Customer.id).limit(limit)).all()\n    return [len(customer.orders) for customer in customers]\n"
+  },
+  "prevention": "Khi review, theo dõi truy cập quan hệ trong vòng lặp; test đếm câu lệnh với session mới và hai kích thước dữ liệu.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/02_test.py",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "sqlalchemy.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "SA-P03 — N+1 bị che bởi identity map trong test",
+      "source_digest": "29920fbb30a1cd28079297da2c1fe0bf78423976c0e5561e12a1155e5b3aaadd",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết cho sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": "cases/02_test.py::test_query_count_does_not_grow_with_customers", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "3135575cef600e535b501672f0a732a3b751a87479c19f171b9dcdab6af5cc9f", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "bb417ac854c282fe9aac143d3faa0e15586901e71c102bad643d221e40122ad8", "receipt_digest": "17770c8e0b3d2a4079f93fc8e2fdff51edd7f9715371abcd9be8ff15b187191a"}
+}

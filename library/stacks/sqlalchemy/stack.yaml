@@ -1,0 +1,47 @@
+{
+  "id": "sqlalchemy",
+  "content_version": "1",
+  "detector_ids": [
+    "sqlalchemy"
+  ],
+  "requires": [
+    "python"
+  ],
+  "detect_packages": [
+    "sqlalchemy",
+    "alembic"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "sqlalchemy": "2.1",
+    "alembic": "1.20"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test_template.py"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/models.json",
+    "templates/database.json",
+    "templates/repository.json",
+    "templates/migration.json"
+  ],
+  "cases": [
+    "sqlalchemy-case-atomic-order",
+    "sqlalchemy-case-list-orders",
+    "sqlalchemy-case-duplicate-member",
+    "sqlalchemy-case-required-region"
+  ],
+  "source_digests": {
+    "sqlalchemy.md": "29920fbb30a1cd28079297da2c1fe0bf78423976c0e5561e12a1155e5b3aaadd"
+  },
+  "sample_profile": "sqlalchemy"
+}

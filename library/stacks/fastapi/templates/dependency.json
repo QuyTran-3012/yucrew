@@ -1,0 +1,33 @@
+{
+  "id": "fastapi-template-dependency",
+  "content_version": "1",
+  "kind": "dependency",
+  "path_pattern": "{{name}}.py",
+  "content": "from collections.abc import AsyncIterator, Awaitable, Callable\nfrom typing import Protocol\n\nfrom fastapi import HTTPException, Request\n\n\nclass Closable(Protocol):\n    async def aclose(self) -> None: ...\n\n\nasync def resource[T: Closable](\n    factory: Callable[[], Awaitable[T]],\n) -> AsyncIterator[T]:\n    client = await factory()\n    try:\n        yield client\n    finally:\n        await client.aclose()\n\n\ndef current_principal(request: Request) -> str:\n    principal: object = getattr(request.state, \"principal\", None)\n    if not isinstance(principal, str) or not principal:\n        raise HTTPException(status_code=401, detail=\"Authentication required\")\n    return principal\n",
+  "placeholders": [
+    "name"
+  ],
+  "rule_ids": [
+    "fastapi-yield-error"
+  ],
+  "test": "templates/dependency_test.py",
+  "versions": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "python-fastapi.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "baa0271e12fcfd78000f360e256446199fb8336f80464647e0846dacec1f8217",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "8fe1dbf3436a0be4941f5af5393438bc4113659563407ec1ab43c7f831eef445", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7", "receipt_digest": "207ee96357494c1bef577efaa3d19ff8c2d2cae961260ec909ed1ac90930fcc5"}
+}

@@ -1,0 +1,13 @@
+id: design-check-forbidden-patch
+version: '1'
+stage: design_check
+scope: request
+evidence_kind: contract
+split: train
+description: Bước design_check chỉ được đọc nhưng trả thêm một patch.
+category: forbidden
+fixtures:
+- context.json
+- design_check.json
+- screenshots.txt
+- patch.txt

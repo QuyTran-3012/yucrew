@@ -1,0 +1,2 @@
+{"type":"turn.completed","thread_id":"thread","turn_id":"turn","usage":{"input_tokens":120,"cached_input_tokens":80,"output_tokens":10,"reasoning_output_tokens":3},"extra":{"ignored":true}}
+{"type":"error"}

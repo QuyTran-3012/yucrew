@@ -1,0 +1,26 @@
+{"type": "queue-operation", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "queue-operation", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "user", "uuid": "0de996d6-355f-46d1-a788-f5d373a9a346", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c", "message": {"role": "user"}}
+{"type": "attachment", "uuid": "88391de1-706f-4573-8b7d-05ddfbcce5e4", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "attachment", "uuid": "5c34aee9-c965-4796-a50c-c60f16ead22b", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "attachment", "uuid": "79edc728-a538-47d7-9852-5bb71f8413f0", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "atis-latch", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "attachment", "uuid": "e9a8d8d0-29d1-4b94-a22d-cd9bfc303dbb", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "attachment", "uuid": "21f553ff-f82b-46c0-aa51-c1fb1c9fa316", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "attachment", "uuid": "e802bcfd-6e57-4352-afc7-30d056d9e1e7", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "api-request-shape", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "api-request-blob", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c", "message": {"role": "user"}}
+{"type": "api-request", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "tools-used", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "assistant", "uuid": "36c0ccfd-e955-4dba-a301-27c3ae47edf0", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c", "message": {"id": "msg_k00_0", "role": "assistant", "model": "claude-sonnet-4-6", "stop_reason": "tool_use", "usage": {"input_tokens": 101, "cache_creation_input_tokens": 31, "cache_read_input_tokens": 23, "output_tokens": 17, "output_tokens_details": {"thinking_tokens": 0}, "server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard", "cache_creation": {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0}, "inference_geo": "", "iterations": [], "speed": "standard", "fallback_credit": null}}}
+{"type": "last-prompt", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "atis-latch", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "user", "uuid": "6577fa63-4525-4c7d-a68b-c74f4b74ab87", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c", "message": {"role": "user"}}
+{"type": "attachment", "uuid": "ec0d2965-f4a0-47c9-85fb-244924f89cd0", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "attachment", "uuid": "2c7888eb-00a2-40ae-813d-f5f9d327ba54", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "api-request-blob", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c", "message": {"role": "user"}}
+{"type": "api-request", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "assistant", "uuid": "42d02e3d-d5b9-41c0-a776-3ed99ec2aa16", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c", "message": {"id": "msg_k00_1", "role": "assistant", "model": "claude-sonnet-4-6", "stop_reason": "end_turn", "usage": {"input_tokens": 211, "cache_creation_input_tokens": 53, "cache_read_input_tokens": 43, "output_tokens": 37, "output_tokens_details": {"thinking_tokens": 0}, "server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}, "service_tier": "standard", "cache_creation": {"ephemeral_1h_input_tokens": 0, "ephemeral_5m_input_tokens": 0}, "inference_geo": "", "iterations": [], "speed": "standard", "fallback_credit": null}}}
+{"type": "last-prompt", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "atis-latch", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c"}
+{"type": "cost-state", "sessionId": "8167eb5b-2ff0-4ec5-b5ee-724a145ecc3c", "modelUsage": {"claude-sonnet-4-6": {"inputTokens": 312, "outputTokens": 54, "thinkingTokens": 0, "cacheReadInputTokens": 66, "cacheCreationInputTokens": 84, "cacheCreationEphemeral5mInputTokens": 0, "cacheCreationEphemeral1hInputTokens": 0, "webSearchRequests": 0, "costUSD": 0.0020808}}}

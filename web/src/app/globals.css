@@ -1,0 +1,166 @@
+@import "tailwindcss";
+@import "./tokens.css";
+@import "@fontsource-variable/inter";
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+}
+.meter-stripes {
+  background-image: repeating-linear-gradient(135deg, transparent 0 4px, var(--warning-surface) 4px 6px);
+}
+
+/* Room for the badge, sign-out and language buttons that the shell places on the title line. */
+@utility pr-shell-controls {
+  padding-right: var(--shell-controls, 10.5rem);
+}
+
+@supports (appearance: base-select) {
+  [data-slot="select"],
+  [data-slot="select"]::picker(select) {
+    appearance: base-select;
+  }
+  [data-slot="select"] {
+    display: flex;
+    align-items: center;
+  }
+  [data-slot="select"]::picker-icon {
+    display: none;
+  }
+  [data-slot="select"]::picker(select) {
+    min-width: anchor-size(width);
+    margin-block: var(--spacing);
+    padding: var(--spacing);
+    max-height: calc(var(--control-height-sm) * 8);
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-overlay);
+  }
+  [data-slot="select"] option {
+    min-height: var(--control-height-sm);
+    border-radius: calc(var(--radius) - var(--spacing));
+    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+    gap: calc(var(--spacing) * 2);
+  }
+  [data-slot="select"] option:hover,
+  [data-slot="select"] option:focus-visible {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  /* Viền nằm trong mục, nếu không mục kế bên sẽ che mất. */
+  [data-slot="select"] option:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  [data-slot="select"] option:checked {
+    background: var(--selected);
+    color: var(--selected-foreground);
+  }
+  [data-slot="select"] option::checkmark {
+    content: "✓";
+    order: 1;
+    margin-left: auto;
+  }
+}
+
+@media (width < 40rem) {
+  table[data-stacked] {
+    display: block;
+    min-width: 0;
+  }
+  table[data-stacked] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border-width: 0;
+  }
+  table[data-stacked] tbody,
+  table[data-stacked] tr {
+    display: block;
+    height: auto;
+  }
+  table[data-stacked] tbody :is(th, td) {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: left;
+  }
+  /* Nhãn chiếm trọn cột trái qua nhiều hàng, nên mọi phần tử con, kể cả chữ trần, đều vào cột phải. */
+  table[data-stacked] td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: 0.5rem;
+    justify-items: start;
+    padding: 0.25rem 0.5rem;
+  }
+  table[data-stacked] td[data-label]::before {
+    content: attr(data-label);
+    grid-column: 1;
+    grid-row: 1 / span 20;
+    color: var(--muted-foreground);
+  }
+  table[data-stacked] td[data-label] button {
+    height: auto;
+    min-height: 2rem;
+    white-space: normal;
+    text-align: left;
+  }
+  table[data-stacked] tbody tr {
+    padding-block: 0.75rem;
+  }
+}
+
+/* Light travelling along the line into the step that is running. */
+@keyframes flow {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@utility flow-line {
+  background: linear-gradient(90deg, var(--success) 35%, var(--info) 50%, var(--success) 65%) 0 0 / 200% 100%;
+  animation: flow 1.6s linear infinite;
+}
+
+/* Same light over the name of the task or step that is running. */
+@utility shimmer-text {
+  background: linear-gradient(90deg, var(--foreground) 35%, var(--info) 50%, var(--foreground) 65%) 0 0 / 200%
+    100%;
+  background-clip: text;
+  color: transparent;
+  animation: flow 1.6s linear infinite;
+}
+@media (forced-colors: active) {
+  .shimmer-text {
+    color: CanvasText;
+  }
+}

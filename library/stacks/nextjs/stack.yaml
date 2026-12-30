@@ -1,0 +1,43 @@
+{
+  "id": "nextjs",
+  "content_version": "1",
+  "detector_ids": [
+    "next"
+  ],
+  "requires": [
+    "typescript",
+    "react"
+  ],
+  "detect_packages": [
+    "next"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "next": "16.4",
+    "react": "19.3"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": ["test-template.test.mjs"],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": ["templates/page.json", "templates/route.json", "templates/action.json", "templates/error.json"],
+  "cases": [
+    "nextjs-case-inventory",
+    "nextjs-case-new-slug",
+    "nextjs-case-data-cache",
+    "nextjs-case-async-params"
+  ],
+  "source_digests": {
+    "aegisflow/research/k22/results/nextjs.md": "f3cba4012a170842fb6a63a24a460c5a244e9361b930cc1f7f87ba03da6fc10b",
+    "lessons/02-react-nextjs/06-nextjs-rendering.md": "09ae222f1d1ad4111bd07b9abe4345805bed01e804517b2b7b81257ebad6a9b8",
+    "lessons/02-react-nextjs/07-nextjs-app-router.md": "15458a5706c9dffc1a98d255b49dcf91ce300b9cf11cab197d94af6b6d2c831d",
+    "rules/syntax/react-nextjs.md": "d3072f4aeea391ebdcfb7e1ffddf8ef77c04663e281f2bed535b32b5bb9712b5"
+  },
+  "sample_profile": "nextjs"
+}

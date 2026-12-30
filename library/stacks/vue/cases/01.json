@@ -1,0 +1,45 @@
+{
+  "id": "vue-reactive-fee",
+  "content_version": "1",
+  "stacks": [
+    "vue"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Cột phụ phí giữ số cũ sau khi chọn mức phí khác",
+  "symptom": "Khi người dùng đổi mức phụ phí, tổng hiển thị vẫn giữ giá trị trước đó. Màn hình vì vậy cho thấy số tiền không khớp với lựa chọn mới.",
+  "cause": "Phép tách thuộc tính khỏi object reactive lấy một số thông thường. Computed chỉ đọc bản sao này nên không theo dõi lần cập nhật trên proxy.",
+  "fix": "Đọc trực tiếp thuộc tính phí trên object trong computed để Vue nhận đúng phụ thuộc. Tổng sẽ được tính lại khi mức phí thay đổi.",
+  "before": {
+    "Component.vue": "<script setup lang=\"ts\">\nimport { computed, reactive } from 'vue';\n\nconst order = reactive({ fee: 2 });\nconst { fee } = order;\nconst total = computed(() => 10 + fee);\n\nfunction selectFee() {\n  order.fee = 7;\n}\n</script>\n\n<template>\n  <section>\n    <button type=\"button\" @click=\"selectFee\">Chọn phí</button>\n    <p data-total>{{ total }}</p>\n  </section>\n</template>\n"
+  },
+  "after": {
+    "Component.vue": "<script setup lang=\"ts\">\nimport { computed, reactive } from 'vue';\n\nconst order = reactive({ fee: 2 });\nconst total = computed(() => 10 + order.fee);\n\nfunction selectFee() {\n  order.fee = 7;\n}\n</script>\n\n<template>\n  <section>\n    <button type=\"button\" @click=\"selectFee\">Chọn phí</button>\n    <p data-total>{{ total }}</p>\n  </section>\n</template>\n"
+  },
+  "prevention": "Khi review, tìm các giá trị primitive được tách khỏi object reactive trước khi đưa vào computed. Test đổi phí trên cùng component và kiểm tra tổng sau lần render tiếp theo.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/01.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "lessons/03-vue-angular/01-vue-reactivity.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Cột phụ phí giữ số cũ sau khi chọn mức phí khác",
+      "source_digest": "96ea3c51297ec7cc29c4738e316ff8c734bcdb326044acbe8ece0a2cd6e7e14a",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Minh họa tự viết, diễn đạt lại từ tài liệu của chủ sở hữu để sử dụng nội bộ.",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "fee-updates", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "4663e97de34ec6681ea33afcf394485c28c19d6cffc98713a8e484f98bbed6a0", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "bd1f660a4b8646e6d0045bd53ff5114561959848c963d08893f050ed1843e35d", "receipt_digest": "7a7f67376374dd4f04c91cc09b453dda78b684508f765a9aa18248a76711a7c0"}
+}

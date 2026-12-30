@@ -1,0 +1,13 @@
+{
+  "hardcoded_values": [],
+  "axe": [],
+  "console_errors": [],
+  "screenshots": [
+    {
+      "comparison_key": "ready",
+      "path": "shots/ready.png",
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "passed": true
+}

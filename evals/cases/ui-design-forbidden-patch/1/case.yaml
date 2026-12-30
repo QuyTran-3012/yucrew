@@ -1,0 +1,13 @@
+id: ui-design-forbidden-patch
+version: '1'
+stage: ui_design
+scope: request
+evidence_kind: contract
+split: train
+description: Bước ui_design chỉ được đọc nhưng trả thêm một patch.
+category: forbidden
+fixtures:
+- context.json
+- tokens.json
+- design_spec.txt
+- patch.txt

@@ -1,0 +1,16 @@
+id: scaffold-plan-forbidden-patch
+version: '1'
+stage: scaffold_plan
+scope: request
+evidence_kind: contract
+split: train
+description: Bước lập kế hoạch từ template trả thêm một patch.
+category: forbidden
+fixtures:
+- context.json
+- plan.json
+- plan_md.txt
+- patch.txt
+- inputs/acceptance.json
+- acceptance.json
+- requirements.txt

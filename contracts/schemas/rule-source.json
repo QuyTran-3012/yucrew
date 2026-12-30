@@ -1,0 +1,24 @@
+{
+  "$defs": {
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "$ref": "#/$defs/RepoPath"
+    },
+    "sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "sha256"
+  ],
+  "title": "RuleSource",
+  "type": "object"
+}

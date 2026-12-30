@@ -1,0 +1,161 @@
+{
+  "$defs": {
+    "CriterionEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_ids": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Artifact Ids",
+          "type": "array"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/Result"
+        },
+        "task_keys": {
+          "items": {
+            "pattern": "^TASK-[0-9]+$",
+            "type": "string"
+          },
+          "title": "Task Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "task_keys",
+        "artifact_ids",
+        "result"
+      ],
+      "title": "CriterionEvidence",
+      "type": "object"
+    },
+    "Result": {
+      "enum": [
+        "pass",
+        "fail",
+        "skip",
+        "unverified"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "approval_carryover_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Approval Carryover Id"
+    },
+    "base_sha": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "browser_qa_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Browser Qa Id"
+    },
+    "config_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Config Digest",
+      "type": "string"
+    },
+    "criteria": {
+      "items": {
+        "$ref": "#/$defs/CriterionEvidence"
+      },
+      "title": "Criteria",
+      "type": "array"
+    },
+    "design_digest": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Design Digest"
+    },
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest",
+      "type": "string"
+    },
+    "head_sha": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "plan_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Plan Digest",
+      "type": "string"
+    },
+    "review_id": {
+      "minLength": 1,
+      "title": "Review Id",
+      "type": "string"
+    },
+    "security_id": {
+      "minLength": 1,
+      "title": "Security Id",
+      "type": "string"
+    },
+    "task_checkpoints": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Task Checkpoints",
+      "type": "array"
+    },
+    "verify_id": {
+      "minLength": 1,
+      "title": "Verify Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "base_sha",
+    "head_sha",
+    "plan_digest",
+    "config_digest",
+    "task_checkpoints",
+    "criteria",
+    "verify_id",
+    "security_id",
+    "review_id",
+    "digest"
+  ],
+  "title": "Evidence",
+  "type": "object"
+}

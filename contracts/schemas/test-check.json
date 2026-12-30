@@ -1,0 +1,21 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "suite": {
+      "minLength": 1,
+      "title": "Suite",
+      "type": "string"
+    },
+    "test_id": {
+      "minLength": 1,
+      "title": "Test Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "suite",
+    "test_id"
+  ],
+  "title": "TestCheck",
+  "type": "object"
+}

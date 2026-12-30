@@ -1,0 +1,17 @@
+name: ui-feature
+planning: [context_pack, intake, plan, gate_plan]
+after_plan: []
+design:
+  when: request.needs_design
+  stages: [ui_design, ui_prototype, design_check, gate_design]
+per_task: [implement, verify]
+final:
+  prepare: clean_candidate
+  stages: [verify, browser_qa, security, review, open_pr, gate_pr, learn]
+  when: {browser_qa: request.touches_ui}
+request_sources:
+  - {name: request, origin: request}
+  - {name: repo_base, origin: repo_base}
+  - {name: config, origin: config}
+  - {name: baseline, origin: approved_baseline, when: request.touches_ui}
+max_extra_attempts_per_request: 4

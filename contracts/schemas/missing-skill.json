@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "note": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Note",
+      "type": "string"
+    },
+    "stack_item": {
+      "minLength": 1,
+      "title": "Stack Item",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stack_item",
+    "note"
+  ],
+  "title": "MissingSkill",
+  "type": "object"
+}

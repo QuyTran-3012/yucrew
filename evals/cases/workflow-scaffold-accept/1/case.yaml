@@ -1,0 +1,9 @@
+id: workflow-scaffold-accept
+version: '1'
+workflow: scaffold
+evidence_kind: contract
+split: train
+description: Mở rộng workflow với hai task có phụ thuộc.
+category: accept
+fixtures:
+- context.json

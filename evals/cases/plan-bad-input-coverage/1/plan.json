@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "digest": "0a4bd04574d49a0e098978cfe43ea839b852af40409cda043f6cdd42425bf01b",
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "workflow": "feature",
+  "acceptance_digest": "3840c7dcb3138a684b93fdee5ad85190cb4a5ecb341f382df994adf72e89a881",
+  "config_digest": "872a0f097cc77adfee2abda3a93915d919c2a55ebb2955c17b8313a122b5ffd3",
+  "baseline_digest": null,
+  "tasks": [
+    {
+      "key": "TASK-1",
+      "title": "Example",
+      "goal": "Example",
+      "allowed_files": [
+        "README.md"
+      ],
+      "depends_on": [],
+      "tests": [
+        "test_works"
+      ],
+      "criteria": [],
+      "touches_ui": false,
+      "touches_backend": true,
+      "risk": "low",
+      "ui": null,
+      "skills": []
+    }
+  ],
+  "required_suites": [
+    "unit"
+  ],
+  "missing_skills": [],
+  "suggested_type": null
+}

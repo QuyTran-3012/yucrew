@@ -1,0 +1,12 @@
+{
+  "lessons": [
+    {
+      "text": "Review evidence",
+      "scope": "project",
+      "evidence": [
+        "verify"
+      ]
+    }
+  ],
+  "proposals": []
+}

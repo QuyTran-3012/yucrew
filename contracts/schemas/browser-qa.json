@@ -1,0 +1,261 @@
+{
+  "$defs": {
+    "AxeFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "impact": {
+          "enum": [
+            "minor",
+            "moderate",
+            "serious",
+            "critical"
+          ],
+          "title": "Impact",
+          "type": "string"
+        },
+        "rule": {
+          "minLength": 1,
+          "title": "Rule",
+          "type": "string"
+        },
+        "target": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "impact",
+        "target"
+      ],
+      "title": "AxeFinding",
+      "type": "object"
+    },
+    "BrowserCriterion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "keys": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Keys",
+          "type": "array"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/Result"
+        }
+      },
+      "required": [
+        "id",
+        "result",
+        "note"
+      ],
+      "title": "BrowserCriterion",
+      "type": "object"
+    },
+    "BrowserRoute": {
+      "additionalProperties": false,
+      "properties": {
+        "axe": {
+          "items": {
+            "$ref": "#/$defs/AxeFinding"
+          },
+          "title": "Axe",
+          "type": "array"
+        },
+        "console_errors": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Console Errors",
+          "type": "array"
+        },
+        "request_errors": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Request Errors",
+          "type": "array"
+        },
+        "screenshot": {
+          "$ref": "#/$defs/Screenshot"
+        },
+        "url": {
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "console_errors",
+        "request_errors",
+        "axe",
+        "screenshot"
+      ],
+      "title": "BrowserRoute",
+      "type": "object"
+    },
+    "Ratio": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    },
+    "RepoPath": {
+      "type": "string"
+    },
+    "Result": {
+      "enum": [
+        "pass",
+        "fail",
+        "skip",
+        "unverified"
+      ],
+      "type": "string"
+    },
+    "Screenshot": {
+      "additionalProperties": false,
+      "properties": {
+        "comparison_key": {
+          "minLength": 1,
+          "title": "Comparison Key",
+          "type": "string"
+        },
+        "path": {
+          "$ref": "#/$defs/RepoPath"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comparison_key",
+        "path",
+        "sha256"
+      ],
+      "title": "Screenshot",
+      "type": "object"
+    },
+    "VisualDiff": {
+      "additionalProperties": false,
+      "properties": {
+        "actual_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Actual Sha256",
+          "type": "string"
+        },
+        "allowed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allowed"
+        },
+        "comparison_key": {
+          "minLength": 1,
+          "title": "Comparison Key",
+          "type": "string"
+        },
+        "different": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Different"
+        },
+        "expected_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Expected Sha256",
+          "type": "string"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "ratio": {
+          "$ref": "#/$defs/Ratio"
+        }
+      },
+      "required": [
+        "comparison_key",
+        "actual_sha256",
+        "expected_sha256",
+        "ratio",
+        "passed"
+      ],
+      "title": "VisualDiff",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "baseline_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Baseline Digest",
+      "type": "string"
+    },
+    "criteria": {
+      "items": {
+        "$ref": "#/$defs/BrowserCriterion"
+      },
+      "title": "Criteria",
+      "type": "array"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "routes": {
+      "items": {
+        "$ref": "#/$defs/BrowserRoute"
+      },
+      "title": "Routes",
+      "type": "array"
+    },
+    "visual_diff": {
+      "items": {
+        "$ref": "#/$defs/VisualDiff"
+      },
+      "title": "Visual Diff",
+      "type": "array"
+    }
+  },
+  "required": [
+    "baseline_digest",
+    "routes",
+    "visual_diff",
+    "criteria",
+    "passed"
+  ],
+  "title": "BrowserQa",
+  "type": "object"
+}

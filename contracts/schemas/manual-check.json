@@ -1,0 +1,31 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "authorized_actor": {
+      "minLength": 1,
+      "title": "Authorized Actor",
+      "type": "string"
+    },
+    "observation": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Observation",
+      "type": "string"
+    },
+    "receipt_scope": {
+      "enum": [
+        "snapshot",
+        "head"
+      ],
+      "title": "Receipt Scope",
+      "type": "string"
+    }
+  },
+  "required": [
+    "authorized_actor",
+    "observation",
+    "receipt_scope"
+  ],
+  "title": "ManualCheck",
+  "type": "object"
+}

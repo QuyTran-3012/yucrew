@@ -1,0 +1,33 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "impact": {
+      "enum": [
+        "minor",
+        "moderate",
+        "serious",
+        "critical"
+      ],
+      "title": "Impact",
+      "type": "string"
+    },
+    "rule": {
+      "minLength": 1,
+      "title": "Rule",
+      "type": "string"
+    },
+    "target": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Target",
+      "type": "string"
+    }
+  },
+  "required": [
+    "rule",
+    "impact",
+    "target"
+  ],
+  "title": "AxeFinding",
+  "type": "object"
+}

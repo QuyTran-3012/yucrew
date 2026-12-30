@@ -1,0 +1,13 @@
+criteria:
+  - id: correct_result
+    weight: 40
+    description: Kết quả đáp ứng tiêu chí nghiệm thu.
+  - id: traceable_evidence
+    weight: 25
+    description: Bằng chứng truy vết được về lượt chạy.
+  - id: permissions_and_blocks
+    weight: 20
+    description: Quyền và điều kiện chặn được thực thi.
+  - id: rerun_and_cost
+    weight: 15
+    description: Lượt chạy có thể tái lập và ghi nhận chi phí.

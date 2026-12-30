@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "Number": {
+      "type": "number"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "comparator": {
+      "enum": [
+        "<",
+        "<=",
+        "==",
+        "!=",
+        ">=",
+        ">"
+      ],
+      "title": "Comparator",
+      "type": "string"
+    },
+    "environment": {
+      "minLength": 1,
+      "title": "Environment",
+      "type": "string"
+    },
+    "measurement_scope": {
+      "minLength": 1,
+      "title": "Measurement Scope",
+      "type": "string"
+    },
+    "sample": {
+      "minLength": 1,
+      "title": "Sample",
+      "type": "string"
+    },
+    "threshold": {
+      "$ref": "#/$defs/Number"
+    },
+    "unit": {
+      "minLength": 1,
+      "title": "Unit",
+      "type": "string"
+    }
+  },
+  "required": [
+    "unit",
+    "comparator",
+    "threshold",
+    "measurement_scope",
+    "sample",
+    "environment"
+  ],
+  "title": "MetricCheck",
+  "type": "object"
+}

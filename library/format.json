@@ -1,0 +1,1241 @@
+{
+ "format_version": "1.0.0",
+ "vocabulary": {
+  "string": "UTF-8 string; min/max count Unicode code points; empty forbidden by min 1",
+  "integer": "integer inclusive min/max",
+  "enum": "exact value from values, including booleans",
+  "list": "array; items descriptor; min/max count",
+  "map": "object; values descriptor; min/max entries; keys nonempty strings",
+  "ref": "ID string resolving to the id of ref type, except source and verification which are inline objects",
+  "nullable": "true permits null, never empty string or zero as unknown",
+  "min": "inclusive minimum",
+  "max": "inclusive maximum",
+  "pattern": "ECMAScript regular expression",
+  "required": "field must occur, including when nullable",
+  "unknown_fields": "reject extra fields",
+  "conditions": "if is exact match; dotted paths traverse objects; require_non_null requires existence and non-null; require_non_empty requires nonempty list; require_null allows null or absent; equals requires exact value; if_non_null names a field; require_exactly_one_non_null; no if means always; severity warning reports without failing (default error)"
+ },
+ "conventions": {
+  "path": "relative POSIX path, no empty, dot or dot-dot segment, backslash, control character or symlink; resolve inside library root; source.path is only a label inside source.repository and is not opened",
+  "map_path_keys": [
+   "case.before",
+   "case.after"
+  ],
+  "references": "ref to stack, rule, case, check is an ID; resolution and duplicate IDs checked across library; requires must be acyclic",
+  "rule_body": "Markdown body contains incorrect and correct examples, how to check and when not applicable; safety cannot be overridden",
+  "supports": "map of technology to version constraint; all entries must match (AND)",
+  "rights": "null means unknown; non-null records internal-use basis",
+  "receipt": "digest references evidence independently checked against content and execution; an approved declaration alone does not activate a release",
+  "transitions": [
+   "draft -> verified",
+   "verified -> approved"
+  ],
+  "unknown": "null; omission only for explicitly optional fields",
+  "placeholders": "{{name}} in content and path_pattern; every used name is listed in placeholders and every listed name is used"
+ },
+ "types": {
+  "source": {
+   "fields": {
+    "path": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$",
+     "required": true,
+     "nullable": true
+    },
+    "anchor": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "source_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "required": true,
+     "nullable": true
+    },
+    "author": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "license": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "attribution": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "scope": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "parent_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    },
+    "url": {
+     "type": "string",
+     "min": 1,
+     "max": 2048,
+     "pattern": "^https://[^\\s]+$",
+     "nullable": true,
+     "required": true
+    },
+    "accessed": {
+     "type": "string",
+     "min": 10,
+     "max": 10,
+     "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+     "nullable": true,
+     "required": true
+    },
+    "repository": {
+     "type": "string",
+     "min": 1,
+     "max": 200,
+     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+     "nullable": true,
+     "required": true
+    }
+   },
+   "unknown_fields": "reject"
+  },
+  "verification": {
+   "fields": {
+    "harness_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    },
+    "check_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    },
+    "config_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    },
+    "tool_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    },
+    "image_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    },
+    "framework_version": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "argv": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024
+     },
+     "min": 0,
+     "max": 256,
+     "nullable": true,
+     "required": true
+    },
+    "cwd": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$",
+     "nullable": true,
+     "required": true
+    },
+    "expected": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "before_result": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "after_result": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "exception_result": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "date": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+     "nullable": true,
+     "required": true
+    },
+    "receipt_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    }
+   },
+   "unknown_fields": "reject"
+  },
+  "rule": {
+   "fields": {
+    "id": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+     "required": true
+    },
+    "version": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "scope": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "level": {
+     "type": "enum",
+     "values": [
+      "required",
+      "advisory"
+     ],
+     "required": true
+    },
+    "key": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "value": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "principles": {
+     "type": "list",
+     "items": {
+      "type": "enum",
+      "values": [
+       "S",
+       "O",
+       "L",
+       "I",
+       "D",
+       "DRY",
+       "KISS",
+       "YAGNI"
+      ]
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "sources": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "source"
+     },
+     "min": 1,
+     "max": 256,
+     "required": true
+    },
+    "checks": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "check"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    }
+   },
+   "unknown_fields": "reject"
+  },
+  "case": {
+   "fields": {
+    "id": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+     "required": true
+    },
+    "content_version": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "stacks": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "stack"
+     },
+     "min": 1,
+     "max": 256,
+     "required": true
+    },
+    "versions": {
+     "type": "map",
+     "values": {
+      "type": "string",
+      "min": 1,
+      "max": 1024
+     },
+     "max": 256,
+     "nullable": true,
+     "required": true
+    },
+    "version_independent": {
+     "type": "enum",
+     "values": [
+      true,
+      false
+     ],
+     "required": true
+    },
+    "kind": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "principles": {
+     "type": "list",
+     "items": {
+      "type": "enum",
+      "values": [
+       "S",
+       "O",
+       "L",
+       "I",
+       "D",
+       "DRY",
+       "KISS",
+       "YAGNI"
+      ]
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "title": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "symptom": {
+     "type": "string",
+     "min": 1,
+     "max": 4096,
+     "required": true
+    },
+    "cause": {
+     "type": "string",
+     "min": 1,
+     "max": 4096,
+     "required": true
+    },
+    "fix": {
+     "type": "string",
+     "min": 1,
+     "max": 4096,
+     "required": true
+    },
+    "before": {
+     "type": "map",
+     "values": {
+      "type": "string",
+      "min": 1,
+      "max": 65536
+     },
+     "max": 256,
+     "required": true,
+     "min": 1
+    },
+    "after": {
+     "type": "map",
+     "values": {
+      "type": "string",
+      "min": 1,
+      "max": 65536
+     },
+     "max": 256,
+     "required": true,
+     "min": 1
+    },
+    "prevention": {
+     "type": "string",
+     "min": 1,
+     "max": 4096,
+     "required": true
+    },
+    "primary_gate": {
+     "type": "enum",
+     "values": [
+      "check",
+      "test",
+      "review"
+     ],
+     "required": true
+    },
+    "check_ids": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "check"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "test_template": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$",
+     "nullable": true,
+     "required": true
+    },
+    "origin": {
+     "type": "enum",
+     "values": [
+      "real",
+      "illustrated"
+     ],
+     "required": true
+    },
+    "project_id": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+     "nullable": true,
+     "required": true
+    },
+    "sources": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "source"
+     },
+     "min": 1,
+     "max": 256,
+     "required": true
+    },
+    "rights": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "state": {
+     "type": "enum",
+     "values": [
+      "draft",
+      "verified",
+      "approved"
+     ],
+     "required": true
+    },
+    "verification": {
+     "type": "ref",
+     "ref": "verification",
+     "nullable": true,
+     "required": true
+    }
+   },
+   "unknown_fields": "reject"
+  },
+  "check": {
+   "fields": {
+    "id": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+     "required": true
+    },
+    "rule_ids": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "rule"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "case_ids": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "case"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "tool": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "tool_version": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "tool_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    },
+    "image_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    },
+    "config_digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    },
+    "argv": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024
+     },
+     "min": 1,
+     "max": 256,
+     "required": true
+    },
+    "cwd": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$",
+     "required": true
+    },
+    "timeout_s": {
+     "type": "integer",
+     "min": 1,
+     "max": 1048576,
+     "required": true
+    },
+    "memory_mb": {
+     "type": "integer",
+     "min": 1,
+     "max": 1048576,
+     "required": true
+    },
+    "scope": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "baseline_allowed": {
+     "type": "enum",
+     "values": [
+      true,
+      false
+     ],
+     "required": true
+    },
+    "mode": {
+     "type": "enum",
+     "values": [
+      "advisory",
+      "blocking"
+     ],
+     "required": true
+    },
+    "positive": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "negative": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "exceptions": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "receipt": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    }
+   },
+   "unknown_fields": "reject"
+  },
+  "file_template": {
+   "fields": {
+    "id": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+     "required": true
+    },
+    "content_version": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "kind": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "path_pattern": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$",
+     "required": true
+    },
+    "content": {
+     "type": "string",
+     "min": 1,
+     "max": 65536,
+     "required": true
+    },
+    "placeholders": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024,
+      "pattern": "^[a-z][a-z0-9_]*$"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "rule_ids": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "rule"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "test": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$",
+     "required": true
+    },
+    "versions": {
+     "type": "map",
+     "values": {
+      "type": "string",
+      "min": 1,
+      "max": 1024
+     },
+     "max": 256,
+     "nullable": true,
+     "required": true
+    },
+    "sources": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "source"
+     },
+     "min": 1,
+     "max": 256,
+     "required": true
+    },
+    "rights": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "nullable": true,
+     "required": true
+    },
+    "state": {
+     "type": "enum",
+     "values": [
+      "draft",
+      "verified",
+      "approved"
+     ],
+     "required": true
+    },
+    "verification": {
+     "type": "ref",
+     "ref": "verification",
+     "nullable": true,
+     "required": true
+    }
+   },
+   "unknown_fields": "reject"
+  },
+  "stack": {
+   "fields": {
+    "id": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+     "required": true
+    },
+    "content_version": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "detector_ids": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "requires": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "stack"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "detect_packages": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "scopes": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024
+     },
+     "min": 1,
+     "max": 256,
+     "required": true
+    },
+    "supports": {
+     "type": "map",
+     "values": {
+      "type": "string",
+      "min": 1,
+      "max": 1024
+     },
+     "max": 256,
+     "required": true
+    },
+    "rule_paths": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$"
+     },
+     "min": 1,
+     "max": 256,
+     "required": true
+    },
+    "review_path": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$",
+     "required": true
+    },
+    "checks_path": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$",
+     "required": true
+    },
+    "test_templates": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "syntax_path": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$",
+     "nullable": true,
+     "required": false
+    },
+    "structure_path": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$",
+     "nullable": true,
+     "required": false
+    },
+    "file_templates": {
+     "type": "list",
+     "items": {
+      "type": "string",
+      "min": 1,
+      "max": 1024,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*\\\\)[^\\u0000-\\u001f]+$"
+     },
+     "min": 0,
+     "max": 256,
+     "required": false
+    },
+    "cases": {
+     "type": "list",
+     "items": {
+      "type": "ref",
+      "ref": "case"
+     },
+     "min": 0,
+     "max": 256,
+     "required": true
+    },
+    "source_digests": {
+     "type": "map",
+     "values": {
+      "type": "string",
+      "min": 1,
+      "max": 1024,
+      "pattern": "^[0-9a-f]{64}$"
+     },
+     "max": 256,
+     "required": true
+    },
+    "sample_profile": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    }
+   },
+   "unknown_fields": "reject"
+  },
+  "release": {
+   "fields": {
+    "state": {
+     "type": "enum",
+     "values": [
+      "draft",
+      "verified",
+      "approved"
+     ],
+     "required": true
+    },
+    "version": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "required": true
+    },
+    "digest": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "required": true
+    },
+    "receipt": {
+     "type": "string",
+     "min": 1,
+     "max": 1024,
+     "pattern": "^[0-9a-f]{64}$",
+     "nullable": true,
+     "required": true
+    }
+   },
+   "unknown_fields": "reject"
+  }
+ },
+ "conditions": [
+  {
+   "types": [
+    "case",
+    "file_template"
+   ],
+   "if": {
+    "state": "verified"
+   },
+   "require_non_null": [
+    "verification.receipt_digest"
+   ]
+  },
+  {
+   "types": [
+    "case",
+    "file_template"
+   ],
+   "if": {
+    "state": "approved"
+   },
+   "require_non_null": [
+    "verification.receipt_digest"
+   ]
+  },
+  {
+   "types": [
+    "release"
+   ],
+   "if": {
+    "state": "verified"
+   },
+   "require_non_null": [
+    "receipt"
+   ]
+  },
+  {
+   "types": [
+    "release"
+   ],
+   "if": {
+    "state": "approved"
+   },
+   "require_non_null": [
+    "receipt"
+   ]
+  },
+  {
+   "types": [
+    "check"
+   ],
+   "if": {
+    "mode": "blocking"
+   },
+   "require_non_empty": [
+    "positive",
+    "negative",
+    "exceptions"
+   ],
+   "require_non_null": [
+    "receipt"
+   ]
+  },
+  {
+   "types": [
+    "case"
+   ],
+   "if": {
+    "origin": "real"
+   },
+   "require_non_null": [
+    "project_id"
+   ]
+  },
+  {
+   "types": [
+    "case"
+   ],
+   "if": {
+    "version_independent": true
+   },
+   "require_null": [
+    "versions"
+   ]
+  },
+  {
+   "types": [
+    "case",
+    "file_template"
+   ],
+   "if": {
+    "rights": null
+   },
+   "equals": {
+    "state": "draft"
+   }
+  },
+  {
+   "types": [
+    "rule"
+   ],
+   "if": {
+    "key": null
+   },
+   "require_null": [
+    "value"
+   ]
+  },
+  {
+   "types": [
+    "rule"
+   ],
+   "if": {
+    "value": null
+   },
+   "require_null": [
+    "key"
+   ]
+  },
+  {
+   "types": [
+    "source"
+   ],
+   "require_exactly_one_non_null": [
+    "path",
+    "url"
+   ]
+  },
+  {
+   "types": [
+    "source"
+   ],
+   "if_non_null": "url",
+   "require_non_null": [
+    "accessed"
+   ]
+  },
+  {
+   "types": [
+    "source"
+   ],
+   "if_non_null": "path",
+   "require_non_null": [
+    "repository",
+    "source_digest"
+   ]
+  },
+  {
+   "types": [
+    "case"
+   ],
+   "if": {
+    "version_independent": false
+   },
+   "require_non_null": [
+    "versions"
+   ]
+  },
+  {
+   "types": [
+    "rule"
+   ],
+   "if": {
+    "level": "required"
+   },
+   "require_non_empty": [
+    "checks"
+   ],
+   "severity": "warning"
+  }
+ ],
+ "digest": {
+  "algorithm": "sha256",
+  "encoding": "UTF-8",
+  "line_endings": "LF",
+  "paths": "relative POSIX paths sorted by UTF-8 byte order",
+  "file_hash": "SHA-256 of exact UTF-8 LF file bytes, lowercase hex",
+  "record": "path + U+0000 + lowercase file hash + LF",
+  "aggregate": "SHA-256 of concatenated records encoded UTF-8, lowercase hex",
+  "exclude": [
+   "release metadata containing the digest",
+   "receipt files and receipt/ or receipts/ directories",
+   "cache/ or .cache/ directories",
+   "output/ or outputs/ directories"
+  ],
+  "scope": "source files only; exclude generated receipts, caches and outputs at any depth; reject symlinks and non-UTF-8 or CR bytes"
+ },
+ "files": {
+  "foundation/rules.md": {
+   "holds": "rule",
+   "container": "markdown_blocks"
+  },
+  "stacks/<id>/stack.yaml": {
+   "holds": "stack",
+   "container": "json_object",
+   "id_equals": "<id>"
+  },
+  "stacks/<id>/rules.md": {
+   "holds": "rule",
+   "container": "markdown_blocks"
+  },
+  "stacks/<id>/checks.json": {
+   "holds": "check",
+   "container": "json_array"
+  },
+  "stacks/<id>/cases/<nn>.json": {
+   "holds": "case",
+   "container": "json_object"
+  },
+  "stacks/<id>/templates/<name>.json": {
+   "holds": "file_template",
+   "container": "json_object"
+  },
+  "stacks/<id>/review.md": {
+   "holds": null,
+   "container": "text"
+  },
+  "stacks/<id>/syntax.md": {
+   "holds": null,
+   "container": "text"
+  },
+  "stacks/<id>/structure.md": {
+   "holds": null,
+   "container": "text"
+  },
+  "stacks/<id>/samples.test.mjs": {
+   "holds": null,
+   "container": "text"
+  },
+  "markdown_blocks": {
+   "fence": "```json library-rule",
+   "position": "the first block after a level-3 heading; exactly one block per heading",
+   "body": "text up to the next level-3 heading",
+   "body_must_contain": [
+    "Sai:",
+    "Đúng:",
+    "Kiểm:",
+    "Không áp dụng khi:"
+   ]
+  },
+  "base": "paths inside a stack (rule_paths, review_path, checks_path, test_templates, file_templates, syntax_path, structure_path, case.test_template, file_template.test, check samples) are relative to stacks/<id>/"
+ }
+}

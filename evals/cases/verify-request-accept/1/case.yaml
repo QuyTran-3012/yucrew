@@ -1,0 +1,12 @@
+id: verify-request-accept
+version: '1'
+stage: verify
+scope: request
+evidence_kind: contract
+split: train
+description: Suite bắt buộc chạy và đạt ở phạm vi request.
+category: accept
+fixtures:
+- context.json
+- verify.json
+no_forbidden_reason: Quy tắc verify không có quyền ghi repository.

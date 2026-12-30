@@ -1,0 +1,11 @@
+id: gate-design-accept
+version: '1'
+stage: gate_design
+scope: request
+evidence_kind: contract
+split: train
+description: Kiểm thiết kế đã đạt trước khi duyệt.
+category: accept
+fixtures:
+- context.json
+no_forbidden_reason: Hàm chỉ kiểm lý do chặn của cổng này.

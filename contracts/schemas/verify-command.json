@@ -1,0 +1,52 @@
+{
+  "$defs": {
+    "Duration": {
+      "minimum": 0,
+      "type": "number"
+    },
+    "ExitCode": {
+      "type": "integer"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "cmd": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Cmd",
+      "type": "string"
+    },
+    "duration_s": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Duration"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "exit_code": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExitCode"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "output_tail": {
+      "title": "Output Tail",
+      "type": "string"
+    }
+  },
+  "required": [
+    "cmd",
+    "exit_code",
+    "duration_s",
+    "output_tail"
+  ],
+  "title": "VerifyCommand",
+  "type": "object"
+}

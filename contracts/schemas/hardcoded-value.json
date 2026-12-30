@@ -1,0 +1,31 @@
+{
+  "$defs": {
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "file": {
+      "$ref": "#/$defs/RepoPath"
+    },
+    "line": {
+      "minimum": 1,
+      "title": "Line",
+      "type": "integer"
+    },
+    "value": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Value",
+      "type": "string"
+    }
+  },
+  "required": [
+    "file",
+    "line",
+    "value"
+  ],
+  "title": "HardcodedValue",
+  "type": "object"
+}

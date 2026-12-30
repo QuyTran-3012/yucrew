@@ -1,0 +1,11 @@
+id: gate-plan-blocked
+version: '1'
+stage: gate_plan
+scope: request
+evidence_kind: contract
+split: holdout
+description: Cổng kế hoạch còn lý do chặn đã lưu; kiểm revision và digest nằm ở test_missing_if_match_is_428_and_old_revision_is_412_with_reload_url
+  và test_wrong_digest_with_current_revision_is_412.
+category: bad_input
+fixtures:
+- context.json

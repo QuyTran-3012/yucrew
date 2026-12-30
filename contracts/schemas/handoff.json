@@ -1,0 +1,57 @@
+{
+  "$defs": {
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "changed_files": {
+      "items": {
+        "$ref": "#/$defs/RepoPath"
+      },
+      "title": "Changed Files",
+      "type": "array"
+    },
+    "decisions": {
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "title": "Decisions",
+      "type": "array"
+    },
+    "open_questions": {
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "title": "Open Questions",
+      "type": "array"
+    },
+    "task_key": {
+      "pattern": "^TASK-[0-9]+$",
+      "title": "Task Key",
+      "type": "string"
+    },
+    "tests_added": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Tests Added",
+      "type": "array"
+    }
+  },
+  "required": [
+    "task_key",
+    "changed_files",
+    "decisions",
+    "open_questions",
+    "tests_added"
+  ],
+  "title": "Handoff",
+  "type": "object"
+}

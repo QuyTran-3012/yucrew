@@ -1,0 +1,44 @@
+{
+  "id": "mongodb",
+  "content_version": "1",
+  "detector_ids": [
+    "mongodb"
+  ],
+  "requires": [],
+  "detect_packages": [
+    "mongodb",
+    "mongoose"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "mongodb": "7",
+    "mongoose": "9"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test_template.test.ts"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/client.json",
+    "templates/collection.json",
+    "templates/transaction.json"
+  ],
+  "cases": [
+    "mongodb-transaction-session",
+    "mongodb-lost-reservation",
+    "mongodb-unknown-filter",
+    "mongodb-bulk-partial"
+  ],
+  "source_digests": {
+    "mongodb.md": "a25b54eb2e59d61c162b9c3e7ccacee39bac27afbcc053ba24d0a016aa61fb68"
+  },
+  "sample_profile": "mongodb"
+}

@@ -1,0 +1,47 @@
+{
+  "id": "typescript-case-page-size-config",
+  "content_version": "1",
+  "stacks": [
+    "typescript"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "behavior",
+  "principles": [],
+  "title": "API dựng trang dùng page size mặc định dù cấu hình đã nạp",
+  "symptom": "API trả số mục mặc định dù cấu hình phân trang đã được nạp với một giá trị khác.",
+  "cause": "Biến var được đọc trước phép gán nên có giá trị undefined; kết quả fallback đã tính không tự cập nhật sau đó.",
+  "fix": "Gán giá trị cấu hình trước khi tính kích thước trang để lựa chọn cấu hình hoặc mặc định đúng lúc.",
+  "before": {
+    "example.mjs": "export function buildPage(\n  settings,\n) {\n  const size = configured ?? 25;\n  var configured = settings.pageSize;\n  return {\n    size,\n  };\n}\n"
+  },
+  "after": {
+    "example.mjs": "export function buildPage(\n  settings,\n) {\n  const configured = settings.pageSize;\n  const size = configured ?? 25;\n  return {\n    size,\n  };\n}\n"
+  },
+  "prevention": "Review thứ tự đọc và gán các biến cấu hình trong quá trình khởi tạo. Test với kích thước khác mặc định và cấu hình thiếu để phát hiện nhầm fallback.",
+  "primary_gate": "test",
+  "check_ids": [
+    "typescript-check-initialized-binding"
+  ],
+  "test_template": "cases/01.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "lessons/01-javascript-typescript/01-execution-context.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "### Case: API dựng trang dùng page size mặc định dù cấu hình đã nạp",
+      "source_digest": "f24ece509cfe47f2f2a6b7758eddadd3483c979aaf8ed7d34bb3b476bb2588bf",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Diễn đạt lại để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "page-size-config", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "e185205a8f954b1369667fdef9777a2ef4209d9c2652f9188e2f10e1e480fde2", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "bd1f660a4b8646e6d0045bd53ff5114561959848c963d08893f050ed1843e35d", "receipt_digest": "ce3a1ed125ab005d5e60cebbf90c2882efe25f82c4e2722e1f9fe921c41f2411"}
+}

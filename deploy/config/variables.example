@@ -1,0 +1,17 @@
+# YUCREW_DATABASE_URL: URL kết nối PostgreSQL.
+# YUCREW_DATA_DIR: Thư mục artifact, /var/lib/aegisflow/artifacts.
+# YUCREW_KEY_FILE: Đường dẫn khóa mã hóa.
+# YUCREW_CONSOLE_ORIGIN: Origin HTTPS; mặc định https://console.yucrew.localhost:8443.
+# YUCREW_BIND_HOST: Địa chỉ API; mặc định 127.0.0.1.
+# YUCREW_BIND_PORT: Cổng API; proxy yêu cầu 8100.
+# YUCREW_DATA_SOURCE: Nguồn web; cài đặt dùng api.
+# YUCREW_DB_PASSWORD_FILE: Đường dẫn file mật khẩu PostgreSQL cho Compose.
+# YUCREW_RESTORE_DATABASE_URL: URL cơ sở dữ liệu đích khi khôi phục.
+# YUCREW_BACKUP_DIR: Thư mục sao lưu, /var/backups/aegisflow.
+# YUCREW_EXECUTION: Chế độ simulated (mặc định) hoặc claude.
+# Thêm tài khoản ở màn Runtime hoặc bằng account-add; biến tài khoản cũ bị bỏ qua.
+# YUCREW_CODEX_PATH: Đường dẫn Codex; model có thể được cấu hình theo tài khoản.
+# YUCREW_CODEX_MODEL_CHEAP / YUCREW_CODEX_MODEL_STRONG: Model mặc định tùy chọn.
+# YUCREW_CLAUDE_MODEL_CHEAP: Model tiết kiệm, mặc định claude-haiku-5-5.
+# YUCREW_CLAUDE_MODEL_STRONG: Model mạnh, mặc định claude-sonnet-5-6.
+# YUCREW_SKILL_ROOTS: Nguồn skill thêm (skills/builtin luôn có sẵn), dạng name=/abs/path:name=/abs/path.

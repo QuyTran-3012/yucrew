@@ -1,0 +1,11 @@
+{
+  "seedSha256": "2934f663ba227a028d8f6ad77e307119dc26d1a46a056b1a07ddcb898b33fc76",
+  "templateSha256": "dcc689f7ed884aa43256bf1518ddb1ee11c335db7e67489f96e9873edae98c41",
+  "oracleSha256": "0afcedd995bb9cc95d121d3da7989082b4b59c72737eea5c6ef4864f28f284bc",
+  "expectedCommit": "078fcd02aab6b02c912aff384bed6afed47ef71b",
+  "expectedTree": "689116bdf07802e8023b8aea7e38052cb86eb775",
+  "baseDefault": 25,
+  "candidateDefault": 50,
+  "suite": "node-test",
+  "receiptsSha256": "20c678d0404fa14bcdf5206afd3324f46985ef094f7e7426485afd94de7b44ac"
+}

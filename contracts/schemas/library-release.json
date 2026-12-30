@@ -1,0 +1,49 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "digest": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest",
+      "type": "string"
+    },
+    "receipt": {
+      "anyOf": [
+        {
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Receipt"
+    },
+    "state": {
+      "enum": [
+        "draft",
+        "verified",
+        "approved"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "version": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Version",
+      "type": "string"
+    }
+  },
+  "required": [
+    "state",
+    "version",
+    "digest",
+    "receipt"
+  ],
+  "title": "LibraryRelease",
+  "type": "object"
+}

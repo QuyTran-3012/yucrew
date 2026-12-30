@@ -1,0 +1,13 @@
+id: plan-accept
+version: '1'
+stage: plan
+scope: request
+evidence_kind: contract
+split: train
+description: Bước plan trả kết quả hợp lệ.
+category: accept
+fixtures:
+- context.json
+- plan.json
+- plan_md.txt
+- inputs/acceptance.json

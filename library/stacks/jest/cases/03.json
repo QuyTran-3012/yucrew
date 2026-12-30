@@ -1,0 +1,45 @@
+{
+  "id": "jest-timer-promise-order",
+  "content_version": "1",
+  "stacks": [
+    "jest"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Đồng hồ giả không hoàn tất tác vụ",
+  "symptom": "Test làm mới trạng thái hết thời gian chờ.",
+  "cause": "Đồng hồ tiến trước khi microtask tạo timer, nên promise tiếp tục chờ timer chưa chạy.",
+  "fix": "Dùng advanceTimersByTimeAsync để chạy microtask trước khi tiến timer và hoàn tất promise.",
+  "before": {
+    "refresh.spec.mjs": "import { expect, jest, test } from '@jest/globals';\n\nasync function refresh() {\n  await Promise.resolve();\n  return new Promise((resolve) => setTimeout(() => resolve('ready'), 20));\n}\n\ntest('refreshes the status', async () => {\n  jest.useFakeTimers();\n  try {\n    const pending = refresh();\n    jest.advanceTimersByTime(20);\n    await expect(pending).resolves.toBe('ready');\n  } finally {\n    jest.clearAllTimers();\n    jest.useRealTimers();\n  }\n}, 200);\n"
+  },
+  "after": {
+    "refresh.spec.mjs": "import { expect, jest, test } from '@jest/globals';\n\nasync function refresh() {\n  await Promise.resolve();\n  return new Promise((resolve) => setTimeout(() => resolve('ready'), 20));\n}\n\ntest('refreshes the status', async () => {\n  jest.useFakeTimers();\n  try {\n    const pending = refresh();\n    await jest.advanceTimersByTimeAsync(20);\n    await expect(pending).resolves.toBe('ready');\n  } finally {\n    jest.clearAllTimers();\n    jest.useRealTimers();\n  }\n}, 200);\n"
+  },
+  "prevention": "Khi review, kiểm tra thứ tự tạo timer và tiến đồng hồ; test giới hạn thời gian phát hiện promise bị kẹt.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/03.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "jest.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "JEST-C05 — Promise chặn fake clock",
+      "source_digest": "cf92c8a346b15c63ed383a092dcadd2c28e27fd567f39aa5a6d1616f8770e270",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": "cases/03.test.mjs::timer-completes", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "854b49c541819fbabc9a5d59ff501e28ace1cc93cfb4f703f1e45a5c1bc4f47c", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "7465b8bb33359188b0cbb6f185bda9315b463d2a1ab6bcb02193c4c7ebafffb2", "receipt_digest": "80c7492e7b6fc53907b006b4d97ff88229b22bdfa8d97eb3f9fd8b76e1bcc16a"}
+}

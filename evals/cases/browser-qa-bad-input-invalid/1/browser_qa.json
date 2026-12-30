@@ -1,0 +1,33 @@
+{
+  "baseline_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "routes": [
+    {
+      "url": "http://localhost/preview",
+      "console_errors": [],
+      "request_errors": [],
+      "axe": [],
+      "screenshot": {
+        "comparison_key": "ready",
+        "path": "shots/ready.png",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ],
+  "visual_diff": [
+    {
+      "comparison_key": "ready",
+      "actual_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "ratio": 1.0,
+      "passed": false
+    }
+  ],
+  "criteria": [
+    {
+      "id": "AC-1",
+      "result": "pass",
+      "note": "Simulated"
+    }
+  ],
+  "passed": true
+}

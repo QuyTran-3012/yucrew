@@ -1,0 +1,49 @@
+{
+  "id": "typeorm-transaction-repository",
+  "content_version": "1",
+  "stacks": [
+    "typeorm"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [
+    "I"
+  ],
+  "title": "Bản ghi vẫn còn sau khi hủy thao tác",
+  "symptom": "Bản ghi vẫn hiển thị dù thao tác báo đã hủy.",
+  "cause": "Repository toàn cục dùng manager ngoài giao dịch nên lệnh chèn không được rollback.",
+  "fix": "Lấy repository từ manager của giao dịch để lệnh chèn được hoàn tác khi có lỗi.",
+  "before": {
+    "src/entry.ts": "import 'reflect-metadata';\nimport { DataSource, EntitySchema } from 'typeorm';\n\nconst Entry = new EntitySchema({\n  name: 'Entry', tableName: 'entries',\n  columns: { id: { type: Number, primary: true } },\n});\n\nexport const open = () => new DataSource({\n  type: 'postgres', url: process.env.DATABASE_URL, entities: [Entry],\n}).initialize();\n\nexport async function record(source) {\n  await source.transaction(async (manager) => {\n    await source.getRepository(Entry).insert({ id: 1 });\n    throw new Error('cancelled');\n  });\n}\n",
+    "cases/setup.sql": "CREATE TABLE entries (id integer PRIMARY KEY);\n"
+  },
+  "after": {
+    "src/entry.ts": "import 'reflect-metadata';\nimport { DataSource, EntitySchema } from 'typeorm';\n\nconst Entry = new EntitySchema({\n  name: 'Entry', tableName: 'entries',\n  columns: { id: { type: Number, primary: true } },\n});\n\nexport const open = () => new DataSource({\n  type: 'postgres', url: process.env.DATABASE_URL, entities: [Entry],\n}).initialize();\n\nexport async function record(source) {\n  await source.transaction(async (manager) => {\n    await manager.getRepository(Entry).insert({ id: 1 });\n    throw new Error('cancelled');\n  });\n}\n",
+    "cases/setup.sql": "CREATE TABLE entries (id integer PRIMARY KEY);\n"
+  },
+  "prevention": "Khi review, kiểm tra repository của từng lệnh ghi trong callback giao dịch. Test hủy thao tác rồi đọc bằng kết nối khác sẽ phát hiện bản ghi còn sót.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/01.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "typeorm.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "TO-P01 — Ghi ngoài transaction rồi rollback không cứu được",
+      "source_digest": "eb2ca5ca94d97dbab030528b417e788d8f17965eb278083ad2943837a0fb4d8f",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "cases/01.test.mjs::rollback-removes-entry", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "0fe656f4f5bf5d0b47457a8d55074eda8212d4ecadb43b41bd1b77311300763d", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "6302517605ad15013be670cceea64b6f0c8fcf64094313b559ff96169825d1bf", "receipt_digest": "9175ebad4973e8ba1b660a1544ba8458a1b46edbdba2eeed4ddd9bd2dc593a0f"}
+}

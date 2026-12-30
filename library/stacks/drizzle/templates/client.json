@@ -1,0 +1,33 @@
+{
+  "id": "drizzle-client-template",
+  "content_version": "1",
+  "kind": "client",
+  "path_pattern": "src/db/client.ts",
+  "content": "import pg from 'pg';\nimport { drizzle } from 'drizzle-orm/node-postgres';\n\nexport function createDb(url: string) {\n  if (!url?.trim()) throw new Error('DATABASE_URL_REQUIRED');\n  const pool = new pg.Pool({\n    connectionString: url,\n    max: 4,\n    connectionTimeoutMillis: 3000,\n    idleTimeoutMillis: 10000,\n    statement_timeout: 5000,\n  });\n  pool.on('error', () => console.error('database_connection_error'));\n  const db = drizzle(pool);\n  let closing: Promise<void> | undefined;\n  return { db, pool, close: () => (closing ??= pool.end()) };\n}\n",
+  "placeholders": [],
+  "rule_ids": [
+    "drizzle-pool"
+  ],
+  "test": "templates/client.test.mjs",
+  "versions": {
+    "drizzle-orm": "0.45"
+  },
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "drizzle.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "d7dc8dd4b7528dedb2c5f41a96fc322d4a0d017ac0c2e9988ce91c9da33cde82",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "ccf9eb28e8b5535dcdbb24e0f8a118e61ed981426f8fe156ab6604c0c0f69d16", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "6302517605ad15013be670cceea64b6f0c8fcf64094313b559ff96169825d1bf", "receipt_digest": "24b4e2c4b75036c5e085171ef17559738335f764da090215c680419e90375e43"}
+}

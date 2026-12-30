@@ -1,0 +1,1 @@
+{"test_id": "test_failure", "file": "tests/test_example.py", "test_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "command": "test", "exit_code": 1, "failure_signature": "assertion", "output_tail": "", "failed_before_fix": true}

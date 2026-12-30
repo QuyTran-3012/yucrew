@@ -1,0 +1,45 @@
+{
+  "id": "python-case-swallowed-cancellation",
+  "content_version": "1",
+  "stacks": [
+    "python"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Worker vẫn sống sau khi bị hủy",
+  "symptom": "Lúc tắt dịch vụ, worker đã được yêu cầu dừng nhưng vẫn nhận việc tiếp và kết nối không đóng, nên tiến trình treo tới khi bị giết.",
+  "cause": "Khối except BaseException dùng để ghi lỗi từng việc cũng bắt CancelledError. Tín hiệu hủy bị coi là một việc hỏng, vòng lặp quay lại chờ việc mới.",
+  "fix": "Bắt Exception thay vì BaseException. CancelledError không thuộc Exception nên thoát khỏi vòng lặp và khối finally đóng kết nối; lỗi của từng việc vẫn được ghi.",
+  "before": {
+    "sample.py": "import asyncio\nfrom collections.abc import Awaitable, Callable\n\n\nclass Connection:\n    def __init__(self) -> None:\n        self.closed = False\n        self.errors: list[BaseException] = []\n\n    def close(self) -> None:\n        self.closed = True\n\n\nasync def consume(\n    queue: asyncio.Queue[str], handle: Callable[[str], Awaitable[None]], connection: Connection\n) -> None:\n    try:\n        while True:\n            item = await queue.get()\n            try:\n                await handle(item)\n            except BaseException as exc:\n                connection.errors.append(exc)\n    finally:\n        connection.close()\n"
+  },
+  "after": {
+    "sample.py": "import asyncio\nfrom collections.abc import Awaitable, Callable\n\n\nclass Connection:\n    def __init__(self) -> None:\n        self.closed = False\n        self.errors: list[Exception] = []\n\n    def close(self) -> None:\n        self.closed = True\n\n\nasync def consume(\n    queue: asyncio.Queue[str], handle: Callable[[str], Awaitable[None]], connection: Connection\n) -> None:\n    try:\n        while True:\n            item = await queue.get()\n            try:\n                await handle(item)\n            except Exception as exc:\n                connection.errors.append(exc)\n    finally:\n        connection.close()\n"
+  },
+  "prevention": "Khi review, tìm except trần, except BaseException và except CancelledError không ném lại. Test hủy worker đang bận rồi kiểm task đã hủy và kết nối đã đóng.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/02_test.py",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "python-fastapi.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "PYF-C04",
+      "source_digest": "baa0271e12fcfd78000f360e256446199fb8336f80464647e0846dacec1f8217",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết cho sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": "cases/02_test.py::test_cancel_stops_worker_and_closes_connection", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "bc8cf25f0acc60883729dd65ec72916402782d19282b2daabaecda335643fc4e", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7", "receipt_digest": "1cd6bd208554472576cdeebe8ff2fdd61125c528b15db557689bdd9bb7cbe3ba"}
+}

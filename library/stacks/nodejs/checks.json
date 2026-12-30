@@ -1,0 +1,64 @@
+[
+  {
+    "id": "nodejs-check-syntax",
+    "rule_ids": [],
+    "case_ids": [],
+    "tool": "node",
+    "tool_version": "22.23.5",
+    "tool_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a",
+    "config_digest": "bd1f660a4b8646e6d0045bd53ff5114561959848c963d08893f050ed1843e35d",
+    "argv": [
+      "node",
+      "--check"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": true,
+    "mode": "advisory",
+    "positive": [
+      "samples/nodejs-check-syntax.positive.mjs"
+    ],
+    "negative": [
+      "samples/nodejs-check-syntax.negative.mjs"
+    ],
+    "exceptions": [
+      "samples/nodejs-check-syntax.exception.mjs"
+    ],
+    "receipt": "3d11dbbfb10af61ed3a8135be9762c181fbff50de529d18a1227595d043b0341"
+  },
+  {
+    "id": "nodejs-check-lifecycle",
+    "rule_ids": [
+      "nodejs-shutdown"
+    ],
+    "case_ids": [],
+    "tool": "node",
+    "tool_version": "22.23.5",
+    "tool_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a",
+    "config_digest": "bd1f660a4b8646e6d0045bd53ff5114561959848c963d08893f050ed1843e35d",
+    "argv": [
+      "node",
+      "--test"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": true,
+    "mode": "advisory",
+    "positive": [
+      "samples/nodejs-check-lifecycle.positive.mjs"
+    ],
+    "negative": [
+      "samples/nodejs-check-lifecycle.negative.mjs"
+    ],
+    "exceptions": [
+      "samples/nodejs-check-lifecycle.exception.mjs"
+    ],
+    "receipt": "1d32880067ea85b8e8f85b86e20eabd48e72abdc5c2c3e1fd5fdb6dc3aa8e6ee"
+  }
+]

@@ -1,0 +1,44 @@
+profiles:
+  none:
+    read: declared_inputs
+    write: none
+    tools: []
+    commands: none
+    network: none
+  read:
+    read: declared_inputs
+    write: none
+    tools:
+    - read_file
+    - run_command
+    commands: sandbox_free
+    network: none
+  edit:
+    read: task_scope
+    write: isolated_copy
+    tools:
+    - read_file
+    - write_file
+    - run_command
+    commands: sandbox_free
+    network: none
+stages:
+  context_pack: none
+  intake: read
+  plan: read
+  scaffold_plan: none
+  gate_plan: none
+  reproduce: edit
+  ui_design: read
+  ui_prototype: edit
+  design_check: none
+  gate_design: none
+  implement: edit
+  scaffold_code: none
+  verify: none
+  browser_qa: none
+  security: none
+  review: read
+  open_pr: none
+  gate_pr: none
+  learn: read

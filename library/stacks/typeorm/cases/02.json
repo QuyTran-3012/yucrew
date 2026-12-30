@@ -1,0 +1,49 @@
+{
+  "id": "typeorm-relation-queries",
+  "content_version": "1",
+  "stacks": [
+    "typeorm"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [
+    "I"
+  ],
+  "title": "Danh sách chậm dần khi có thêm tài khoản",
+  "symptom": "Danh sách cần thêm nhiều truy vấn khi số tài khoản tăng.",
+  "cause": "Vòng lặp tải entries riêng cho từng tài khoản.",
+  "fix": "Nạp quan hệ cùng lần tìm tài khoản để số truy vấn không tăng theo từng hàng.",
+  "before": {
+    "src/accounts.ts": "import 'reflect-metadata';\nimport { DataSource, EntitySchema } from 'typeorm';\n\nconst Account = new EntitySchema({\n  name: 'Account', tableName: 'accounts',\n  columns: { id: { type: Number, primary: true } },\n  relations: { entries: { type: 'one-to-many', target: 'Entry', inverseSide: 'account' } },\n});\nconst Entry = new EntitySchema({\n  name: 'Entry', tableName: 'entries',\n  columns: { id: { type: Number, primary: true } },\n  relations: { account: { type: 'many-to-one', target: 'Account', joinColumn: { name: 'account_id' } } },\n});\nexport const open = (logger) => new DataSource({\n  type: 'postgres', url: process.env.DATABASE_URL, entities: [Account, Entry], logger,\n}).initialize();\n\nexport async function listAccounts(source, limit) {\n  const accounts = await source.getRepository(Account).find({ order: { id: 'ASC' }, take: limit });\n  for (const account of accounts) {\n    account.entries = await source.getRepository(Entry).findBy({ account: { id: account.id } });\n  }\n  return accounts;\n}\n",
+    "cases/setup.sql": "CREATE TABLE accounts (id integer PRIMARY KEY);\nCREATE TABLE entries (id integer PRIMARY KEY, account_id integer NOT NULL REFERENCES accounts(id));\nINSERT INTO accounts SELECT generate_series(1, 6);\nINSERT INTO entries SELECT id, id FROM accounts;\n"
+  },
+  "after": {
+    "src/accounts.ts": "import 'reflect-metadata';\nimport { DataSource, EntitySchema } from 'typeorm';\n\nconst Account = new EntitySchema({\n  name: 'Account', tableName: 'accounts',\n  columns: { id: { type: Number, primary: true } },\n  relations: { entries: { type: 'one-to-many', target: 'Entry', inverseSide: 'account' } },\n});\nconst Entry = new EntitySchema({\n  name: 'Entry', tableName: 'entries',\n  columns: { id: { type: Number, primary: true } },\n  relations: { account: { type: 'many-to-one', target: 'Account', joinColumn: { name: 'account_id' } } },\n});\nexport const open = (logger) => new DataSource({\n  type: 'postgres', url: process.env.DATABASE_URL, entities: [Account, Entry], logger,\n}).initialize();\n\nexport async function listAccounts(source, limit) {\n  return source.getRepository(Account).find({\n    relations: { entries: true }, order: { id: 'ASC' }, take: limit,\n  });\n}\n",
+    "cases/setup.sql": "CREATE TABLE accounts (id integer PRIMARY KEY);\nCREATE TABLE entries (id integer PRIMARY KEY, account_id integer NOT NULL REFERENCES accounts(id));\nINSERT INTO accounts SELECT generate_series(1, 6);\nINSERT INTO entries SELECT id, id FROM accounts;\n"
+  },
+  "prevention": "Khi review, tìm truy vấn relation trong vòng lặp. Test đếm SELECT với ba và sáu tài khoản phát hiện số truy vấn tăng.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/02.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "typeorm.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "TO-P06 — N+1 ẩn trong vòng lặp đọc relation",
+      "source_digest": "eb2ca5ca94d97dbab030528b417e788d8f17965eb278083ad2943837a0fb4d8f",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "cases/02.test.mjs::query-count-stays-constant", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "0fe656f4f5bf5d0b47457a8d55074eda8212d4ecadb43b41bd1b77311300763d", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "6302517605ad15013be670cceea64b6f0c8fcf64094313b559ff96169825d1bf", "receipt_digest": "dddbd132af00d151ed37f87883c406c481b17f8b338c5d7fa6a6630e1e414a24"}
+}

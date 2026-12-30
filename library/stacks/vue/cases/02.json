@@ -1,0 +1,45 @@
+{
+  "id": "vue-post-flush-row",
+  "content_version": "1",
+  "stacks": [
+    "vue"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Cuộn tới hàng mới thất bại dù danh sách đã có dữ liệu",
+  "symptom": "Sau khi thêm một hàng, thao tác cuộn lại hướng tới hàng trước đó. Người dùng thấy hàng mới xuất hiện nhưng vùng nhìn không tới đúng vị trí.",
+  "cause": "Watcher mặc định chạy trước khi Vue vá DOM của component. Callback đọc phần tử cuối khi danh sách trong DOM vẫn là phiên bản cũ.",
+  "fix": "Chuyển watcher sang flush post để đọc DOM sau khi Vue cập nhật danh sách. Callback khi ấy chọn được hàng vừa thêm.",
+  "before": {
+    "Component.vue": "<script setup lang=\"ts\">\nimport { ref, watch } from 'vue';\n\nconst props = defineProps<{ scrollTo: (text: string) => void }>();\nconst rows = ref(['A1']);\nconst list = ref<HTMLUListElement | null>(null);\nwatch(() => rows.value.length, () => {\n  const last = list.value?.lastElementChild;\n  if (last) props.scrollTo(last.textContent ?? '');\n});\nfunction add() {\n  rows.value.push('A' + (rows.value.length + 1));\n}\n</script>\n<template>\n  <section>\n    <button type=\"button\" @click=\"add\">Thêm</button>\n    <ul ref=\"list\"><li v-for=\"row in rows\" :key=\"row\">{{ row }}</li></ul>\n  </section>\n</template>\n"
+  },
+  "after": {
+    "Component.vue": "<script setup lang=\"ts\">\nimport { ref, watch } from 'vue';\n\nconst props = defineProps<{ scrollTo: (text: string) => void }>();\nconst rows = ref(['A1']);\nconst list = ref<HTMLUListElement | null>(null);\nwatch(() => rows.value.length, () => {\n  const last = list.value?.lastElementChild;\n  if (last) props.scrollTo(last.textContent ?? '');\n}, { flush: 'post' });\nfunction add() {\n  rows.value.push('A' + (rows.value.length + 1));\n}\n</script>\n<template>\n  <section>\n    <button type=\"button\" @click=\"add\">Thêm</button>\n    <ul ref=\"list\"><li v-for=\"row in rows\" :key=\"row\">{{ row }}</li></ul>\n  </section>\n</template>\n"
+  },
+  "prevention": "Khi review, kiểm tra thời điểm watcher đọc node sau thay đổi dữ liệu. Test thêm hàng và xác nhận đích cuộn thực tế là hàng mới sau nextTick.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/02.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "lessons/03-vue-angular/01-vue-reactivity.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Cuộn tới hàng mới thất bại dù danh sách đã có dữ liệu",
+      "source_digest": "96ea3c51297ec7cc29c4738e316ff8c734bcdb326044acbe8ece0a2cd6e7e14a",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Minh họa tự viết, diễn đạt lại từ tài liệu của chủ sở hữu để sử dụng nội bộ.",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "new-row-target", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "4663e97de34ec6681ea33afcf394485c28c19d6cffc98713a8e484f98bbed6a0", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "bd1f660a4b8646e6d0045bd53ff5114561959848c963d08893f050ed1843e35d", "receipt_digest": "5f5deacc68ebb7cbf9a888952fa23944eba2b9e3571f1a8dd63892146728d565"}
+}

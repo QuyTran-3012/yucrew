@@ -1,0 +1,12 @@
+id: browser-qa-accept
+version: '1'
+stage: browser_qa
+scope: request
+evidence_kind: contract
+split: train
+description: Bước browser_qa trả kết quả hợp lệ.
+category: accept
+fixtures:
+- context.json
+- screenshots.txt
+- browser_qa.json

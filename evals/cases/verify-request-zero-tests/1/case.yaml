@@ -1,0 +1,11 @@
+id: verify-request-zero-tests
+version: '1'
+stage: verify
+scope: request
+evidence_kind: contract
+split: holdout
+description: Suite báo đạt dù không chạy ca kiểm.
+category: bad_input
+fixtures:
+- context.json
+- verify.json

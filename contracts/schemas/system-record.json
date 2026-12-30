@@ -1,0 +1,98 @@
+{
+  "$defs": {
+    "SystemKind": {
+      "enum": [
+        "approval",
+        "merge_receipt",
+        "checkpoint"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "active": {
+      "title": "Active",
+      "type": "boolean"
+    },
+    "actor_id": {
+      "minLength": 1,
+      "title": "Actor Id",
+      "type": "string"
+    },
+    "authorized_actor_id": {
+      "minLength": 1,
+      "title": "Authorized Actor Id",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest",
+      "type": "string"
+    },
+    "gate_run_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Gate Run Id"
+    },
+    "kind": {
+      "$ref": "#/$defs/SystemKind"
+    },
+    "producer": {
+      "enum": [
+        "api",
+        "worker"
+      ],
+      "title": "Producer",
+      "type": "string"
+    },
+    "project_id": {
+      "minLength": 1,
+      "title": "Project Id",
+      "type": "string"
+    },
+    "record_id": {
+      "minLength": 1,
+      "title": "Record Id",
+      "type": "string"
+    },
+    "request_id": {
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "stage_run_id": {
+      "minLength": 1,
+      "title": "Stage Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "record_id",
+    "project_id",
+    "request_id",
+    "stage_run_id",
+    "revision",
+    "digest",
+    "producer",
+    "actor_id",
+    "authorized_actor_id",
+    "gate_run_id",
+    "active"
+  ],
+  "title": "SystemRecord",
+  "type": "object"
+}

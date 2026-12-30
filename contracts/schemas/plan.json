@@ -1,0 +1,401 @@
+{
+  "$defs": {
+    "AllowedFile": {
+      "type": "string"
+    },
+    "MissingSkill": {
+      "additionalProperties": false,
+      "properties": {
+        "note": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Note",
+          "type": "string"
+        },
+        "stack_item": {
+          "minLength": 1,
+          "title": "Stack Item",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stack_item",
+        "note"
+      ],
+      "title": "MissingSkill",
+      "type": "object"
+    },
+    "OutsideLibrary": {
+      "additionalProperties": false,
+      "properties": {
+        "ecosystem": {
+          "enum": [
+            "npm",
+            "pypi",
+            "cargo"
+          ],
+          "title": "Ecosystem",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^(?:@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$",
+          "title": "Name",
+          "type": "string"
+        },
+        "purpose": {
+          "maxLength": 500,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Purpose",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "ecosystem",
+        "purpose",
+        "reason"
+      ],
+      "title": "OutsideLibrary",
+      "type": "object"
+    },
+    "PlanTask": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_files": {
+          "items": {
+            "$ref": "#/$defs/AllowedFile"
+          },
+          "minItems": 1,
+          "title": "Allowed Files",
+          "type": "array"
+        },
+        "criteria": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Criteria",
+          "type": "array"
+        },
+        "depends_on": {
+          "items": {
+            "pattern": "^TASK-[0-9]+$",
+            "type": "string"
+          },
+          "title": "Depends On",
+          "type": "array"
+        },
+        "file_templates": {
+          "default": [],
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "File Templates",
+          "type": "array"
+        },
+        "goal": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Goal",
+          "type": "string"
+        },
+        "key": {
+          "pattern": "^TASK-[0-9]+$",
+          "title": "Key",
+          "type": "string"
+        },
+        "risk": {
+          "enum": [
+            "low",
+            "med",
+            "high"
+          ],
+          "title": "Risk",
+          "type": "string"
+        },
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/Skill"
+          },
+          "title": "Skills",
+          "type": "array"
+        },
+        "tests": {
+          "items": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "title": "Tests",
+          "type": "array"
+        },
+        "title": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "touches_backend": {
+          "title": "Touches Backend",
+          "type": "boolean"
+        },
+        "touches_ui": {
+          "title": "Touches Ui",
+          "type": "boolean"
+        },
+        "ui": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskUi"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "goal",
+        "allowed_files",
+        "depends_on",
+        "tests",
+        "criteria",
+        "touches_ui",
+        "touches_backend",
+        "risk",
+        "skills"
+      ],
+      "title": "PlanTask",
+      "type": "object"
+    },
+    "RepoPath": {
+      "type": "string"
+    },
+    "Skill": {
+      "additionalProperties": false,
+      "properties": {
+        "cli": {
+          "minLength": 1,
+          "title": "Cli",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "auto",
+            "plan"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "stage": {
+          "minLength": 1,
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "stage",
+        "reason",
+        "source",
+        "cli",
+        "sha256"
+      ],
+      "title": "Skill",
+      "type": "object"
+    },
+    "TaskUi": {
+      "additionalProperties": false,
+      "properties": {
+        "new_components": {
+          "items": {
+            "$ref": "#/$defs/RepoPath"
+          },
+          "title": "New Components",
+          "type": "array"
+        },
+        "preview_files": {
+          "items": {
+            "$ref": "#/$defs/RepoPath"
+          },
+          "title": "Preview Files",
+          "type": "array"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/UrlPath"
+          },
+          "title": "Routes",
+          "type": "array"
+        },
+        "states": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "States",
+          "type": "array"
+        }
+      },
+      "required": [
+        "routes",
+        "states",
+        "new_components",
+        "preview_files"
+      ],
+      "title": "TaskUi",
+      "type": "object"
+    },
+    "UrlPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "acceptance_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Acceptance Digest",
+      "type": "string"
+    },
+    "base_sha": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Base Sha",
+      "type": "string"
+    },
+    "baseline_digest": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Baseline Digest"
+    },
+    "config_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Config Digest",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest",
+      "type": "string"
+    },
+    "missing_skills": {
+      "items": {
+        "$ref": "#/$defs/MissingSkill"
+      },
+      "title": "Missing Skills",
+      "type": "array"
+    },
+    "outside_library": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/OutsideLibrary"
+      },
+      "maxItems": 20,
+      "title": "Outside Library",
+      "type": "array"
+    },
+    "package_policy": {
+      "anyOf": [
+        {
+          "const": "declared-v1",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Package Policy"
+    },
+    "required_suites": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Required Suites",
+      "type": "array"
+    },
+    "suggested_type": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Suggested Type"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/PlanTask"
+      },
+      "minItems": 1,
+      "title": "Tasks",
+      "type": "array"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "workflow": {
+      "minLength": 1,
+      "title": "Workflow",
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "digest",
+    "base_sha",
+    "workflow",
+    "acceptance_digest",
+    "config_digest",
+    "tasks",
+    "required_suites",
+    "missing_skills"
+  ],
+  "title": "Plan",
+  "type": "object"
+}

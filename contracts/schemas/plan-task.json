@@ -1,0 +1,217 @@
+{
+  "$defs": {
+    "AllowedFile": {
+      "type": "string"
+    },
+    "RepoPath": {
+      "type": "string"
+    },
+    "Skill": {
+      "additionalProperties": false,
+      "properties": {
+        "cli": {
+          "minLength": 1,
+          "title": "Cli",
+          "type": "string"
+        },
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Reason",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "auto",
+            "plan"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "stage": {
+          "minLength": 1,
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "stage",
+        "reason",
+        "source",
+        "cli",
+        "sha256"
+      ],
+      "title": "Skill",
+      "type": "object"
+    },
+    "TaskUi": {
+      "additionalProperties": false,
+      "properties": {
+        "new_components": {
+          "items": {
+            "$ref": "#/$defs/RepoPath"
+          },
+          "title": "New Components",
+          "type": "array"
+        },
+        "preview_files": {
+          "items": {
+            "$ref": "#/$defs/RepoPath"
+          },
+          "title": "Preview Files",
+          "type": "array"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/UrlPath"
+          },
+          "title": "Routes",
+          "type": "array"
+        },
+        "states": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "States",
+          "type": "array"
+        }
+      },
+      "required": [
+        "routes",
+        "states",
+        "new_components",
+        "preview_files"
+      ],
+      "title": "TaskUi",
+      "type": "object"
+    },
+    "UrlPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "allowed_files": {
+      "items": {
+        "$ref": "#/$defs/AllowedFile"
+      },
+      "minItems": 1,
+      "title": "Allowed Files",
+      "type": "array"
+    },
+    "criteria": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Criteria",
+      "type": "array"
+    },
+    "depends_on": {
+      "items": {
+        "pattern": "^TASK-[0-9]+$",
+        "type": "string"
+      },
+      "title": "Depends On",
+      "type": "array"
+    },
+    "file_templates": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 8,
+      "title": "File Templates",
+      "type": "array"
+    },
+    "goal": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Goal",
+      "type": "string"
+    },
+    "key": {
+      "pattern": "^TASK-[0-9]+$",
+      "title": "Key",
+      "type": "string"
+    },
+    "risk": {
+      "enum": [
+        "low",
+        "med",
+        "high"
+      ],
+      "title": "Risk",
+      "type": "string"
+    },
+    "skills": {
+      "items": {
+        "$ref": "#/$defs/Skill"
+      },
+      "title": "Skills",
+      "type": "array"
+    },
+    "tests": {
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "title": "Tests",
+      "type": "array"
+    },
+    "title": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Title",
+      "type": "string"
+    },
+    "touches_backend": {
+      "title": "Touches Backend",
+      "type": "boolean"
+    },
+    "touches_ui": {
+      "title": "Touches Ui",
+      "type": "boolean"
+    },
+    "ui": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TaskUi"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "key",
+    "title",
+    "goal",
+    "allowed_files",
+    "depends_on",
+    "tests",
+    "criteria",
+    "touches_ui",
+    "touches_backend",
+    "risk",
+    "skills"
+  ],
+  "title": "PlanTask",
+  "type": "object"
+}

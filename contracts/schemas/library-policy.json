@@ -1,0 +1,102 @@
+{
+  "$defs": {
+    "LibraryStagePolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "foundation_tokens": {
+          "default": 1200,
+          "maximum": 1200,
+          "minimum": 0,
+          "title": "Foundation Tokens",
+          "type": "integer"
+        },
+        "kinds": {
+          "items": {
+            "enum": [
+              "rule",
+              "review",
+              "check",
+              "syntax",
+              "structure",
+              "file_template",
+              "test_template",
+              "case"
+            ],
+            "type": "string"
+          },
+          "title": "Kinds",
+          "type": "array"
+        },
+        "stack_tokens": {
+          "default": 3000,
+          "maximum": 3000,
+          "minimum": 0,
+          "title": "Stack Tokens",
+          "type": "integer"
+        },
+        "stage_id": {
+          "minLength": 1,
+          "title": "Stage Id",
+          "type": "string"
+        },
+        "total_tokens": {
+          "default": 10000,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Total Tokens",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stage_id",
+        "kinds"
+      ],
+      "title": "LibraryStagePolicy",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "case_passages": {
+      "default": 3,
+      "maximum": 3,
+      "minimum": 0,
+      "title": "Case Passages",
+      "type": "integer"
+    },
+    "case_tokens": {
+      "default": 2000,
+      "maximum": 2000,
+      "minimum": 0,
+      "title": "Case Tokens",
+      "type": "integer"
+    },
+    "cases_stacks": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Cases Stacks",
+      "type": "array"
+    },
+    "library_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Library Digest",
+      "type": "string"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/LibraryStagePolicy"
+      },
+      "title": "Stages",
+      "type": "array"
+    }
+  },
+  "required": [
+    "library_digest",
+    "stages"
+  ],
+  "title": "LibraryPolicy",
+  "type": "object"
+}

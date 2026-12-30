@@ -1,0 +1,45 @@
+{
+  "id": "fastapi-case-patch-unset",
+  "content_version": "1",
+  "stacks": [
+    "fastapi"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "PATCH xóa trường không được gửi",
+  "symptom": "Sau khi khách hàng chỉ đổi tên, ghi chú đang có lại trở thành null ngoài ý muốn.",
+  "cause": "model_dump mặc định đưa cả giá trị mặc định của trường vắng mặt vào dữ liệu cập nhật.",
+  "fix": "Dùng exclude_unset=True để chỉ áp dụng các trường đã gửi; null gửi tường minh vẫn được giữ để xóa.",
+  "before": {
+    "sample.py": "from fastapi import FastAPI\nfrom pydantic import BaseModel\n\napp = FastAPI()\nitem = {'name': 'old', 'note': 'keep'}\n\n\nclass ItemPatch(BaseModel):\n    name: str | None = None\n    note: str | None = None\n\n\n@app.patch('/item')\ndef patch_item(patch: ItemPatch):\n    item.update(patch.model_dump())\n    return item\n"
+  },
+  "after": {
+    "sample.py": "from fastapi import FastAPI\nfrom pydantic import BaseModel\n\napp = FastAPI()\nitem = {'name': 'old', 'note': 'keep'}\n\n\nclass ItemPatch(BaseModel):\n    name: str | None = None\n    note: str | None = None\n\n\n@app.patch('/item')\ndef patch_item(patch: ItemPatch):\n    item.update(patch.model_dump(exclude_unset=True))\n    return item\n"
+  },
+  "prevention": "Khi review, đối chiếu cách phân biệt trường vắng mặt với null trong PATCH. Test cập nhật một trường và sau đó gửi null để kiểm cả hai hành vi.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/04_test.py",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": null,
+      "path": null,
+      "url": "https://fastapi.tiangolo.com/tutorial/body-updates/",
+      "accessed": "2026-12-28",
+      "anchor": null,
+      "source_digest": null,
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": "cases/04_test.py::test_patch_preserves_omitted_field", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "8fe1dbf3436a0be4941f5af5393438bc4113659563407ec1ab43c7f831eef445", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7", "receipt_digest": "65692670d7db2fbcfa9469fe7678d2260a7ca4708bd224184b48237a30a66c3b"}
+}

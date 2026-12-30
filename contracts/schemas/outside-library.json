@@ -1,0 +1,43 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "ecosystem": {
+      "enum": [
+        "npm",
+        "pypi",
+        "cargo"
+      ],
+      "title": "Ecosystem",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "pattern": "^(?:@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+$",
+      "title": "Name",
+      "type": "string"
+    },
+    "purpose": {
+      "maxLength": 500,
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Purpose",
+      "type": "string"
+    },
+    "reason": {
+      "maxLength": 1000,
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "ecosystem",
+    "purpose",
+    "reason"
+  ],
+  "title": "OutsideLibrary",
+  "type": "object"
+}

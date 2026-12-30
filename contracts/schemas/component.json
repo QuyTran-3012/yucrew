@@ -1,0 +1,24 @@
+{
+  "$defs": {
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "path": {
+      "$ref": "#/$defs/RepoPath"
+    }
+  },
+  "required": [
+    "name",
+    "path"
+  ],
+  "title": "Component",
+  "type": "object"
+}

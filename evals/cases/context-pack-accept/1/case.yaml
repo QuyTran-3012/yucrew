@@ -1,0 +1,11 @@
+id: context-pack-accept
+version: '1'
+stage: context_pack
+scope: request
+evidence_kind: contract
+split: train
+description: Bước context_pack trả kết quả hợp lệ.
+category: accept
+fixtures:
+- context.json
+- context_pack.json

@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "ExitCode": {
+      "type": "integer"
+    },
+    "Number": {
+      "type": "number"
+    },
+    "TokenValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/ExitCode"
+        },
+        {
+          "$ref": "#/$defs/Number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/TokenValue"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/TokenValue"
+          },
+          "propertyNames": {
+            "minLength": 1
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "value": {
+      "$ref": "#/$defs/TokenValue"
+    },
+    "why": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Why",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name",
+    "value",
+    "why"
+  ],
+  "title": "ProposedToken",
+  "type": "object"
+}

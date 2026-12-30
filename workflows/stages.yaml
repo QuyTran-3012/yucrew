@@ -1,0 +1,204 @@
+stages:
+  context_pack:
+    label: Ngữ cảnh
+    kind: deterministic
+    scope: request
+    role: worker
+    inputs: [repo_base, config]
+    outputs: [{name: context_pack, class: structured, owner: worker}]
+    write_mode: read_only
+    budget: {max_minutes: 5}
+  intake:
+    label: Tiếp nhận
+    kind: llm
+    scope: request
+    role: analyst
+    cli: {default: claude}
+    model_tier: cheap
+    inputs: [request, context_pack]
+    outputs: [{name: requirements, class: blob, owner: llm}, {name: acceptance, class: structured, owner: llm}]
+    write_mode: read_only
+    budget: {max_tokens: 50000, max_minutes: 10}
+  plan:
+    label: Lập kế hoạch
+    kind: llm
+    scope: request
+    role: planner
+    cli: {default: claude}
+    model_tier: strong
+    inputs: [request, context_pack]
+    optional_inputs: [requirements, acceptance, feedback]
+    outputs: [{name: plan, class: structured, owner: llm}, {name: plan_md, class: blob, owner: llm}]
+    conditional_outputs:
+      - workflow: small-change
+        outputs: [{name: requirements, class: blob, owner: llm}, {name: acceptance, class: structured, owner: llm}]
+    write_mode: read_only
+    budget: {max_tokens: 150000, max_minutes: 15}
+  scaffold_plan:
+    label: Lập kế hoạch từ template
+    kind: deterministic
+    scope: request
+    role: worker
+    inputs: [request, context_pack, repo_base]
+    outputs: [{name: plan, class: structured, owner: worker}, {name: plan_md, class: blob, owner: worker}, {name: requirements, class: blob, owner: worker}, {name: acceptance, class: structured, owner: worker}]
+    write_mode: read_only
+    budget: {max_minutes: 5}
+  gate_plan:
+    label: Duyệt kế hoạch
+    kind: gate
+    scope: request
+    role: human
+    inputs: [plan, acceptance, config]
+    optional_inputs: [baseline]
+    outputs: [{name: approval, class: system_ref, owner: api}]
+    write_mode: read_only
+  reproduce:
+    label: Tái hiện lỗi
+    kind: llm
+    scope: task
+    role: tester
+    cli: {default: claude}
+    model_tier: strong
+    inputs: [request, plan.task, acceptance, context_pack.slice, repo_base]
+    outputs: [{name: patch, class: blob, owner: llm}, {name: repro, class: structured, owner: llm}]
+    write_mode: isolated_copy
+    budget: {max_tokens: 100000, max_minutes: 15}
+    on_fail: {route: reproduce, max_rounds: 1}
+    scope_error: {route: reproduce, max_rounds: 1}
+  ui_design:
+    label: Thiết kế giao diện
+    kind: llm
+    scope: request
+    role: designer
+    cli: {default: claude}
+    model_tier: strong
+    inputs: [plan, acceptance, config]
+    outputs: [{name: design_spec, class: blob, owner: llm}, {name: tokens, class: structured, owner: llm}]
+    write_mode: read_only
+    budget: {max_tokens: 100000, max_minutes: 15}
+  ui_prototype:
+    label: Dựng mẫu giao diện
+    kind: llm
+    scope: request
+    role: designer
+    cli: {default: claude}
+    model_tier: strong
+    inputs: [design_spec, tokens, config, plan]
+    optional_inputs: [feedback]
+    outputs: [{name: patch, class: blob, owner: llm}, {name: prototype, class: structured, owner: llm}]
+    write_mode: isolated_copy
+    budget: {max_tokens: 150000, max_minutes: 20}
+    scope_error: {route: ui_prototype, max_rounds: 1}
+  design_check:
+    label: Kiểm thiết kế
+    kind: deterministic
+    scope: request
+    role: worker
+    inputs: [prototype, tokens, plan]
+    outputs: [{name: design_check, class: structured, owner: worker}, {name: screenshots, class: blob, owner: worker}]
+    write_mode: read_only
+    budget: {max_minutes: 10}
+    on_fail: {route: ui_prototype, max_rounds: 2}
+  gate_design:
+    label: Duyệt thiết kế
+    kind: gate
+    scope: request
+    role: human
+    inputs: [plan, design_spec, tokens, prototype, screenshots, design_check]
+    outputs: [{name: approval, class: system_ref, owner: api}]
+    write_mode: read_only
+  implement:
+    label: Triển khai
+    kind: llm
+    scope: task
+    role: developer
+    cli: {default: claude}
+    model_tier: strong
+    inputs: [plan.task, context_pack.slice, acceptance]
+    optional_inputs: [prototype, repro, repair_report, handoff]
+    outputs: [{name: diff, class: blob, owner: llm}, {name: handoff, class: structured, owner: llm}]
+    write_mode: isolated_copy
+    budget: {max_tokens: 400000, max_minutes: 30}
+    resume_session_on_fix: false
+    scope_error: {route: implement, max_rounds: 1}
+  scaffold_code:
+    label: Sinh mã từ template
+    kind: deterministic
+    scope: task
+    role: worker
+    inputs: [plan.task, acceptance, repo_base]
+    outputs: [{name: diff, class: blob, owner: worker}, {name: handoff, class: structured, owner: worker}]
+    write_mode: isolated_copy
+    budget: {max_minutes: 5}
+  verify:
+    label: Kiểm thử
+    kind: deterministic
+    scope: task
+    role: worker
+    inputs: [diff, acceptance, config]
+    optional_inputs: [repro, candidate]
+    outputs: [{name: verify, class: structured, owner: worker}, {name: evidence, class: structured, owner: worker}, {name: checkpoint, class: system_ref, owner: worker}]
+    write_mode: read_only
+    budget: {max_minutes: 15}
+    on_fail: {route: implement, max_rounds: 2}
+  browser_qa:
+    label: Kiểm giao diện trình duyệt
+    kind: deterministic
+    scope: request
+    role: worker
+    inputs: [candidate, baseline, acceptance]
+    outputs: [{name: browser_qa, class: structured, owner: worker}, {name: screenshots, class: blob, owner: worker}]
+    write_mode: read_only
+    budget: {max_minutes: 15}
+    on_fail: {route: implement, max_rounds: 1}
+  security:
+    label: Kiểm bảo mật
+    kind: deterministic
+    scope: request
+    role: worker
+    inputs: [candidate, diff, config]
+    outputs: [{name: security, class: structured, owner: worker}]
+    write_mode: read_only
+    budget: {max_minutes: 10}
+  review:
+    label: Rà soát
+    kind: llm
+    scope: request
+    role: reviewer
+    cli: {default: claude}
+    model_tier: strong
+    inputs: [diff, acceptance, handoff, verify, security]
+    # evidence chỉ được khóa sau review; bản cũ (nếu có) chỉ để tham khảo.
+    optional_inputs: [browser_qa, evidence]
+    outputs: [{name: review, class: structured, owner: llm}]
+    write_mode: read_only
+    budget: {max_tokens: 150000, max_minutes: 15}
+    on_fail: {route: implement, max_rounds: 1}
+  open_pr:
+    label: Mở PR
+    kind: deterministic
+    scope: request
+    role: worker
+    inputs: [candidate, evidence, review]
+    outputs: [{name: pr, class: structured, owner: worker}]
+    write_mode: worker_git
+    budget: {max_minutes: 5}
+  gate_pr:
+    label: Duyệt PR
+    kind: gate
+    scope: request
+    role: human
+    inputs: [pr, evidence, verify, security, review]
+    outputs: [{name: approval, class: system_ref, owner: api}, {name: merge_receipt, class: system_ref, owner: worker}]
+    write_mode: worker_git
+  learn:
+    label: Rút kinh nghiệm
+    kind: llm
+    scope: request
+    role: analyst
+    cli: {default: claude}
+    model_tier: cheap
+    inputs: [evidence, review, merge_receipt]
+    outputs: [{name: lessons, class: structured, owner: llm}]
+    write_mode: read_only
+    budget: {max_tokens: 30000, max_minutes: 5}

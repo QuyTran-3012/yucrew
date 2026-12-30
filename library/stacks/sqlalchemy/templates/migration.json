@@ -1,0 +1,33 @@
+{
+  "id": "sqlalchemy-template-migration",
+  "content_version": "1",
+  "kind": "migration",
+  "path_pattern": "{{name}}.py",
+  "content": "from alembic import op\nimport sqlalchemy as sa\n\nrevision = \"{{name}}\"\ndown_revision = None  # đặt mã của migration liền trước\nbranch_labels = None\ndepends_on = None\n\n\ndef upgrade() -> None:\n    op.add_column(\"customers\", sa.Column(\"region\", sa.String(32), nullable=True))\n    customers = sa.table(\"customers\", sa.column(\"region\", sa.String(32)))\n    op.execute(\n        customers.update().where(customers.c.region.is_(None)).values(region=\"unknown\")\n    )\n    op.alter_column(\"customers\", \"region\", existing_type=sa.String(32), nullable=False)\n\n\ndef downgrade() -> None:\n    op.drop_column(\"customers\", \"region\")\n",
+  "placeholders": [
+    "name"
+  ],
+  "rule_ids": [
+    "sqlalchemy-required-column"
+  ],
+  "test": "templates/migration_test.py",
+  "versions": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "sqlalchemy.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "29920fbb30a1cd28079297da2c1fe0bf78423976c0e5561e12a1155e5b3aaadd",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "3135575cef600e535b501672f0a732a3b751a87479c19f171b9dcdab6af5cc9f", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "bb417ac854c282fe9aac143d3faa0e15586901e71c102bad643d221e40122ad8", "receipt_digest": "b91b6e15937307b434a9f5591a011195c73b0830fae020dc37bbf941d351c7a2"}
+}

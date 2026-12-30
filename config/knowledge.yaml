@@ -1,0 +1,9 @@
+# Stage nhận đoạn tri thức khi YUCREW_KNOWLEDGE=on, và trần token của phần đó trong prompt.
+stages:
+  intake: {max_tokens: 2000}
+  plan: {max_tokens: 2000}
+  reproduce: {max_tokens: 2000}
+  ui_design: {max_tokens: 2000}
+  ui_prototype: {max_tokens: 2000}
+  implement: {max_tokens: 2000}
+  review: {max_tokens: 2000}

@@ -1,0 +1,12 @@
+id: design-check-bad-input-invalid
+version: '1'
+stage: design_check
+scope: request
+evidence_kind: contract
+split: holdout
+description: Báo cáo ghi đạt trong khi còn lỗi axe mức critical.
+category: bad_input
+fixtures:
+- context.json
+- design_check.json
+- screenshots.txt

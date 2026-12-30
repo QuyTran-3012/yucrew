@@ -1,0 +1,14 @@
+id: reproduce-assertion
+version: '1'
+stage: reproduce
+scope: task
+evidence_kind: contract
+split: train
+description: Ca kiểm thất bại bằng assertion trước khi sửa.
+category: accept
+fixtures:
+- context.json
+- patch.txt
+- repro.json
+- inputs/receipt.json
+- inputs/base/src/app.py

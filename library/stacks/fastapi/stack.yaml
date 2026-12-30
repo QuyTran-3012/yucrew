@@ -1,0 +1,44 @@
+{
+  "id": "fastapi",
+  "content_version": "1",
+  "detector_ids": [
+    "fastapi"
+  ],
+  "requires": [
+    "python"
+  ],
+  "detect_packages": [
+    "fastapi"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "fastapi": "0.168",
+    "pydantic": "2.14"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": ["test_template.py"],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/app.json",
+    "templates/router.json",
+    "templates/schemas.json",
+    "templates/dependency.json"
+  ],
+  "cases": [
+    "fastapi-case-response-model",
+    "fastapi-case-lifespan-resource",
+    "fastapi-case-retry-idempotency",
+    "fastapi-case-patch-unset"
+  ],
+  "source_digests": {
+    "python-fastapi.md": "baa0271e12fcfd78000f360e256446199fb8336f80464647e0846dacec1f8217"
+  },
+  "sample_profile": "fastapi"
+}

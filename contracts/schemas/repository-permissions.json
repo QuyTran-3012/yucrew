@@ -1,0 +1,43 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "can_open_pr": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Can Open Pr"
+    },
+    "can_push": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Can Push"
+    },
+    "can_read": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Can Read"
+    }
+  },
+  "title": "RepositoryPermissions",
+  "type": "object"
+}

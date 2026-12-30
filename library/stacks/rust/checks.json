@@ -1,0 +1,38 @@
+[
+  {
+    "id": "rust-check-must-use",
+    "rule_ids": [
+      "rust-error",
+      "rust-future"
+    ],
+    "case_ids": [],
+    "tool": "rustc",
+    "tool_version": "1.100.1",
+    "tool_digest": "d0893dd9991ac8fd849c5b89ba529915c1b2ff57d98f16b7fc56a5e6a5532078",
+    "image_digest": "47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a",
+    "config_digest": "950bde2e937c2f1559319e51fad0de7b3c01b546db03d33437c1d5b28146fc43",
+    "argv": [
+      "cargo",
+      "check",
+      "--offline",
+      "--frozen",
+      "--message-format=json"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": false,
+    "mode": "advisory",
+    "positive": [
+      "samples/rust-check-must-use.positive.rs"
+    ],
+    "negative": [
+      "samples/rust-check-must-use.negative.rs"
+    ],
+    "exceptions": [
+      "samples/rust-check-must-use.exception.rs"
+    ],
+    "receipt": "d8f937b56be040d9e4d4e7057d44672f6d99dafe2ffe6797ca938627cd11a20e"
+  }
+]

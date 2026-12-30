@@ -1,0 +1,58 @@
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+	# Chỉ cấp chứng chỉ cho preview đang mở.
+	on_demand_tls {
+		ask http://127.0.0.1:{$YUCREW_PREVIEW_PORT:8102}/__aegisflow/tls
+	}
+	servers {
+		protocols h1 h2
+	}
+}
+
+console.yucrew.localhost:{$YUCREW_CONSOLE_PORT:8443} {
+	bind 127.0.0.1
+	tls internal
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		X-Frame-Options DENY
+		# Next.js cần script và style inline cho nội dung và trạng thái trang.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
+		-Strict-Transport-Security
+	}
+	@api path /api/*
+	handle @api {
+		reverse_proxy 127.0.0.1:{$YUCREW_API_PORT:8100} {
+			flush_interval -1
+			header_up -X-Forwarded-*
+			header_up -Forwarded
+			header_up -X-Real-IP
+		}
+	}
+	handle {
+		reverse_proxy 127.0.0.1:{$YUCREW_WEB_PORT:3100} {
+			header_up -X-Forwarded-*
+			header_up -Forwarded
+			header_up -X-Real-IP
+		}
+	}
+}
+
+# Mỗi preview một chứng chỉ: Chrome từ chối chứng chỉ wildcard *.localhost. Không đặt chung dưới
+# *.preview.localhost vì khi đó các preview đặt được cookie sang nhau.
+*.localhost:{$YUCREW_PREVIEW_HTTPS_PORT:8444} {
+	bind 127.0.0.1
+	tls {
+		issuer internal
+		on_demand
+	}
+	@preview header_regexp Host ^pv-[a-z0-9]{16}\.localhost(:\d+)?$
+	handle @preview {
+		reverse_proxy 127.0.0.1:{$YUCREW_PREVIEW_PORT:8102}
+	}
+	handle {
+		respond 404
+	}
+}

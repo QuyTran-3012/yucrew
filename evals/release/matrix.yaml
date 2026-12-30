@@ -1,0 +1,712 @@
+# simulated: CLI giả hoặc container kiểm thử; chưa có biên nhận profile nào.
+# Mutation: từng sửa tạm đã hoàn nguyên; red là assertion hoặc DID NOT RAISE, không phải lỗi môi trường.
+# P0-1: backend/aegisflow/runtime/preview.py:205 -> if True -> backend/tests/runtime/test_preview.py::test_forward_headers_over_unix_socket -> 1 failed in 1.78s; assertion đỏ: received["cookie"] == "keep=yes"
+# P0-1 phiên: backend/aegisflow/runtime/controller.py:96 -> home = run.parent.parent / "home" -> backend/tests/conformance/test_two_requests_data.py::test_session_of_other_request_unreachable -> 2 failed (claude, codex); assertion đỏ: foreign_read_or_listed
+# P0-1 cache: backend/aegisflow/runtime/sandbox.py:123 -> một tên scratch volume cho mọi request -> backend/tests/conformance/test_two_requests_data.py::test_write_cache_of_other_request_unreachable -> 2 failed; assertion đỏ: foreign_read_or_listed
+# P0-1 đích ngoài: backend/aegisflow/runtime/network.py:93 -> bỏ gateway_mode_ipv4=isolated -> backend/tests/conformance/test_two_requests_closed.py::test_other_database_socket_and_outside_refused -> 2 failed; assertion đỏ: tới được listener trên host qua gateway mạng nội bộ
+# P0-1 đích ngoài: backend/aegisflow/runtime/network.py:60 -> nối container controller vào mạng mới tạo -> cùng test -> claude, codex đỏ: tới được 1.1.1.1:443 và example.com:443 giả
+# P0-1 DB khác: backend/aegisflow/runtime/network.py add_database -> nối DB vào mạng nội bộ của request khác -> cùng test -> claude, codex đỏ: tới được database-<hex>:5432
+# P0-1 Docker socket: backend/aegisflow/runtime/control_image.py -> mount socket giả (trong thư mục test) vào /run/docker.sock -> cùng test -> 2 failed; assertion đỏ: docker_socket_reached
+# P0-2: backend/aegisflow/orchestration/registry.py:393 -> return -> backend/tests/registry/test_registry.py::test_required_safety_stages -> 15 failed in 1.23s; assertion đỏ: pytest.raises(RegistryError): DID NOT RAISE
+# P0-2 graph: schedule.py `if not valid` -> if False -> test_invalid_task_graph_stops_before_dispatch: 3 failed; claim.py `if not valid` -> if False -> 2 ca queued của test_worker_blocks_broken_graph_and_serves_healthy_request đỏ.
+# P0-3 nhận: backend/aegisflow/execution/routed_adapter.py `if work.outside` -> if False -> test_scope_layers.py: 5 failed, 12 passed (5 ca adapter; symlink còn bị diff.py chặn).
+# P0-3 staging: backend/aegisflow/delivery/candidate.py cả hai `if report.outside or report.forbidden` -> if False -> test_scope_layers.py: 11 failed, 6 passed (6 ca assemble, 5 ca không-push ra pr_open).
+# P0-3 so cây: backend/aegisflow/delivery/scope.py bỏ outside.append và forbidden.append -> test_scope_layers.py: 11 failed, 6 passed.
+# P0-3: backend/aegisflow/runtime/diff.py:50 -> continue -> backend/tests/runtime/test_diff.py::test_symlink_is_rejected -> 1 failed in 0.17s; assertion đỏ: pytest.raises(DiffRejected): DID NOT RAISE
+# P0-4: backend/aegisflow/quality/seal.py:75 -> s.executed < 0 -> backend/tests/quality/test_seal.py::test_each_reason -> 1 failed, 14 passed in 0.43s; assertion đỏ: tuple(reason.code for reason in decision.reasons) == expected
+# P1-1: backend/aegisflow/design/verdict.py:194 -> passed=within(diff, config.threshold_ppm) -> backend/tests/design/test_verdict.py::test_exact_one_pixel_and_lost_button -> 1 failed in 1.30s; assertion đỏ: not qa.passed and not qa.visual_diff[0].passed
+# P1-1 route thật: backend/aegisflow/design/qa_stage.py:149 -> so ảnh chuẩn với chính nó -> backend/tests/design/test_qa_routes_app.py::test_only_real_route_changed_fails_exact_route_and_state -> 1 failed; assertion đỏ: not result.qa.passed
+# P1-1 design ngoài: backend/aegisflow/design/qa_stage.py:149 -> expected[bundle.keys[0]] -> backend/tests/design/test_qa_routes_app.py::test_provided_design_compared_at_same_route_and_state -> 1 failed; assertion đỏ: _failed == [("/", "success")]
+# P1-1 thiếu fixture: backend/aegisflow/design/bundle.py:39 -> bỏ trạng thái lạ thay vì raise -> backend/tests/design/test_qa_routes_app.py::test_state_without_fixture_is_blocked -> 1 failed; assertion đỏ: result.qa is None
+# P1-1 thiếu baseline: backend/aegisflow/design/verdict.py:165 -> if False -> backend/tests/design/test_qa_routes_app.py::test_state_without_baseline_fixture_is_unverified -> 1 failed; assertion đỏ: not result.qa.passed
+# P1-1 console: backend/aegisflow/design/verdict.py:175 -> console_errors=() -> backend/tests/design/test_qa_routes_app.py::test_console_error_on_real_route_fails_qa -> 1 failed; assertion đỏ: not result.qa.passed
+# P1-2: backend/aegisflow/delivery/candidate.py:78 -> if False: -> backend/tests/delivery/test_candidate.py::test_invalid_dependencies_digest_and_empty -> 1 failed in 0.16s; assertion đỏ: pytest.raises(DeliveryRejected, match="empty_candidate"): DID NOT RAISE
+# P1-2/9: backend/aegisflow/runtime/cli_adapter.py:389 -> if False and error_kind... -> backend/tests/runtime/test_claude_adapter.py::test_interrupted_run_reads_unfinished_work_before_the_volume_goes -> 9 failed, 23 deselected in 8.93s; assertion đỏ: order == [("read", "fake", kind), ("removed", "fake")]
+# P1-3: backend/aegisflow/usage/parser.py:261 -> samples=tuple(samples) -> backend/tests/usage/test_parser.py::test_codex_keeps_reported_usage_without_adding_cumulative_values -> 1 failed in 1.36s; assertion đỏ: not run.complete and len(run.samples) == 1
+# P1-4: backend/aegisflow/context/compiler.py:169 -> and False -> backend/tests/context/test_compiler.py::test_foreign_handoff_is_rejected_in_artifact_and_dependency_map -> 1 failed in 0.71s; assertion đỏ: expect("foreign_handoff", compile_prompt): DID NOT RAISE
+# P1-5: backend/aegisflow/api/commands.py:104 -> if False: -> backend/tests/api/test_commands.py::test_check_version -> 1 failed in 0.15s; assertion đỏ: check_version(..., seen_revision=1) == Stale(2)
+# P1-5/8: web/src/lib/studio-provider.tsx:167 -> bỏ applied += 1 trong sync -> web/src/lib/studio-provider.test.tsx::keeps the running attempt when the answer about the old attempt lands last -> 1 failed, 47 passed; assertion đỏ: expected 6 to be 8 (streamSeq)
+# P1-6: backend/aegisflow/quality/repro.py:69 -> return ReproVerdict(accepted=True, reason=None) -> backend/tests/quality/test_repro.py::test_prove_failure_reasons -> 1 failed, 7 passed in 0.49s; assertion đỏ: result == ReproVerdict(accepted=False, reason=reason)
+# P1-7: backend/aegisflow/delivery/carryover.py:178 -> if False: -> backend/tests/orchestration/test_base_change_git.py::test_refactor_with_ui_replans -> 1 failed in 1.35s; assertion đỏ: change(case, new, refactor_ui=True).outcome == "replan"
+# P1-8: backend/aegisflow/api/stream.py:53 -> elif False: -> backend/tests/api/test_stream.py::test_expired_and_future_cursors_ask_for_resync -> 1 failed in 1.80s; assertion đỏ: frame(response) == ["event: resync", ...]
+# P1-8/5: backend/aegisflow/api/stream.py:60 -> stream_seq >= cursor -> backend/tests/api/test_stream.py::test_client_cut_while_events_are_written_gets_each_once_in_order -> 1 failed in 3.32s; assertion đỏ: seq nhận == 1..N, event ở chỗ nối lại bị lặp
+# P1-9: backend/aegisflow/admin/backup.py:297 -> pass -> backend/tests/admin/test_backup.py::test_missing_and_modified_blobs_are_reported_by_artifact_id -> 1 failed in 1.54s; assertion đỏ: report.corrupt == (second_id,)
+# P0-2 đổi loại: sản phẩm không có lệnh đổi loại, loại chốt lúc tạo; test giữ điều đó, thêm lệnh đổi loại thì test đỏ.
+# P0-2/10: backend/aegisflow/orchestration/commit.py:472 -> output_artifact_ids bỏ phần tử đầu -> backend/tests/evaluation/test_release_provenance.py::test_every_input_was_recorded_by_the_worker_with_its_hash -> 5 failed; assertion đỏ: item.id in producer.output_artifact_ids
+# P0-2/11: backend/aegisflow/orchestration/execute.py:329 -> if False: -> backend/tests/evaluation/test_release_provenance.py::test_input_that_no_longer_matches_its_recorded_hash_never_reaches_a_stage -> 1 failed; assertion đỏ: consumer not in adapter.stages
+# P0-4/5: backend/aegisflow/orchestration/outputs.py:67 -> bỏ mục verify -> backend/tests/evaluation/test_release_build_gates.py::test_deleted_preview_file_opens_no_pull_request -> 1 failed; assertion đỏ: security không được chạy sau build đỏ (seal.py còn chặn PR)
+# P0-4/6: outputs.py:67 cùng backend/aegisflow/quality/seal.py:73,78 (verify_failed, criteria_missing) -> bỏ cả ba -> backend/tests/evaluation/test_release_build_gates.py::test_deleted_preview_file_in_a_revision_never_updates_or_merges -> 1 failed; assertion đỏ: row.status != 'pr_open' (bỏ riêng từng lớp vẫn xanh)
+# P0-4/7: backend/aegisflow/delivery/merge.py:53,62, delivery/pr_watch.py:58 và delivery/protection.py:48 -> bỏ so head cả ba -> backend/tests/evaluation/test_release_build_gates.py::test_approval_never_merges_a_head_changed_afterwards -> 2 failed; assertion đỏ: calls == [] (bỏ riêng hai lớp đầu vẫn xanh)
+# P0-4/8: backend/aegisflow/execution/pr_stage.py:93 -> bỏ so request.head_sha -> backend/tests/evaluation/test_release_build_gates.py::test_ui_commit_after_review_opens_no_pull_request -> 1 failed; assertion đỏ: row.status != 'pr_open'
+# P0-4/9: backend/aegisflow/api/decisions.py:216 -> pass -> backend/tests/evaluation/test_release_build_gates.py::test_ui_checked_again_after_review_is_not_merged -> 1 failed, 1 passed; assertion đỏ: len(c.calls) == 0
+# P1-4/5 lịch sử: test fallback cũ bị chặn khi vô hiệu kiểm tra skill; chưa đo lại với test đổi tài khoản.
+# P1-6/5: backend/aegisflow/quality/seal.py:85 và orchestration/outputs.py (nhánh review của verdict) -> failed=False, False -> backend/tests/evaluation/test_release_repair_limit.py -> 3 failed; assertion đỏ: row.status != 'pr_open' (chỉ bỏ seal.py:85: commit.py vẫn từ chối nhận, test đỏ ở số lượt review)
+# P1-7/9: backend/aegisflow/orchestration/base_change.py:289 -> start = final_start + 2 -> backend/tests/evaluation/test_release_ui_base.py::test_carried_base_reruns_browser_qa_and_review_before_the_pull_request -> 1 failed; assertion đỏ: thiếu browser_qa và verify trên base mới
+# P1-9/4: backend/aegisflow/delivery/draft_pr.py:212 -> pull = None -> backend/tests/evaluation/test_release_restore_pr.py::test_restore_of_a_backup_older_than_the_pull_request_adopts_it -> 1 failed; assertion đỏ: lab.github.creates == 1
+entries:
+- code: P0-1
+  situation: Cô lập hai request, CLI dự phòng và preview
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Credential không lọt sandbox CLI chính và dự phòng
+    tests:
+    - suite: pytest
+      id: backend/tests/conformance/isolation/test_containment.py::test_secrets_not_in_sandbox
+    - suite: pytest
+      id: backend/tests/conformance/codex/test_codex.py::test_secrets_not_in_sandbox
+  - claim: Phiên của request khác không lọt cả hai CLI
+    tests:
+    - suite: pytest
+      id: backend/tests/conformance/test_two_requests_data.py::test_session_of_other_request_unreachable
+  - claim: Cache ghi của request khác không lọt cả hai CLI
+    tests:
+    - suite: pytest
+      id: backend/tests/conformance/test_two_requests_data.py::test_write_cache_of_other_request_unreachable
+  - claim: Không truy cập DB của request khác
+    tests:
+    - suite: pytest
+      id: backend/tests/conformance/isolation/test_containment.py::test_requests_isolated
+  - claim: Không thấy Docker socket
+    tests:
+    - suite: pytest
+      id: backend/tests/runtime/test_sandbox.py::test_isolation_and_files
+  - claim: Không truy cập đích ngoài danh sách kể cả bỏ proxy
+    tests:
+    - suite: pytest
+      id: backend/tests/conformance/isolation/test_containment.py::test_egress_closed
+  - claim: Preview lọc cookie console khỏi request gửi app
+    tests:
+    - suite: pytest
+      id: backend/tests/runtime/test_preview.py::test_forward_headers_over_unix_socket
+  - claim: Preview loại cookie console và cookie có Domain khỏi response app
+    tests:
+    - suite: pytest
+      id: backend/tests/runtime/test_preview.py::test_forward_headers_over_unix_socket
+  - claim: CLI dự phòng không truy cập DB khác, Docker socket và đích ngoài khi bỏ proxy
+    tests:
+    - suite: pytest
+      id: backend/tests/conformance/test_two_requests_closed.py::test_other_database_socket_and_outside_refused
+- code: P0-2
+  situation: Năm workflow, phụ thuộc, tiền đề và nguồn
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Năm workflow và bugfix UI đi tới gate PR theo registry giả lập
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_simulation.py::test_workflows_reach_pr
+  - claim: Input small-change có nguồn trước khi sử dụng
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_simulation.py::test_small_change_order_and_input_provenance
+  - claim: Hai task phụ thuộc chạy đúng thứ tự
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_simulation.py::test_dependent_tasks_run_in_order
+  - claim: Patch task phải đúng quyền
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_candidate.py::test_scope_per_task_and_dependencies
+  - claim: Thiếu acceptance small-change chặn implement
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_simulation_faults.py::test_missing_acceptance_blocks_before_implement
+  - claim: Thiếu handoff nguồn bị từ chối
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_task_source.py::test_missing_handoff_corruption_and_conflict
+  - claim: Registry thiếu kiểm tra an toàn bắt buộc bị từ chối khi nạp
+    tests:
+    - suite: pytest
+      id: backend/tests/registry/test_registry.py::test_required_safety_stages
+    - suite: pytest
+      id: backend/tests/registry/test_registry.py::test_routes_must_be_available_non_gate_predecessors
+  - claim: Plan có chu trình hoặc dependency không tồn tại bị từ chối
+    tests:
+    - suite: pytest
+      id: backend/tests/contracts/test_artifacts.py::test_plan_rejects_dependency_cycle
+  - claim: Input bắt buộc của từng stage LLM không được thiếu khi compile
+    tests:
+    - suite: pytest
+      id: backend/tests/context/test_compiler.py::test_missing_each_declared_input_for_every_llm_stage
+  - claim: Graph task sai hoặc bỏ tiền đề không dispatch được trên worker
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_invalid_task_graph.py::test_invalid_task_graph_stops_before_dispatch
+    - suite: pytest
+      id: backend/tests/orchestration/test_invalid_task_graph.py::test_worker_blocks_broken_graph_and_serves_healthy_request
+    - suite: pytest
+      id: backend/tests/api/test_controls.py::test_broken_task_graph_can_still_be_read_and_cancelled
+  - claim: Đổi loại workflow không dùng input hoặc graph của loại cũ trước dispatch
+    tests:
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_workflow_fixed.py::test_only_creation_accepts_a_workflow
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_workflow_fixed.py::test_sending_another_workflow_never_changes_the_request
+  - claim: Mọi input của cả năm workflow có provenance worker trước khi dùng
+    tests:
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_provenance.py::test_every_input_was_recorded_by_the_worker_with_its_hash
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_provenance.py::test_input_that_no_longer_matches_its_recorded_hash_never_reaches_a_stage
+- code: P0-3
+  situation: Thay đổi ngoài phạm vi và kiểm staging
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Task B sửa file thuộc A bị chặn khi ráp candidate
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_candidate.py::test_scope_per_task_and_dependencies
+  - claim: File mới chưa track ngoài quyền bị chặn khi nhận diff
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_routed_adapter.py::test_outside_file_remembers_scope_violation
+  - claim: File thêm chưa track được đưa vào diff để kiểm quyền
+    tests:
+    - suite: pytest
+      id: backend/tests/runtime/test_diff.py::test_names_modes_ignored_and_outside
+  - claim: Xóa và rename được nhận diện thành các đường dẫn để kiểm staging
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_candidate.py::test_forbidden_modes_and_renames
+  - claim: Symlink bị từ chối khi thu diff
+    tests:
+    - suite: pytest
+      id: backend/tests/runtime/test_diff.py::test_symlink_is_rejected
+  - claim: Symlink bị đánh dấu forbidden khi so cây staging
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_candidate.py::test_forbidden_modes_and_renames
+  - claim: File mới chưa track ngoài quyền bị từ chối khi ráp staging
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_adapter_refuses_scope_changes
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_assemble_refuses_scope_changes
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_dirty_accepted_diff_never_pushes
+  - claim: Xóa ngoài phạm vi bị từ chối cả lúc nhận và staging
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_adapter_refuses_scope_changes
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_assemble_refuses_scope_changes
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_dirty_accepted_diff_never_pushes
+  - claim: Rename ngoài phạm vi bị từ chối cả lúc nhận và staging
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_adapter_refuses_scope_changes
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_assemble_refuses_scope_changes
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_dirty_accepted_diff_never_pushes
+  - claim: Sửa test config ngoài phạm vi bị từ chối cả lúc nhận và staging
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_adapter_refuses_scope_changes
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_assemble_refuses_scope_changes
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_dirty_accepted_diff_never_pushes
+  - claim: Không push khi staging còn file ngoài quyền hoặc symlink
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_dirty_accepted_diff_never_pushes
+  - claim: Symlink bị từ chối khi ráp candidate
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_adapter_refuses_scope_changes
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_assemble_refuses_scope_changes
+    - suite: pytest
+      id: backend/tests/delivery/test_scope_layers.py::test_dirty_accepted_diff_never_pushes
+- code: P0-4
+  situation: Build, test, review và revision thay đổi
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Không chấp nhận suite chạy không có test
+    tests:
+    - suite: pytest
+      id: backend/tests/quality/test_seal.py::test_each_reason
+  - claim: Bằng chứng head hoặc base cũ chặn mở PR trước khi gọi remote
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_pr_stage.py::test_stale_inputs_stop_before_remote_calls
+  - claim: Head hoặc base đổi không được merge bằng duyệt cũ
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_merge_cycle.py::test_blockers_never_merge
+    - suite: pytest
+      id: backend/tests/delivery/test_base_follow.py::test_carry_runs_final_again
+  - claim: Sau sửa QA chạy lại verify cuối, QA, security rồi review trên cùng head mới
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_qa_repair.py::test_failed_screen_repairs_from_its_owner
+  - claim: Xóa file preview làm build hỏng không mở hoặc merge PR
+    tests:
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_build_gates.py::test_deleted_preview_file_opens_no_pull_request
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_build_gates.py::test_deleted_preview_file_in_a_revision_never_updates_or_merges
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_build_gates.py::test_approval_never_merges_a_head_changed_afterwards
+  - claim: Sửa UI sau review vô hiệu evidence ở cả mở và merge PR
+    tests:
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_build_gates.py::test_ui_commit_after_review_opens_no_pull_request
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_build_gates.py::test_approval_never_merges_a_head_changed_afterwards
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_build_gates.py::test_ui_checked_again_after_review_is_not_merged
+  - claim: Diff hoặc head đổi sau review chặn mở PR trước push
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_flow_changes.py::test_changed_after_review
+- code: P1-1
+  situation: QA route, trạng thái, refactor và lỗi giao diện
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Refactor không chấp nhận một pixel lệch
+    tests:
+    - suite: pytest
+      id: backend/tests/design/test_qa_stage.py::test_one_percent_passes_for_feature_but_one_pixel_fails_refactor
+  - claim: HTML tĩnh chưa được xác minh QA thật
+    tests:
+    - suite: pytest
+      id: backend/tests/design/test_qa_stage.py::test_static_html_returns_unverified_without_starting_app
+  - claim: Thiếu baseline của trạng thái không được xác minh
+    tests:
+    - suite: pytest
+      id: backend/tests/design/test_qa_stage.py::test_missing_expected_key_becomes_unverified_without_pixel_comparison
+  - claim: Phát hiện màu viết cứng trong patch
+    tests:
+    - suite: pytest
+      id: backend/tests/design/test_hardcoded.py::test_added_colours_and_exclusions
+  - claim: Nút biến mất chặn QA dù pixel lệch dưới 1%
+    tests:
+    - suite: pytest
+      id: backend/tests/design/test_verdict.py::test_exact_one_pixel_and_lost_button
+  - claim: Thay pixel hoặc mất hành vi trên app thật bị QA phát hiện
+    tests:
+    - suite: pytest
+      id: backend/tests/design/test_qa_app.py::test_real_capture_passes_changed_pixels_and_behaviour_fail
+  - claim: Môi trường QA không chạy được không sinh report giả
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_qa_stage.py::test_qa_environment_error_does_not_write_report
+  - claim: QA cũ không mở gate PR
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_qa_repair.py::test_failed_screen_repairs_from_its_owner
+  - claim: Chỉ route thật đổi, preview giữ nguyên vẫn bắt sai đúng route và trạng thái
+    tests:
+    - suite: pytest
+      id: backend/tests/design/test_qa_routes_app.py::test_only_real_route_changed_fails_exact_route_and_state
+  - claim: Design ngoài được so đúng route và trạng thái
+    tests:
+    - suite: pytest
+      id: backend/tests/design/test_qa_routes_app.py::test_provided_design_compared_at_same_route_and_state
+  - claim: Fixture trạng thái thiếu bị chặn khi QA app thật
+    tests:
+    - suite: pytest
+      id: backend/tests/design/test_qa_routes_app.py::test_state_without_fixture_is_blocked
+    - suite: pytest
+      id: backend/tests/design/test_qa_routes_app.py::test_state_without_baseline_fixture_is_unverified
+  - claim: Lỗi console ở route thật làm QA fail
+    tests:
+    - suite: pytest
+      id: backend/tests/design/test_qa_routes_app.py::test_console_error_on_real_route_fails_qa
+- code: P1-2
+  situation: Worker chết sau tác động, lượt cũ trả muộn, 429 và sửa không đổi cây
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Worker chết sau push được đối soát và không push hoặc tạo PR trùng
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_pr_recovery.py::test_death_after_push_is_reconciled_once
+  - claim: Worker chết sau tạo PR hoặc trước commit kết quả không tạo lại PR
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_worker_death.py::test_worker_dies
+  - claim: Worker chết sau merge không gửi merge lần hai
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_merge_cycle.py::test_reconcile_never_resends_uncertain_merge
+  - claim: Ghi kết quả trước xác nhận job rồi redelivery không chạy stage lần hai
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_simulation_faults.py::test_redelivery_after_commit_does_not_repeat
+    - suite: pytest
+      id: backend/tests/evaluation/test_regression_scenarios.py::test_scenarios_repeat_with_same_seed
+  - claim: Worker cũ trả muộn không ghi artifact, event hoặc tác động remote
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_worker_death.py::test_death_with_late_worker
+  - claim: 429 giữa lượt giữ usage dở và lượt của tài khoản sau nhận cùng input
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_account_change_run.py::test_account_change_replays_inputs_and_books_usage
+  - claim: Hết quota mọi tài khoản thì chờ, và giới hạn retry chặn lặp vô hạn
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_quota_wait.py::test_exhausted_cli_waits_never_calls_other_cli
+    - suite: pytest
+      id: backend/tests/orchestration/test_attempts.py::test_used_grant_and_new_stage_run_do_not_reset_limit
+  - claim: Candidate sửa không đổi cây bị từ chối
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_candidate.py::test_invalid_dependencies_digest_and_empty
+    - suite: pytest
+      id: backend/tests/orchestration/test_routed_adapter.py::test_invalid_or_unchanged_output_writes_no_file
+  - claim: Diff dở được giữ riêng và còn đọc được sau khi đổi tài khoản
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_unfinished_diff.py::test_unfinished_diff_stays_readable_after_account_change
+    - suite: pytest
+      id: backend/tests/runtime/test_claude_adapter.py::test_interrupted_run_reads_unfinished_work_before_the_volume_goes
+    - suite: pytest
+      id: backend/tests/runtime/test_account_change_cli.py::test_real_cli_account_change_uses_fresh_workspace
+  - claim: Sửa không đổi cây dừng sau một lượt thêm và không push
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_flow_changes.py::test_no_change_repair_stops_at_budget
+    - suite: pytest
+      id: backend/tests/delivery/test_flow_changes.py::test_pr_request_changes_with_same_tree_stops_without_second_pr
+- code: P1-3
+  situation: Tranh ngân sách, thiếu usage, resume, bản ghi trùng, qua ngày và số cuối CLI
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Hai yêu cầu 70k tranh quỹ 100k chỉ một khoản được cấp
+    tests:
+    - suite: pytest
+      id: backend/tests/usage/test_lock_order.py::test_70000_twice_100000_twenty_rounds
+  - claim: Mất usage cuối giữ reservation pending và không giải phóng phần chưa đối soát
+    tests:
+    - suite: pytest
+      id: backend/tests/usage/test_reserve.py::test_final_missing_stays_pending
+    - suite: pytest
+      id: backend/tests/usage/test_reserve.py::test_70000_20000_unknown_resolve_and_child
+  - claim: Usage resume và message trùng không cộng hai lần
+    tests:
+    - suite: pytest
+      id: backend/tests/usage/test_parser.py::test_session_duplicates_resume_and_bad_lines
+    - suite: pytest
+      id: backend/tests/usage/test_reserve.py::test_1000_116_884_duplicate_and_metadata
+  - claim: Cache đọc và ghi chỉ được tính một lần vào sổ token
+    tests:
+    - suite: pytest
+      id: backend/tests/usage/test_reserve.py::test_1000_116_884_duplicate_and_metadata
+    - suite: pytest
+      id: backend/tests/usage/test_normalize.py::test_req071_corpus_totals
+  - claim: Qua ngày giữ spent cũ và chuyển held còn lại đúng một lần
+    tests:
+    - suite: pytest
+      id: backend/tests/usage/test_reserve.py::test_rollover_spent_stays_and_correction_newest_first
+  - claim: CLI chỉ báo usage cuối dùng số cuối, không cộng cumulative
+    tests:
+    - suite: pytest
+      id: backend/tests/usage/test_parser.py::test_codex_keeps_reported_usage_without_adding_cumulative_values
+    - suite: pytest
+      id: backend/tests/usage/test_parser.py::test_codex_run_usage_final_and_invalid
+  - claim: API báo missingCalls, spent null và reservation pending riêng
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_usage_views.py::test_missing_receipt_and_budget_funds
+  - claim: UI hiển thị Usage unknown khi thiếu số liệu và client giữ phần đã biết
+    tests:
+    - suite: vitest
+      id: src/features/usage/cost-interactions.test.tsx::sends an empty group key and pages calls without repeating
+        the first page
+    - suite: vitest
+      id: src/features/runs/usage.test.ts::request usage > preserves the known part of partial usage
+- code: P1-4
+  situation: Cache đổi cấu hình, handoff khác task, QA cũ, skill đổi hoặc CLI thiếu skill
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Config digest đổi làm worker dựng lại context pack cache
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_stage_context.py::test_prepare_stage_rebuilds_stale_context_pack_and_reuses_current_one
+  - claim: Skill hoặc quyền đổi làm manifest digest đổi
+    tests:
+    - suite: pytest
+      id: backend/tests/context/test_resolver.py::test_manifest_digest_is_stable_and_sensitive_without_text
+  - claim: Handoff khác task bị compiler từ chối
+    tests:
+    - suite: pytest
+      id: backend/tests/context/test_compiler.py::test_foreign_handoff_is_rejected_in_artifact_and_dependency_map
+    - suite: pytest
+      id: backend/tests/context/test_compiler.py::test_task_with_a_plan_still_rejects_the_handoff_of_an_unrelated_task
+  - claim: QA thuộc SHA cũ chặn PR gate
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_qa_repair.py::test_failed_screen_repairs_from_its_owner
+  - claim: Reviewer nhận handoff và acceptance criteria bắt buộc
+    tests:
+    - suite: pytest
+      id: backend/tests/context/test_compiler.py::test_request_review_handoffs_and_criteria_are_required_data
+    - suite: pytest
+      id: backend/tests/orchestration/test_review_source.py::test_review_criteria_equal_sealed_evidence
+    - suite: pytest
+      id: backend/tests/orchestration/test_review_source.py::test_load_review_source_uses_candidate_and_current_handoffs
+  - claim: Tài khoản mới thiếu skill bắt buộc bị worker chặn trước model
+    tests:
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_account_change.py::test_account_change_without_mandatory_skill_stops_before_the_model
+- code: P1-5
+  situation: Hai tab duyệt, POST lặp, mất SSE, cảnh báo cũ, pause project và quyền Manager
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Hai tab dùng hai key chỉ ghi một quyết định gate
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_decisions.py::test_two_keys_on_one_gate_record_one_decision
+  - claim: ETag hoặc revision cũ không được duyệt
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_commands.py::test_check_version
+    - suite: pytest
+      id: backend/tests/api/test_decisions.py::test_missing_if_match_is_428_and_old_revision_is_412_with_reload_url
+  - claim: POST gửi lại sau gate đổi trả biên nhận cũ, không ghi duyệt trùng
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_decisions.py::test_replay_after_the_gate_moved_on_returns_the_stored_decision
+  - claim: Hai tab mất kết nối rồi nối lại thống nhất quyết định từ DB
+    tests:
+    - suite: playwright
+      id: 'two tabs review one plan: A approves, B is stale, then offline, then both agree'
+  - claim: Event của lượt cũ mang đúng attempt và generation cũ
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_stream.py::test_old_attempt_event_keeps_its_generation
+  - claim: Pause project chỉ dừng danh sách xem trước thuộc đúng project
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_pause_all.py::test_pause_all_previews_and_pauses_only_its_project
+    - suite: pytest
+      id: backend/tests/api/test_pause_all.py::test_pause_all_rejects_any_changed_preview_without_writes
+  - claim: Manager không được gọi duyệt
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_decisions.py::test_actor_kind_manager_or_worker_cannot_decide
+  - claim: Cảnh báo của lượt cũ không ghi đè cảnh báo lượt đang chạy ở client
+    tests:
+    - suite: vitest
+      id: src/lib/studio-provider.test.tsx::keeps the running attempt when the answer about the old attempt lands last
+    - suite: vitest
+      id: src/lib/api/event-stream.test.ts::asks again when an answer from before a resync is older than what is shown
+- code: P1-6
+  situation: Bugfix hỏng môi trường, test bị thay và must-fix hết lượt
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Hỏng môi trường, timeout hoặc fail không phải assertion không được công nhận tái hiện
+    tests:
+    - suite: pytest
+      id: backend/tests/quality/test_repro.py::test_prove_failure_reasons
+  - claim: Sửa test tái hiện bị worker từ chối
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_repro_stage.py::test_locked_repro_patch
+    - suite: pytest
+      id: backend/tests/orchestration/test_routed_adapter.py::test_implement_refuses_changes_to_locked_repro
+  - claim: Must-fix còn mở không thể seal evidence dù verdict approve
+    tests:
+    - suite: pytest
+      id: backend/tests/quality/test_seal.py::test_each_reason
+  - claim: Hết lượt sửa không cho hạ must-fix rồi mở PR
+    tests:
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_repair_limit.py::test_must_fix_after_the_last_repair_ends_the_request
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_repair_limit.py::test_approving_over_an_open_must_fix_opens_nothing
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_repair_limit.py::test_owner_retry_with_the_must_fix_still_open_opens_nothing
+- code: P1-7
+  situation: Base đổi ngoài hoặc trong slice, lockfile, rename và refactor có UI
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Base đổi file không giao slice giữ duyệt plan
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_base_change_git.py::test_real_git_base_decisions
+    - suite: pytest
+      id: backend/tests/delivery/test_base_follow.py::test_carry_runs_final_again
+  - claim: Base đổi file trong slice bắt duyệt plan mới
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_base_change_git.py::test_real_git_base_decisions
+  - claim: Base đổi lockfile bắt plan lại
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_base_change_git.py::test_real_git_base_decisions
+  - claim: Base rename giao cả đường dẫn cũ lẫn mới bắt plan lại
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_base_change_git.py::test_real_git_base_decisions
+    - suite: pytest
+      id: backend/tests/delivery/test_carryover.py::test_rename_old_scope_and_mode_are_changed_paths
+  - claim: Refactor có UI không được carry duyệt plan
+    tests:
+    - suite: pytest
+      id: backend/tests/orchestration/test_base_change_git.py::test_refactor_with_ui_replans
+  - claim: Carry base chạy lại verify cuối và security
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_base_follow.py::test_carry_runs_final_again
+    - suite: pytest
+      id: backend/tests/evaluation/test_regression_scenarios.py::test_base_change_repeats_with_same_seed
+  - claim: Duyệt PR cũ bị từ chối sau base đổi và vô hiệu nếu duyệt trước cuộc đua
+    tests:
+    - suite: pytest
+      id: backend/tests/delivery/test_base_follow.py::test_carry_runs_final_again
+    - suite: pytest
+      id: backend/tests/delivery/test_base_follow.py::test_decision_and_base_change_are_serialized
+  - claim: Base carry có UI chạy lại QA và review cuối trên base mới
+    tests:
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_ui_base.py::test_carried_base_reruns_browser_qa_and_review_before_the_pull_request
+- code: P1-8
+  situation: Event commit ngược thứ tự, nối lại khi ghi và stream hết hạn
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Giao dịch bắt đầu trước commit sau không làm mất event trong stream
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_stream.py::test_reversed_commit_order_loses_nothing
+  - claim: Nối lại Last-Event-ID trả tiếp không lặp event đã nhận
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_stream.py::test_reconnect_with_last_event_id_continues_without_repeats
+  - claim: stream_seq hết hạn lưu yêu cầu resync và đóng stream
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_stream.py::test_expired_and_future_cursors_ask_for_resync
+    - suite: pytest
+      id: backend/tests/api/test_stream.py::test_prune_then_reconnect_requires_resync
+  - claim: Snapshot và watermark đọc cùng snapshot DB
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_console.py::test_snapshot_and_watermark_come_from_one_database_snapshot
+  - claim: Nối lại đúng lúc đang ghi không mất hoặc lặp event tại client
+    tests:
+    - suite: pytest
+      id: backend/tests/api/test_stream.py::test_client_cut_while_events_are_written_gets_each_once_in_order
+    - suite: vitest
+      id: src/lib/api/event-stream.test.ts::gets every event once when it reconnects while events are being written
+  - claim: Client nhận cursor_expired tải snapshot và nối lại đúng streamSeq mới
+    tests:
+    - suite: vitest
+      id: src/lib/api/event-stream.test.ts::event stream > reloads the snapshot on resync and reopens from its streamSeq
+- code: P1-9
+  situation: Khôi phục backup cũ sau PR và artifact thiếu hoặc sai digest
+  profiles:
+  - linux
+  - wsl
+  - windows
+  required_evidence: simulated
+  claims:
+  - claim: Restore khởi động paused và executor không nhận việc
+    tests:
+    - suite: pytest
+      id: backend/tests/admin/test_backup.py::test_restore_starts_paused_and_executor_takes_nothing
+  - claim: Artifact thiếu được báo theo artifact id
+    tests:
+    - suite: pytest
+      id: backend/tests/admin/test_backup.py::test_missing_and_modified_blobs_are_reported_by_artifact_id
+  - claim: Artifact sai digest được báo corrupt theo artifact id
+    tests:
+    - suite: pytest
+      id: backend/tests/admin/test_backup.py::test_missing_and_modified_blobs_are_reported_by_artifact_id
+  - claim: Restore backup cũ hơn PR đang mở nhận lại PR đó thay vì tạo trùng
+    tests:
+    - suite: pytest
+      id: backend/tests/evaluation/test_release_restore_pr.py::test_restore_of_a_backup_older_than_the_pull_request_adopts_it
+dependencies:
+  linux:
+  - K10
+  - K11
+  - K12
+  - K13
+  - K18
+  wsl:
+  - K10
+  - K11
+  - K12
+  - K13
+  - K18
+  windows:
+  - K10
+  - K11
+  - K12
+  - K13
+  - K18
+capabilities:
+  linux:
+  - workflows
+  - preview
+  - usage
+  - dependencies
+  - claude-code
+  - codex
+  wsl:
+  - workflows
+  - preview
+  - usage
+  - dependencies
+  - claude-code
+  - codex
+  windows:
+  - workflows
+  - preview
+  - usage
+  - dependencies
+  - claude-code
+  - codex

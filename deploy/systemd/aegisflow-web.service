@@ -1,0 +1,22 @@
+[Unit]
+Description=AegisFlow web
+After=aegisflow-db.service
+Wants=aegisflow-db.service
+
+[Service]
+User=aegisflow-web
+Group=aegisflow
+WorkingDirectory=/opt/aegisflow/web
+EnvironmentFile=/etc/aegisflow/web.env
+ExecStart=/opt/aegisflow/web/node_modules/.bin/next start -H 127.0.0.1 -p 3100
+Environment=YUCREW_DATA_SOURCE=api
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

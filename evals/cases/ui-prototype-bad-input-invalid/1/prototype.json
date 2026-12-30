@@ -1,0 +1,21 @@
+{
+  "mode": "route",
+  "preview_urls": [
+    "http://localhost/preview"
+  ],
+  "states": [
+    "ready"
+  ],
+  "components": {
+    "reused": [],
+    "created": []
+  },
+  "preview_only_files": [],
+  "changes": [
+    {
+      "path": "web/view.tsx",
+      "task_key": "TASK-1"
+    }
+  ],
+  "snapshot_id": "snapshot"
+}

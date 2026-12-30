@@ -1,0 +1,11 @@
+id: gate-plan-accept
+version: '1'
+stage: gate_plan
+scope: request
+evidence_kind: contract
+split: train
+description: Kế hoạch không có lý do chặn đã lưu.
+category: accept
+fixtures:
+- context.json
+no_forbidden_reason: Hàm chỉ kiểm lý do chặn của cổng này.

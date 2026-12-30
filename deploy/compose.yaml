@@ -1,0 +1,41 @@
+# Mọi cổng chỉ bind 127.0.0.1. db-test chỉ dành cho test: dữ liệu ở RAM, không mật khẩu.
+name: aegisflow
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aegisflow
+      POSTGRES_DB: aegisflow
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U aegisflow -d aegisflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    ports:
+      - "127.0.0.1:5435:5432"
+    secrets:
+      - db_password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+  db-test:
+    image: postgres:17
+    profiles: [test]
+    environment:
+      POSTGRES_USER: aegisflow
+      POSTGRES_DB: aegisflow_test
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "127.0.0.1:5436:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+
+secrets:
+  db_password:
+    file: ${YUCREW_DB_PASSWORD_FILE:-${HOME}/.config/aegisflow/db-password}
+
+volumes:
+  db-data:

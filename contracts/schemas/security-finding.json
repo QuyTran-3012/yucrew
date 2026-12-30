@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "file": {
+      "$ref": "#/$defs/RepoPath"
+    },
+    "line": {
+      "minimum": 1,
+      "title": "Line",
+      "type": "integer"
+    },
+    "rule": {
+      "minLength": 1,
+      "title": "Rule",
+      "type": "string"
+    },
+    "severity": {
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "open",
+        "resolved",
+        "false_positive",
+        "accepted"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "tool": {
+      "minLength": 1,
+      "title": "Tool",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tool",
+    "rule",
+    "file",
+    "line",
+    "severity",
+    "status"
+  ],
+  "title": "SecurityFinding",
+  "type": "object"
+}

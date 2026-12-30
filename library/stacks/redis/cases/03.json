@@ -1,0 +1,45 @@
+{
+  "id": "redis-stale-cache-refill",
+  "content_version": "1",
+  "stacks": [
+    "redis"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Giá cũ quay lại sau khi đã đổi giá",
+  "symptom": "Vừa đổi giá xong, trang sản phẩm có lúc hiện lại giá cũ trong khoảng một phút dù cơ sở dữ liệu đã có giá mới.",
+  "cause": "Một lượt đọc lấy giá cũ từ cơ sở dữ liệu ngay trước khi giá đổi, rồi ghi vào cache sau khi lượt đổi giá đã xóa cache. Lệnh xóa chạy đúng nhưng chạy quá sớm.",
+  "fix": "Mỗi lần đổi giá tăng số phiên bản. Lượt đọc nhớ phiên bản trước khi đọc cơ sở dữ liệu và chỉ ghi cache nếu phiên bản chưa đổi, so và ghi trong một script.",
+  "before": {
+    "src/price.mjs": "const CACHE_MS = 60_000;\n\nexport async function readPrice(cache, database, productId) {\n  const key = `price:${productId}`;\n  const cached = await cache.get(key);\n  if (cached !== null) return Number(cached);\n\n  const price = await database.findPrice(productId);\n  await cache.set(key, String(price), { expiration: { type: 'PX', value: CACHE_MS } });\n  return price;\n}\n\nexport async function changePrice(cache, database, productId, price) {\n  await database.savePrice(productId, price);\n  await cache.del(`price:${productId}`);\n}\n"
+  },
+  "after": {
+    "src/price.mjs": "const CACHE_MS = 60_000;\n\nconst STORE_IF_CURRENT = `\n  if (redis.call('GET', KEYS[1]) or '0') ~= ARGV[1] then\n    return 0\n  end\n  redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])\n  return 1\n`;\n\nexport async function readPrice(cache, database, productId) {\n  const key = `price:${productId}`;\n  const cached = await cache.get(key);\n  if (cached !== null) return Number(cached);\n\n  const version = (await cache.get(`${key}:version`)) ?? '0';\n  const price = await database.findPrice(productId);\n  await cache.eval(STORE_IF_CURRENT, {\n    keys: [`${key}:version`, key],\n    arguments: [version, String(price), String(CACHE_MS)],\n  });\n  return price;\n}\n\nexport async function changePrice(cache, database, productId, price) {\n  const key = `price:${productId}`;\n  await database.savePrice(productId, price);\n  await cache.multi().incr(`${key}:version`).del(key).exec();\n}\n"
+  },
+  "prevention": "Khi review, hỏi chuyện gì xảy ra nếu lệnh xóa cache chạy giữa lúc đọc cơ sở dữ liệu và lúc ghi cache. Test chèn lần đổi giá vào đúng khoảng đó rồi đọc lại.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/03.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "redis.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "CS-04 — Xóa cache sau commit vẫn bị refill cũ",
+      "source_digest": "e6526c52958ae8c12dac157e2d617beb14a9656e1e877e5f419f1460e5e52165",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "cases/03.test.mjs::old-price-does-not-return", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "dba6e5efd13a7a48b508817b592188a4c88a455f58488031f9774b0ebf260c1f", "image_digest": "d15bdf41ea00a2628fcc86747037b2b50f7b432d08c5be6d4b966b44311297c0", "config_digest": "556e1c9ecfcca1df3ba424196b4ed7c3187d566707ac3a1bb92b8a3a0d5aeb9c", "receipt_digest": "f514c1a328247d4c45205ea67daa7775108ab88ea14c8ab852618e1adc3e2241"}
+}

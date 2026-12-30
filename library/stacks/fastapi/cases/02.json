@@ -1,0 +1,45 @@
+{
+  "id": "fastapi-case-lifespan-resource",
+  "content_version": "1",
+  "stacks": [
+    "fastapi"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Ứng dụng báo khỏe dù chưa nối được database",
+  "symptom": "Bản mới triển khai xong, /health trả ok nên lưu lượng được chuyển sang, rồi mọi yêu cầu cần database đều lỗi 500. Bộ test vẫn xanh.",
+  "cause": "Lifespan bắt lỗi kết nối, ghi log rồi chạy tiếp, nên ứng dụng khởi động với tài nguyên rỗng. Test gọi app qua ASGITransport không chạy lifespan nên không đi qua đoạn này.",
+  "fix": "Bỏ khối bắt lỗi để lỗi kết nối thoát khỏi lifespan. Ứng dụng dừng ngay lúc khởi động và bản triển khai hỏng không nhận lưu lượng.",
+  "before": {
+    "sample.py": "import logging\nfrom collections.abc import AsyncIterator, Awaitable, Callable\nfrom contextlib import asynccontextmanager\n\nfrom fastapi import FastAPI\n\nlogger = logging.getLogger(__name__)\n\n\ndef create_app(connect: Callable[[], Awaitable[object]]) -> FastAPI:\n    @asynccontextmanager\n    async def lifespan(app: FastAPI) -> AsyncIterator[None]:\n        try:\n            app.state.database = await connect()\n        except ConnectionError:\n            logger.exception(\"database unavailable\")\n            app.state.database = None\n        yield\n\n    app = FastAPI(lifespan=lifespan)\n\n    @app.get(\"/health\")\n    def health() -> dict[str, str]:\n        return {\"status\": \"ok\"}\n\n    return app\n"
+  },
+  "after": {
+    "sample.py": "from collections.abc import AsyncIterator, Awaitable, Callable\nfrom contextlib import asynccontextmanager\n\nfrom fastapi import FastAPI\n\n\ndef create_app(connect: Callable[[], Awaitable[object]]) -> FastAPI:\n    @asynccontextmanager\n    async def lifespan(app: FastAPI) -> AsyncIterator[None]:\n        app.state.database = await connect()\n        yield\n\n    app = FastAPI(lifespan=lifespan)\n\n    @app.get(\"/health\")\n    def health() -> dict[str, str]:\n        return {\"status\": \"ok\"}\n\n    return app\n"
+  },
+  "prevention": "Khi review, tìm except trong lifespan mà không ném lại. Test khởi động ứng dụng bằng TestClient trong khối with, cả khi tài nguyên có và khi thiếu.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/02_test.py",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "python-fastapi.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "PYF-C09",
+      "source_digest": "baa0271e12fcfd78000f360e256446199fb8336f80464647e0846dacec1f8217",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": "cases/02_test.py::test_app_does_not_start_without_its_database", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "8fe1dbf3436a0be4941f5af5393438bc4113659563407ec1ab43c7f831eef445", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7", "receipt_digest": "d0a3e09dafa922da6fd936d8659151b89f6efe73d001786f3cb9a9653ce57cca"}
+}

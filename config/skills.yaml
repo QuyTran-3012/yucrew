@@ -1,0 +1,156 @@
+skills:
+- id: api-design-principles
+  function: api-design-principles
+  stages:
+  - plan
+  when:
+    plan:
+      request_any:
+      - api
+  requires: []
+  source:
+    root: builtin
+    path: api-design-principles
+  sha256: 301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8
+  summary: 'Use when designing new REST or GraphQL APIs, reviewing API specifications or setting API design standards.'
+- id: supabase-postgres-best-practices
+  function: supabase-postgres-best-practices
+  stages:
+  - plan
+  - implement
+  - review
+  when:
+    plan:
+      request_any:
+      - db
+    implement:
+      deps_any:
+      - psycopg
+      - sqlalchemy
+      - pg
+      - '@prisma/client'
+      task_files_any:
+      - '**/*.sql'
+      - '**/migrations/**'
+    review:
+      deps_any:
+      - psycopg
+      - sqlalchemy
+      - pg
+      - '@prisma/client'
+      task_files_any:
+      - '**/*.sql'
+      - '**/migrations/**'
+  requires: []
+  source:
+    root: builtin
+    path: supabase-postgres-best-practices
+  sha256: ccebbce593fa053fbb0b8da86e1b09db9cd4640e17b3b4b73f3e1f8a9e3c8fa4
+  summary: 'Use before changing anything in a Postgres database (tables, types, migrations, indexes) and when diagnosing slow queries or locking.'
+- id: frontend-design
+  function: frontend-design
+  stages:
+  - ui_design
+  when: {}
+  requires: []
+  source:
+    root: builtin
+    path: frontend-design
+  sha256: fd14eb2fcb59fde11d9e75501995f1a08f21beaedf0ec407c4d44a954dd0eef3
+  summary: 'Use when building new UI or reshaping an existing one; covers aesthetic direction and typography, and avoids templated defaults.'
+- id: shadcn
+  function: shadcn
+  stages:
+  - ui_prototype
+  - implement
+  when:
+    ui_prototype:
+      signals_any:
+      - components.json
+    implement:
+      signals_any:
+      - components.json
+  requires: []
+  source:
+    root: builtin
+    path: shadcn
+  sha256: 8531fba04b3df0e7ec6726bcde44b31b691ac0352cc96fb4961fd6fd5c6473d5
+  summary: 'Use when adding, fixing, styling or composing shadcn/ui components, or in a project with a components.json file.'
+- id: vercel-react-best-practices
+  function: vercel-react-best-practices
+  stages:
+  - ui_prototype
+  - implement
+  - review
+  when:
+    ui_prototype:
+      deps_any:
+      - react
+      - next
+      task_files_any:
+      - '**/*.tsx'
+      - '**/*.jsx'
+    implement:
+      deps_any:
+      - react
+      - next
+      task_files_any:
+      - '**/*.tsx'
+      - '**/*.jsx'
+    review:
+      deps_any:
+      - react
+      - next
+      task_files_any:
+      - '**/*.tsx'
+      - '**/*.jsx'
+  requires: []
+  source:
+    root: builtin
+    path: vercel-react-best-practices
+  sha256: dab83be62c463ff9c699a029cc53a723f15dbf7ed9ff171d1106f5f08eac4e81
+  summary: 'Use when writing, reviewing or refactoring React or Next.js code where rendering, data fetching or bundle size matters.'
+- id: prisma-client-api
+  function: prisma-client-api
+  stages:
+  - implement
+  - review
+  when:
+    implement:
+      deps_any:
+      - '@prisma/client'
+      task_files_any:
+      - '**/*.ts'
+    review:
+      deps_any:
+      - '@prisma/client'
+      task_files_any:
+      - '**/*.ts'
+  requires: []
+  source:
+    root: builtin
+    path: prisma-client-api
+  sha256: a10d54a650d2e0804129790306c591de8b2d82821bbe2e8967f1cc269e0af1af
+  summary: 'Use when writing Prisma Client queries, filters, transactions or client configuration.'
+- id: playwright-cli
+  function: playwright-cli
+  stages:
+  - browser_qa
+  when: {}
+  requires: []
+  source:
+    root: builtin
+    path: playwright-cli
+  sha256: 520166ede0c2828e228c13d8b6603f3000970966ee8012089b6419dc29464be1
+  summary: 'Use when automating a browser, testing web pages or working with Playwright tests.'
+- id: a11y-debugging
+  function: a11y-debugging
+  stages:
+  - browser_qa
+  when: {}
+  requires: []
+  source:
+    root: builtin
+    path: a11y-debugging
+  sha256: 66305a7ca7751766e43d0e74e95ad1d7cd8df42dac5363360478b7f2e419f504
+  summary: 'Use when checking semantic HTML, ARIA labels, focus states, keyboard navigation, tap targets and colour contrast.'

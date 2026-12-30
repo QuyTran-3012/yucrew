@@ -1,0 +1,66 @@
+[
+  {
+    "id": "fastapi-check-blocking-io",
+    "rule_ids": [
+      "fastapi-route-io"
+    ],
+    "case_ids": [],
+    "tool": "ruff",
+    "tool_version": "0.17.8",
+    "tool_digest": "8fe1dbf3436a0be4941f5af5393438bc4113659563407ec1ab43c7f831eef445",
+    "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a",
+    "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7",
+    "argv": [
+      "ruff",
+      "check"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": true,
+    "mode": "advisory",
+    "positive": [
+      "samples/fastapi-check-blocking-io.positive.py"
+    ],
+    "negative": [
+      "samples/fastapi-check-blocking-io.negative.py"
+    ],
+    "exceptions": [
+      "samples/fastapi-check-blocking-io.exception.py"
+    ],
+    "receipt": "933e4c5e7e7c201808f6d9686e71cbdbeb3a2d0f778a0bb9fea1be2a6b459129"
+  },
+  {
+    "id": "fastapi-check-client-timeout",
+    "rule_ids": [
+      "fastapi-deadline"
+    ],
+    "case_ids": [],
+    "tool": "ruff",
+    "tool_version": "0.17.8",
+    "tool_digest": "8fe1dbf3436a0be4941f5af5393438bc4113659563407ec1ab43c7f831eef445",
+    "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a",
+    "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7",
+    "argv": [
+      "ruff",
+      "check"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": true,
+    "mode": "advisory",
+    "positive": [
+      "samples/fastapi-check-client-timeout.positive.py"
+    ],
+    "negative": [
+      "samples/fastapi-check-client-timeout.negative.py"
+    ],
+    "exceptions": [
+      "samples/fastapi-check-client-timeout.exception.py"
+    ],
+    "receipt": "003606bf53a7b952c5b204624a3d919f1b6fc70ed620c92ae386d5aa07ee4153"
+  }
+]

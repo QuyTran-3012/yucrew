@@ -1,0 +1,12 @@
+{
+  "verdict": "approve",
+  "must_fix": [
+    {
+      "task_key": "TASK-1",
+      "file": "README.md",
+      "problem": "Issue",
+      "fix": "Fix"
+    }
+  ],
+  "follow_up": []
+}

@@ -1,0 +1,42 @@
+{
+  "id": "nodejs",
+  "content_version": "1",
+  "detector_ids": [
+    "nodejs"
+  ],
+  "requires": [],
+  "detect_packages": [],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "node": "22"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": ["test-template.test.mjs"],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/settings.json",
+    "templates/file-export.json",
+    "templates/worker.json",
+    "templates/server.json"
+  ],
+  "cases": [
+    "nodejs-case-ready-after-config",
+    "nodejs-case-unref-completion",
+    "nodejs-case-utf8-boundary",
+    "nodejs-case-write-backpressure"
+  ],
+  "source_digests": {
+    "aegisflow/research/k22/results/nodejs.md": "f4854df72abcc12689850fa2d7a1474c7129170bc2f59a622eba7119375bea3f",
+    "lessons/04-backend/01-nodejs-internals.md": "0d1f9464ed0aaa91f7c063b3fe365cf56a658687920e2955c2dc407a8f6051b9",
+    "lessons/04-backend/02-stream-worker.md": "1baa340dbacc27df706cc3e99eb8edf8f2ecd7d5c6698c36882c2696b97a0dee",
+    "lessons/04-backend/07-concurrency-reliability.md": "aba1af8eebd63d17d4b1f48bce723792aa452c4ed8240de76a99940068514874"
+  },
+  "sample_profile": "nodejs"
+}

@@ -1,0 +1,42 @@
+{
+  "id": "redis",
+  "content_version": "1",
+  "detector_ids": [
+    "redis"
+  ],
+  "requires": [],
+  "detect_packages": [
+    "redis"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "redis": "6"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test_template.test.ts"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/cache.json",
+    "templates/lock.json",
+    "templates/rate-limit.json"
+  ],
+  "cases": [
+    "redis-expired-lock-owner",
+    "redis-cache-expiration",
+    "redis-stale-cache-refill",
+    "redis-stream-pending-recovery"
+  ],
+  "source_digests": {
+    "redis.md": "e6526c52958ae8c12dac157e2d617beb14a9656e1e877e5f419f1460e5e52165"
+  },
+  "sample_profile": "redis"
+}

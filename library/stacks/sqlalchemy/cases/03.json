@@ -1,0 +1,45 @@
+{
+  "id": "sqlalchemy-case-duplicate-member",
+  "content_version": "1",
+  "stacks": [
+    "sqlalchemy"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Hai lượt đăng ký cùng tên",
+  "symptom": "Một lượt đăng ký nhận lỗi cơ sở dữ liệu thay vì thông báo tên đã tồn tại.",
+  "cause": "Kiểm tra trước khi chèn không ngăn kết nối khác chèn cùng tên trước lượt ghi.",
+  "fix": "Constraint bảo đảm duy nhất; chỉ chuyển SQLSTATE 23505 của constraint tên thành lỗi nghiệp vụ.",
+  "before": {
+    "sample.py": "from sqlalchemy import String, UniqueConstraint, select\nfrom sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column\n\n\nclass Base(DeclarativeBase):\n    pass\n\n\nclass Member(Base):\n    __tablename__ = \"members\"\n    __table_args__ = (UniqueConstraint(\"name\", name=\"uq_member_name\"),)\n    id: Mapped[int] = mapped_column(primary_key=True)\n    name: Mapped[str] = mapped_column(String(80))\n\n\nclass DuplicateName(ValueError):\n    pass\n\n\ndef create_member(factory, name: str, before_insert) -> None:\n    with factory.begin() as session:\n        if session.scalar(select(Member.id).where(Member.name == name)) is not None:\n            raise DuplicateName(name)\n        before_insert()\n        session.add(Member(name=name))\n        session.flush()\n"
+  },
+  "after": {
+    "sample.py": "from sqlalchemy import String, UniqueConstraint, select\nfrom sqlalchemy.exc import IntegrityError\nfrom sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column\n\n\nclass Base(DeclarativeBase):\n    pass\n\n\nclass Member(Base):\n    __tablename__ = \"members\"\n    __table_args__ = (UniqueConstraint(\"name\", name=\"uq_member_name\"),)\n    id: Mapped[int] = mapped_column(primary_key=True)\n    name: Mapped[str] = mapped_column(String(80))\n\n\nclass DuplicateName(ValueError):\n    pass\n\n\ndef create_member(factory, name: str, before_insert) -> None:\n    with factory.begin() as session:\n        if session.scalar(select(Member.id).where(Member.name == name)) is not None:\n            raise DuplicateName(name)\n        before_insert()\n        try:\n            with session.begin_nested():\n                session.add(Member(name=name))\n                session.flush()\n        except IntegrityError as exc:\n            original = exc.orig\n            if (getattr(original, \"sqlstate\", None) == \"23505\"\n                    and getattr(getattr(original, \"diag\", None), \"constraint_name\", None) == \"uq_member_name\"):\n                raise DuplicateName(name) from exc\n            raise\n"
+  },
+  "prevention": "Khi review, kiểm tra constraint và phạm vi chuyển lỗi; test chèn xen giữa bước kiểm tra và ghi.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/03_test.py",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "sqlalchemy.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "SA-R08 — Database quyết định trùng khóa",
+      "source_digest": "29920fbb30a1cd28079297da2c1fe0bf78423976c0e5561e12a1155e5b3aaadd",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết cho sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": "cases/03_test.py::test_concurrent_key_is_a_domain_conflict", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "3135575cef600e535b501672f0a732a3b751a87479c19f171b9dcdab6af5cc9f", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "bb417ac854c282fe9aac143d3faa0e15586901e71c102bad643d221e40122ad8", "receipt_digest": "eac473364c8c1aa09db5e69542e706aa525a06bf0a818ba5b590b1d55fc39ed9"}
+}

@@ -1,0 +1,114 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --project backend --locked
+      - run: uv run --project backend ruff check backend
+      - run: uv run --project backend ruff format --check backend
+      - run: uv run --project backend pyright -p backend
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm --prefix web ci
+      - run: uv run --project backend python -m aegisflow.export_schemas --check
+      - run: uv run --project backend python -m aegisflow.api.export_openapi --check
+      - run: npm --prefix web run gen:api
+      - run: git diff --exit-code -- web/src/generated/api.ts
+      - name: Start the test database
+        if: runner.os == 'Linux'
+        run: scripts/test-db.sh up
+      - if: runner.os == 'Linux'
+        run: uv run --project backend pytest backend/tests -q
+      # Windows runners have no Linux containers: skip the tests that need PostgreSQL.
+      - if: runner.os == 'Windows'
+        run: uv run --project backend pytest backend/tests -q --ignore backend/tests/api --ignore backend/tests/admin
+      - run: npm run typecheck
+        working-directory: web
+      - run: npm run lint
+        working-directory: web
+      - run: npm run format:check
+        working-directory: web
+      - run: npm test
+        working-directory: web
+      - if: runner.os == 'Linux'
+        run: npm run test:api
+        working-directory: web
+        env:
+          YUCREW_TEST_DATABASE_URL: postgresql+psycopg://aegisflow@127.0.0.1:5436/aegisflow_test
+      - run: npm run build
+        working-directory: web
+
+  e2e:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      E2E_PORT: 3101
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: npm run e2e
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report/
+          if-no-files-found: ignore
+
+  e2e-api:
+    runs-on: ubuntu-latest
+    env:
+      YUCREW_TEST_DATABASE_URL: postgresql+psycopg://aegisflow@127.0.0.1:5436/aegisflow_test
+      UV_CACHE_DIR: .uv-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --project backend --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: scripts/test-db.sh up
+      - run: npm run build
+        working-directory: web
+      - run: npm run e2e:api
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-api-report
+          path: |
+            web/playwright-api-report/
+            web/test-results-api/
+          if-no-files-found: ignore

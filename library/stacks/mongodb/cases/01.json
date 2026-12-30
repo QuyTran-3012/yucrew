@@ -1,0 +1,45 @@
+{
+  "id": "mongodb-transaction-session",
+  "content_version": "1",
+  "stacks": [
+    "mongodb"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Gửi lại yêu cầu chuyển tiền làm người nhận được cộng hai lần",
+  "symptom": "Người dùng bấm chuyển tiền hai lần. Lần sau bị từ chối và người gửi chỉ bị trừ một lần, nhưng người nhận vẫn được cộng thêm tiền.",
+  "cause": "Lệnh cộng tiền cho người nhận thiếu `{ session }` nên chạy ngoài transaction và được lưu ngay. Khi phiếu chuyển bị trùng mã, transaction chỉ hoàn tác những lệnh có session.",
+  "fix": "Truyền cùng `session` cho mọi lệnh ghi trong transaction, nên yêu cầu trùng bị hủy thì cả hai số dư đều giữ nguyên.",
+  "before": {
+    "src/transfer.mjs": "export async function transfer(client, { requestId, from, to, amount }) {\n  const db = client.db();\n  const accounts = db.collection('accounts');\n\n  await client.withSession((session) =>\n    session.withTransaction(async () => {\n      const debit = await accounts.updateOne(\n        { _id: from, balance: { $gte: amount } },\n        { $inc: { balance: -amount } },\n        { session },\n      );\n      if (debit.modifiedCount !== 1) throw new Error('insufficient balance');\n\n      const credit = await accounts.updateOne({ _id: to }, { $inc: { balance: amount } });\n      if (credit.matchedCount !== 1) throw new Error('unknown recipient');\n      await db.collection('transfers').insertOne({ _id: requestId, from, to, amount }, { session });\n    }),\n  );\n}\n"
+  },
+  "after": {
+    "src/transfer.mjs": "export async function transfer(client, { requestId, from, to, amount }) {\n  const db = client.db();\n  const accounts = db.collection('accounts');\n\n  await client.withSession((session) =>\n    session.withTransaction(async () => {\n      const debit = await accounts.updateOne(\n        { _id: from, balance: { $gte: amount } },\n        { $inc: { balance: -amount } },\n        { session },\n      );\n      if (debit.modifiedCount !== 1) throw new Error('insufficient balance');\n\n      const credit = await accounts.updateOne({ _id: to }, { $inc: { balance: amount } }, { session });\n      if (credit.matchedCount !== 1) throw new Error('unknown recipient');\n      await db.collection('transfers').insertOne({ _id: requestId, from, to, amount }, { session });\n    }),\n  );\n}\n"
+  },
+  "prevention": "Khi review, soát từng lệnh trong thân `withTransaction` xem có `{ session }` không; driver không cảnh báo khi thiếu. Test làm transaction hỏng ở lệnh cuối rồi so mọi document liên quan, không chỉ document đầu.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/01.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "mongodb.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "C02 — Abort nhưng write thiếu session vẫn tồn tại",
+      "source_digest": "a25b54eb2e59d61c162b9c3e7ccacee39bac27afbcc053ba24d0a016aa61fb68",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết cho sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "cases/01.test.mjs::repeated-request-changes-nothing", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "d3859069c0ed4ed4730ff28d383efd0dc04a4435eda554908571c2fb864a2c32", "image_digest": "66c9d408569a41e0b3bc6878e62d661e3adfe38a2c29dcf8397b542a0e421b5e", "config_digest": "9d0531a01fd249cee560a9e4cc7b4d6764344570ec143ef65fd55f6714514226", "receipt_digest": "2ec16105f688cb8641ab069e9990361ea58a681ea886c28f73e95678f0981a1e"}
+}

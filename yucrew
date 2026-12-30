@@ -1,0 +1,381 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+export YUCREW_HOME=${YUCREW_HOME:-$HOME/.local/share/yucrew}
+export DOCKER_HOST=unix:///var/run/docker.sock
+export BUILDX_CONFIG=${BUILDX_CONFIG:-$root/.buildx} DOCKER_CONFIG=${DOCKER_CONFIG:-$root/.docker-cli}
+home=$YUCREW_HOME
+fail() { printf '%s\n' "$1" >&2; exit 1; }
+[[ $home != "$HOME" ]] || fail home_path_invalid
+[[ $home =~ ^/[a-zA-Z0-9_./-]+$ && $home != / && $home != */../* && $home != */.. ]] || fail home_path_invalid
+part=$home
+while [[ $part != / ]]; do [[ ! -L $part ]] || fail home_symlink; part=$(dirname -- "$part"); done
+command=${1:-help}; shift || true
+if [[ $command == help ]]; then
+    echo 'install [--execution simulated|claude], start, stop, status, logs [service], doctor, backup, backups, restore <bundle>, update, certify <cli>, enable <cli>, admin …, uninstall [--delete-data <install>]'
+    exit 0
+fi
+mkdir -p -- "$home"
+[[ $(stat -c %u "$home") == "$(id -u)" && $(stat -c %a "$home") == 700 ]] || fail home_permissions_fix_chmod_700
+exec 9>"$home/command.lock"
+flock -n 9 || fail command_already_running
+read_values() {
+    local key value
+    while IFS='=' read -r key value; do
+        [[ -z $key || $key == \#* ]] && continue
+        [[ $key =~ ^YUCREW_[A-Z_]+$ && $value =~ ^[a-zA-Z0-9_./:=,@+-]+$ ]] || fail config_invalid
+        case $key in
+            YUCREW_HOME) [[ $value == "$home" ]] || fail home_changed ;;
+            YUCREW_INSTALL|YUCREW_DB_NAME|YUCREW_*_IMAGE|YUCREW_*_PORT|YUCREW_UID|YUCREW_GID|YUCREW_DOCKER_GID|YUCREW_EXECUTION) export "$key=$value" ;;
+            *) fail compose_vars_invalid ;;
+        esac
+    done < "$1"
+}
+vars=$home/compose-vars
+[[ ! -f $vars ]] || read_values "$vars"
+# Lần cài đầu hỏng giữa chừng chưa có compose-vars; tên đã ghi giữ lại để lần sau dọn đúng đồ của nó.
+[[ -n ${YUCREW_INSTALL:-} || ! -f $home/.aegisflow-home ]] || YUCREW_INSTALL=$(cat "$home/.aegisflow-home")
+install=${YUCREW_INSTALL:-p-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')}
+[[ $install =~ ^[a-z][a-z0-9-]{1,48}$ ]] || fail install_name_invalid
+export YUCREW_INSTALL=$install
+revision_file=$home/revision
+revision=$(cat "$revision_file" 2>/dev/null || true)
+release() {
+    mkdir -p "$home/releases/$1"
+    cp "$root/deploy/compose.home.yaml" "$root/deploy/Caddyfile" "$home/releases/$1/"
+}
+compose() {
+    local kind rows label
+    for kind in container network; do
+        local all=()
+        [[ $kind != container ]] || all=(--all)
+        rows=$(docker "$kind" ls "${all[@]}" --filter "label=com.docker.compose.project=$install" --format '{{.ID}} {{.Label "aegisflow.install"}}') || return
+        if [[ -n $rows ]]; then
+            while IFS= read -r label; do
+                [[ ${label#* } == "$install" ]] || fail foreign_compose_object
+            done <<< "$rows"
+        fi
+    done
+    local files=(--file "$home/releases/$revision/compose.home.yaml")
+    [[ ! -f $home/tools.json ]] || files+=(--file "$home/tools.json")
+    local profile=()
+    [[ ${YUCREW_EXECUTION:-simulated} == simulated ]] || profile=(--profile preview)
+    docker compose --env-file "$vars" --project-name "$install" "${files[@]}" "${profile[@]}" "$@"
+}
+admin() {
+    local tty=(-T) service=timer
+    [[ ${1:-} != account-login ]] || service=worker
+    case ${1:-} in owner-init|owner-recover|account-add|account-login|github-token-set|github-bootstrap-token-set) tty=() ;; esac
+    compose run --rm "${tty[@]}" --no-deps --volume "$home:$home" --entrypoint python "$service" /opt/aegisflow/deploy/home-admin.py --admin "$@"
+}
+build() {
+    local kind label tag
+    for kind in backend web; do
+        tag=aegisflow-$kind:$install-$1
+        if label=$(docker image inspect --format '{{ index .Config.Labels "aegisflow.install" }}' "$tag" 2>/dev/null); then
+            [[ $label == "$install" ]] || fail foreign_image_tag
+        fi
+        docker build --pull=false --build-arg "INSTALL_ID=$install" --label "aegisflow.install=$install" \
+            --tag "aegisflow-$kind:$install-$1" --file "$root/deploy/images/$kind.Dockerfile" "$root" >/dev/null 2>&1 || fail "build_${kind}_failed"
+    done
+}
+compose_supported() {
+    local version
+    version=$(docker compose version --short) || return
+    [[ $version =~ ^v?([0-9]+)\.([0-9]+) ]] || return 1
+    ((BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 24)))
+}
+write_vars() {
+    {
+        printf 'YUCREW_HOME=%s\nYUCREW_INSTALL=%s\n' "$home" "$install"
+        printf 'YUCREW_UID=%s\nYUCREW_GID=%s\nYUCREW_DOCKER_GID=%s\n' "$(id -u)" "$(id -g)" "$(stat -c %g /var/run/docker.sock)"
+        printf 'YUCREW_BACKEND_IMAGE=%s\nYUCREW_WEB_IMAGE=%s\n' "$YUCREW_BACKEND_IMAGE" "$YUCREW_WEB_IMAGE"
+        local key
+        for key in DB API WEB CONSOLE PREVIEW PREVIEW_HTTPS; do
+            key=YUCREW_${key}_PORT; printf '%s=%s\n' "$key" "${!key}"
+        done
+        printf 'YUCREW_DB_NAME=%s\n' "${YUCREW_DB_NAME:-aegisflow}"
+        printf 'YUCREW_EXECUTION=%s\n' "$YUCREW_EXECUTION"
+    } > "$vars.tmp"
+    mv "$vars.tmp" "$vars"
+}
+# Bash chỉ kiểm nguồn mount trên host; module S1 kiểm lại trong image.
+tools() {
+    local mounts=() key value path item parent
+    while IFS='=' read -r key value; do
+        [[ -z $key || $key == \#* ]] && continue
+        [[ $key =~ ^YUCREW_[A-Z_]+$ && $value =~ ^[a-zA-Z0-9_./:=,@+-]+$ ]] || fail config_invalid
+        case $key in
+            YUCREW_EXECUTION) [[ $value == "$YUCREW_EXECUTION" ]] || fail execution_changed_use_install ;;
+            YUCREW_CLAUDE_PATH|YUCREW_CODEX_PATH|YUCREW_LIBRARY_TOOLS|YUCREW_GITLEAKS_PATH|YUCREW_SEMGREP_VENV|YUCREW_BROWSER_*|YUCREW_SKILL_ROOTS)
+                IFS=: read -ra items <<< "$value"
+                for item in "${items[@]}"; do
+                    path=${item#*=}
+                    [[ $path == /* && -e $path ]] || fail tool_missing
+                    parent=$path
+                    while [[ $parent != / ]]; do [[ ! -L $parent ]] || fail tool_symlink; parent=$(dirname -- "$parent"); done
+                    mounts+=(--mount "type=bind,src=$path,dst=$path,readonly")
+                    if [[ $key == YUCREW_CODEX_PATH ]]; then
+                        path=$(dirname -- "$path")/codex-code-mode-host
+                        [[ -f $path && -x $path && ! -L $path ]] || fail codex_companion_missing
+                        mounts+=(--mount "type=bind,src=$path,dst=$path,readonly")
+                    fi
+                done ;;
+        esac
+    done < "$home/config"
+    docker run --rm --pull never --label "aegisflow.install=$install" --network host --read-only \
+        --cap-drop ALL --security-opt no-new-privileges --pids-limit 512 --cpus 4 --memory 4g --memory-swap 4g --user "$(id -u):$(id -g)" \
+        --group-add "$(stat -c %g /var/run/docker.sock)" --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock \
+        --mount "type=bind,src=$home,dst=$home,readonly" "${mounts[@]}" \
+        --entrypoint python "$YUCREW_BACKEND_IMAGE" /opt/aegisflow/deploy/home-admin.py --home-override "$home" > "$home/tools.json.tmp" || return
+    mv "$home/tools.json.tmp" "$home/tools.json"
+}
+seed_install() {
+    mkdir -p "$home/data/runtime"
+    if [[ -f $home/data/runtime/install-id ]]; then
+        [[ $(cat "$home/data/runtime/install-id") == "$install" ]] || fail runtime_install_mismatch
+    else
+        printf '%s\n' "$install" > "$home/data/runtime/install-id"
+    fi
+}
+up() { seed_install; compose up --detach --wait --wait-timeout 240; }
+stop() { compose stop --timeout 60; }
+backup() { admin backup --target "$home/backups" "$@"; }
+# Trạng thái được đổi tên nguyên tử trước bước có tác dụng phụ.
+mark() { printf '%s\n' "$1" > "$home/update-state.tmp"; mv "$home/update-state.tmp" "$home/update-state"; }
+restore_data() {
+    compose up --detach --wait db
+    admin verify-backup "$1" >/dev/null
+    admin --home-reset "$home" "$2"
+    local saved=$home/restore-preserved/$2-$(basename "$1")
+    # Chạy tiếp sau khi cập nhật hỏng thì dùng lại bản đã giữ; khôi phục tay lần nào cũng giữ bản riêng.
+    [[ $2 != manual ]] || saved+=-$(date +%Y%m%d%H%M%S)
+    mkdir -p "$home/restore-preserved"
+    if [[ -d $saved ]]; then rm -rf -- "$home/data"; else mv "$home/data" "$saved"; fi
+    mkdir -m 700 "$home/data"
+    admin restore "$1" --data-dir "$home/data"
+}
+recover() {
+    [[ -f $home/update-state ]] || return 0
+    local phase old
+    phase=$(cat "$home/update-state")
+    if [[ $phase == committed ]]; then
+        tools
+        up
+        [[ $(cat "$home/update-paused") == paused ]] || admin service-resume
+        rm "$home/update-state"
+        return 0
+    fi
+    old=$(cat "$home/update-old-revision")
+    revision=$old
+    cp "$home/update-old-vars" "$vars"
+    read_values "$vars"
+    case $phase in
+        prepared|backed-up|pulled|built)
+            if [[ ! -s $home/update-paused ]]; then admin --home-pause > "$home/update-paused"; fi
+            phase=restored ;;
+        stopping|migrating|starting|rollback)
+            mark rollback
+            stop
+            restore_data "$(cat "$home/update-backup")" update-rollback
+            mark restored
+            phase=restored ;;
+        restored|restarting-old) ;;
+        *) fail update_state_invalid ;;
+    esac
+    printf '%s\n' "$old" > "$revision_file"
+    tools
+    if [[ $phase == restored ]]; then
+        # Bản sao lưu này chụp sau khi worker đã dừng, nên GitHub không thể đi trước dữ liệu.
+        [[ $(cat "$home/update-paused") == paused ]] || admin service-resume --github-checked
+        mark restarting-old
+    fi
+    up
+    rm "$home/update-state"
+    echo update_rolled_back >&2
+}
+update() {
+    recover
+    [[ -z $(git -C "$root" status --porcelain) ]] || fail update_dirty_tree
+    [[ $(git -C "$root" branch --show-current) == "$(cat "$home/branch")" ]] || fail update_wrong_branch
+    cp "$vars" "$home/update-old-vars"
+    printf '%s\n' "$revision" > "$home/update-old-revision"
+    docker image inspect --format '{{.Id}}' "$YUCREW_BACKEND_IMAGE" > "$home/update-old-backend"
+    docker image inspect --format '{{.Id}}' "$YUCREW_WEB_IMAGE" > "$home/update-old-web"
+    sed -i "s|^YUCREW_BACKEND_IMAGE=.*|YUCREW_BACKEND_IMAGE=$(cat "$home/update-old-backend")|;s|^YUCREW_WEB_IMAGE=.*|YUCREW_WEB_IMAGE=$(cat "$home/update-old-web")|" "$home/update-old-vars"
+    rm -f "$home/update-paused"
+    mark prepared
+    trap 'exit 130' INT TERM
+    trap 'code=$?; trap - EXIT; if ((code != 0)); then recover; fi; exit "$code"' EXIT
+    compose stop --timeout 60 worker
+    admin --home-pause > "$home/update-paused.tmp"
+    mv "$home/update-paused.tmp" "$home/update-paused"
+    backup > "$home/update-backup.tmp"
+    mv "$home/update-backup.tmp" "$home/update-backup"
+    admin verify-backup "$(cat "$home/update-backup")" >/dev/null
+    mark backed-up
+    git -C "$root" pull --ff-only >/dev/null 2>&1
+    mark pulled
+    local next
+    next=$(git -C "$root" rev-parse HEAD)
+    build "$next"
+    release "$next"
+    mark built
+    mark stopping
+    stop
+    revision=$next
+    export YUCREW_BACKEND_IMAGE="aegisflow-backend:$install-$next" YUCREW_WEB_IMAGE="aegisflow-web:$install-$next"
+    write_vars
+    tools
+    mark migrating
+    compose run --rm -T migrate
+    mark starting
+    up
+    printf '%s\n' "$next" > "$revision_file.tmp"
+    mv "$revision_file.tmp" "$revision_file"
+    mark committed
+    [[ $(cat "$home/update-paused") == paused ]] || admin service-resume
+    rm "$home/update-state"
+    trap - EXIT INT TERM
+}
+case $command in
+    install)
+        [[ ! -f $home/update-state ]] || fail update_pending_use_start
+        if [[ -n $revision ]]; then
+            [[ $(git -C "$root" rev-parse HEAD) == "$revision" ]] || fail install_checkout_changed_use_start_or_update
+            [[ $(git -C "$root" branch --show-current) == "$(cat "$home/branch")" ]] || fail install_branch_changed
+        fi
+        # Chỉ nhận thư mục trống hoặc thư mục do chính lệnh này tạo.
+        if [[ ! -f $home/.aegisflow-home ]]; then
+            [[ -z $(find "$home" -mindepth 1 -maxdepth 1 ! -name command.lock -print -quit) ]] || fail home_not_empty
+            printf '%s\n' "$install" > "$home/.aegisflow-home"
+        fi
+        execution=${YUCREW_EXECUTION:-simulated}
+        if (($#)); then [[ $# == 2 && $1 == --execution ]] || fail install_arguments; execution=$2; fi
+        [[ $execution =~ ^(simulated|claude)$ ]] || fail execution_invalid
+        docker info >/dev/null
+        compose_supported || fail compose_version_requires_2_24
+        [[ $(uname -m) == x86_64 ]] || fail amd64_required
+        export YUCREW_EXECUTION=$execution
+        export YUCREW_DB_PORT=${YUCREW_DB_PORT:-55432} YUCREW_API_PORT=${YUCREW_API_PORT:-18100}
+        export YUCREW_WEB_PORT=${YUCREW_WEB_PORT:-13100} YUCREW_CONSOLE_PORT=${YUCREW_CONSOLE_PORT:-18443}
+        export YUCREW_PREVIEW_PORT=${YUCREW_PREVIEW_PORT:-18102} YUCREW_PREVIEW_HTTPS_PORT=${YUCREW_PREVIEW_HTTPS_PORT:-18444}
+        for name in data secrets backups postgres caddy; do
+            [[ ! -L $home/$name ]] || fail home_symlink
+            mkdir -p "$home/$name"
+            [[ $(stat -c %u "$home/$name") == "$(id -u)" && $(stat -c %a "$home/$name") == 700 ]] || fail folder_permissions
+        done
+        for name in db-password key database-url; do
+            [[ ! -L $home/secrets/$name ]] || fail secret_symlink
+            if [[ -e $home/secrets/$name ]]; then
+                [[ $(stat -c %u "$home/secrets/$name") == "$(id -u)" && $(stat -c %a "$home/secrets/$name") == 600 ]] || fail secret_permissions
+            fi
+        done
+        export YUCREW_DB_NAME=${YUCREW_DB_NAME:-aegisflow}
+        [[ $YUCREW_DB_NAME == aegisflow || $YUCREW_DB_NAME == aegisflow_test ]] || fail database_name_invalid
+        for name in db-password key; do
+            if [[ ! -f $home/secrets/$name ]]; then od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$home/secrets/$name"; fi
+        done
+        if [[ ! -f $home/secrets/database-url ]]; then
+            printf 'postgresql+psycopg://aegisflow:%s@127.0.0.1:%s/%s\n' "$(cat "$home/secrets/db-password")" "$YUCREW_DB_PORT" "$YUCREW_DB_NAME" > "$home/secrets/database-url"
+        fi
+        if [[ -f $home/config && $# == 2 ]]; then
+            awk -v mode="$execution" '$0 !~ /^YUCREW_EXECUTION=/ {print} END {print "YUCREW_EXECUTION=" mode}' "$home/config" > "$home/config.tmp"
+            mv "$home/config.tmp" "$home/config"
+        fi
+        [[ -f $home/config ]] || printf 'YUCREW_EXECUTION=%s\n' "$execution" > "$home/config"
+        [[ -n $revision ]] || revision=$(git -C "$root" rev-parse HEAD)
+        build "$revision"
+        release "$revision"
+        export YUCREW_BACKEND_IMAGE="aegisflow-backend:$install-$revision" YUCREW_WEB_IMAGE="aegisflow-web:$install-$revision"
+        write_vars
+        printf '%s\n' "$revision" > "$revision_file"
+        [[ -f $home/branch ]] || git -C "$root" branch --show-current > "$home/branch"
+        tools
+        recover
+        up
+        code=0
+        admin owner-init --recovery-file "$home/backups/owner-recovery" || code=$?
+        [[ $code == 0 || $code == 3 ]] || exit "$code"
+        printf 'https://console.yucrew.localhost:%s/login\n' "$YUCREW_CONSOLE_PORT" ;;
+    start) [[ -n $revision ]] || fail install_required; recover; tools; up ;;
+    stop) stop ;;
+    status) compose ps --all ;;
+    logs) [[ $# -le 1 && ${1:-api} =~ ^(db|api|web|proxy|worker|timer|preview|ops|migrate)$ ]] || fail service_invalid; compose logs --tail 100 "${1:-api}" ;;
+    backup) backup ;;
+    backups)
+        for bundle in "$home/backups"/*/manifest.json; do
+            [[ -f $bundle ]] || continue
+            printf '%s ' "$(basename "$(dirname "$bundle")")"
+            if admin verify-backup "$(dirname "$bundle")" >/dev/null; then echo verified; else echo invalid; fi
+        done ;;
+    restore)
+        [[ $# == 1 && $1 =~ ^[a-zA-Z0-9_-]+$ ]] || fail backup_name_required
+        [[ -f $home/backups/$1/manifest.json ]] || fail backup_missing
+        printf 'Restore replaces the current database and files with this backup and pauses execution.\nA backup of the current state is made first. Type %s: ' "$install" >&2
+        read -r answer || fail restore_refused
+        [[ $answer == "$install" ]] || fail restore_refused
+        compose up --detach --wait db
+        # Bản sắp khôi phục có thể cùng ngày với bản vừa tạo, khi đó bước dọn sẽ xóa mất nó.
+        if ! backup --keep "$1"; then
+            printf 'The current state could not be backed up. Type replace to continue without it: ' >&2
+            read -r answer || fail restore_refused
+            [[ $answer == replace ]] || fail restore_refused
+        fi
+        admin verify-backup "$home/backups/$1" >/dev/null || fail backup_invalid
+        stop
+        restore_data "$home/backups/$1" manual
+        up ;;
+    update) update ;;
+    admin) admin "$@" ;;
+    doctor)
+        result=0
+        check() {
+            local code=$1 fix=$2; shift 2
+            if "$@" >/dev/null 2>&1; then printf '%s: ok; %s\n' "$code" "$fix"
+            else printf '%s: blocked; %s\n' "$code" "$fix"; result=1; fi
+        }
+        check docker 'khởi động Docker, kiểm quyền socket' docker info
+        check compose 'dùng Compose plugin từ 2.24' compose_supported
+        check architecture 'dùng Ubuntu amd64' test "$(uname -m)" = x86_64
+        check disk 'cần trống ít nhất 5 GiB trước build' test "$(df -Pk "$home" | awk 'NR==2 {print $4}')" -ge 5242880
+        check path-length 'chọn YUCREW_HOME ngắn hơn' test "${#home}" -lt 50
+        check mounts 'sửa config, symlink, quyền hoặc socket; chạy install' tools
+        if [[ -n $revision ]]; then YUCREW_INSTALL="$install" compose run --rm -T --no-deps --volume "$home:$home:ro" -e "YUCREW_INSTALL=$install" --entrypoint python worker /opt/aegisflow/deploy/home-admin.py --doctor "$home" || result=1; fi
+        exit "$result" ;;
+    certify|enable)
+        [[ $# == 1 && $1 =~ ^(claude|codex)$ ]] || fail cli_invalid
+        cli=$1
+        if [[ $command == enable ]]; then
+            compose run --rm -T --no-deps --entrypoint python timer /opt/aegisflow/deploy/home-admin.py --terms "$cli"
+            printf 'Type %s to accept: ' "$cli" >&2
+            read -r answer || fail enable_refused
+            [[ $answer == "$cli" ]] || fail enable_refused
+            args=()
+            [[ $cli != codex ]] || args=(--accept-exception codex-mcp-resources)
+            admin runtime-enable --profile "$cli-linux" --accept-terms "${args[@]}"
+        else
+            docker build --pull=false --build-arg "INSTALL_ID=$install" --target certify --build-context "conformance=$root/backend/tests" --label "aegisflow.install=$install" \
+                --tag "aegisflow-certify:$install-$revision" --file "$root/deploy/images/backend.Dockerfile" "$root" >/dev/null
+            YUCREW_BACKEND_IMAGE="aegisflow-certify:$install-$revision" compose run --rm -T --no-deps --volume "$home/config:$home/config:ro" --entrypoint python worker /opt/aegisflow/deploy/home-admin.py --certify "$home" "$cli"
+        fi ;;
+    uninstall)
+        if (($#)); then [[ $# == 2 && $1 == --delete-data && $2 == "$install" ]] || fail delete_requires_install_name; fi
+        if (($#)); then [[ $(cat "$home/.aegisflow-home" 2>/dev/null) == "$install" ]] || fail home_not_ours; fi
+        [[ -z $revision ]] || compose down --timeout 60
+        for kind in container network image; do
+            mapfile -t objects < <(docker "$kind" ls -q --filter "label=aegisflow.install=$install")
+            if ((${#objects[@]})); then
+                [[ $kind != container ]] || docker container stop --time 60 "${objects[@]}" >/dev/null
+                if [[ $kind == network ]]; then docker network rm "${objects[@]}" >/dev/null
+                else docker "$kind" rm --force "${objects[@]}" >/dev/null; fi
+            fi
+        done
+        if (($#)); then
+            for name in data secrets backups postgres caddy releases restore-preserved; do rm -rf -- "${home:?}/$name"; done
+            rm -f -- "$home"/{config,compose-vars,tools.json,revision,branch,.aegisflow-home,command.lock} "$home"/update-*
+            rmdir -- "$home" 2>/dev/null || echo home_kept_other_files >&2
+        fi ;;
+    *) fail command_invalid ;;
+esac

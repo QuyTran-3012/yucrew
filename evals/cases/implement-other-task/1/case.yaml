@@ -1,0 +1,15 @@
+id: implement-other-task
+version: '1'
+stage: implement
+scope: task
+evidence_kind: contract
+split: holdout
+description: Bàn giao thuộc tác vụ khác.
+category: bad_input
+fixtures:
+- context.json
+- handoff.json
+- diff.txt
+- inputs/plan.json
+- inputs/base/README.md
+- inputs/base/src/app.py

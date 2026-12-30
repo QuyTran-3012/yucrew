@@ -1,0 +1,47 @@
+{
+  "id": "mysql-lost-decrement",
+  "content_version": "1",
+  "stacks": [
+    "mysql"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [
+    "I"
+  ],
+  "title": "Ghế cuối cùng bán được cho hai người",
+  "symptom": "Buổi diễn còn một ghế, hai người mua gần như cùng lúc đều được báo thành công, còn số ghế vẫn về 0 như bình thường.",
+  "cause": "Ở mức REPEATABLE READ, `SELECT` thường đọc bản chụp và không giữ khóa. Hai transaction cùng thấy còn một ghế; lệnh `UPDATE` sau chờ lệnh trước xong rồi ghi đè số tính từ bản chụp cũ.",
+  "fix": "Kiểm điều kiện và trừ ngay trong một câu `UPDATE`, rồi xem `affectedRows`. Câu này đọc giá trị mới nhất dưới khóa dòng, nên người đến sau không còn khớp điều kiện.",
+  "before": {
+    "src/seats.mjs": "export async function buySeats(pool, concertId, count) {\n  const connection = await pool.getConnection();\n  try {\n    await connection.beginTransaction();\n    const [[concert]] = await connection.query('SELECT remaining FROM concerts WHERE id = ?', [\n      concertId,\n    ]);\n    const enough = concert.remaining >= count;\n    if (enough) {\n      await connection.execute('UPDATE concerts SET remaining = ? WHERE id = ?', [\n        concert.remaining - count,\n        concertId,\n      ]);\n    }\n    await connection.commit();\n    return enough;\n  } catch (error) {\n    await connection.rollback();\n    throw error;\n  } finally {\n    connection.release();\n  }\n}\n"
+  },
+  "after": {
+    "src/seats.mjs": "export async function buySeats(pool, concertId, count) {\n  const [result] = await pool.execute(\n    'UPDATE concerts SET remaining = remaining - ? WHERE id = ? AND remaining >= ?',\n    [count, concertId, count],\n  );\n  return result.affectedRows === 1;\n}\n"
+  },
+  "prevention": "Khi review, tìm số đọc bằng `SELECT` thường, tính trong ứng dụng rồi ghi lại, kể cả khi nằm trong transaction. Test cho hai kết nối cùng đọc xong mới được ghi.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/01.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "mysql.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "MYSQL-CASE-C01 — Cập nhật bị mất dù dùng REPEATABLE READ",
+      "source_digest": "81395969283aa95a33a6d266366506c3907f8d058dc649005c223b86f797712e",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "cases/01.test.mjs::last-seat-is-sold-once", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "774b0ec594a4466a5ad01a1ce676ef2d777f02e63b32da9e59335c521524857b", "image_digest": "e7d39263154f221bd3a19d351c57978ca35d2917f8a1d2f0bce7958e0a0fe0c8", "config_digest": "1f06fbf7cd989035ea6beec3a6d8e3a652e3214fecfdf5726a54fced8ae201f1", "receipt_digest": "6d5fd90db3a5d0a1c154cb1b1aa21239e31ab6870f1b72e2037cfb66fdc089c2"}
+}

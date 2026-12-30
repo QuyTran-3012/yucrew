@@ -1,0 +1,162 @@
+[
+  {
+    "id": "python-check-async-blocking",
+    "rule_ids": [
+      "python-blocking"
+    ],
+    "case_ids": [],
+    "tool": "ruff",
+    "tool_version": "0.17.8",
+    "tool_digest": "bc8cf25f0acc60883729dd65ec72916402782d19282b2daabaecda335643fc4e",
+    "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a",
+    "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7",
+    "argv": [
+      "ruff",
+      "check"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": true,
+    "mode": "advisory",
+    "positive": [
+      "samples/python-check-async-blocking.positive.py"
+    ],
+    "negative": [
+      "samples/python-check-async-blocking.negative.py"
+    ],
+    "exceptions": [
+      "samples/python-check-async-blocking.exception.py"
+    ],
+    "receipt": "483a3af5dd06ce8f3930593110e8738161e163d83c25272f70a0dbf558811ed8"
+  },
+  {
+    "id": "python-check-dangling-task",
+    "rule_ids": [
+      "python-tasks"
+    ],
+    "case_ids": [],
+    "tool": "ruff",
+    "tool_version": "0.17.8",
+    "tool_digest": "bc8cf25f0acc60883729dd65ec72916402782d19282b2daabaecda335643fc4e",
+    "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a",
+    "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7",
+    "argv": [
+      "ruff",
+      "check"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": true,
+    "mode": "advisory",
+    "positive": [
+      "samples/python-check-dangling-task.positive.py"
+    ],
+    "negative": [
+      "samples/python-check-dangling-task.negative.py"
+    ],
+    "exceptions": [
+      "samples/python-check-dangling-task.exception.py"
+    ],
+    "receipt": "2f462838a7a7016bde183355e8a7a18c3484a696219c7c056c970e81f3a3bce6"
+  },
+  {
+    "id": "python-check-mutable-default",
+    "rule_ids": [
+      "python-defaults"
+    ],
+    "case_ids": [],
+    "tool": "ruff",
+    "tool_version": "0.17.8",
+    "tool_digest": "bc8cf25f0acc60883729dd65ec72916402782d19282b2daabaecda335643fc4e",
+    "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a",
+    "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7",
+    "argv": [
+      "ruff",
+      "check"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": true,
+    "mode": "advisory",
+    "positive": [
+      "samples/python-check-mutable-default.positive.py"
+    ],
+    "negative": [
+      "samples/python-check-mutable-default.negative.py"
+    ],
+    "exceptions": [
+      "samples/python-check-mutable-default.exception.py"
+    ],
+    "receipt": "6ef7b93aee8be9920b7b3969cf5690f64157ed2103b62b05821ca555dd3e8fa0"
+  },
+  {
+    "id": "python-check-loop-closure",
+    "rule_ids": [
+      "python-values"
+    ],
+    "case_ids": [],
+    "tool": "ruff",
+    "tool_version": "0.17.8",
+    "tool_digest": "bc8cf25f0acc60883729dd65ec72916402782d19282b2daabaecda335643fc4e",
+    "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a",
+    "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7",
+    "argv": [
+      "ruff",
+      "check"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": true,
+    "mode": "advisory",
+    "positive": [
+      "samples/python-check-loop-closure.positive.py"
+    ],
+    "negative": [
+      "samples/python-check-loop-closure.negative.py"
+    ],
+    "exceptions": [
+      "samples/python-check-loop-closure.exception.py"
+    ],
+    "receipt": "0db9823272bd414c8368da79a27aa7ed6daa5bd0b7a9eaeef712e075f3937e6c"
+  },
+  {
+    "id": "python-check-shell",
+    "rule_ids": [
+      "python-process"
+    ],
+    "case_ids": [],
+    "tool": "ruff",
+    "tool_version": "0.17.8",
+    "tool_digest": "bc8cf25f0acc60883729dd65ec72916402782d19282b2daabaecda335643fc4e",
+    "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a",
+    "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7",
+    "argv": [
+      "ruff",
+      "check"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": false,
+    "mode": "advisory",
+    "positive": [
+      "samples/python-check-shell.positive.py"
+    ],
+    "negative": [
+      "samples/python-check-shell.negative.py"
+    ],
+    "exceptions": [
+      "samples/python-check-shell.exception.py"
+    ],
+    "receipt": "84cf48b0a4be42ae9fa2a6e7a0ac61f1422facbc33b6d0d59c1f064bed315d0c"
+  }
+]

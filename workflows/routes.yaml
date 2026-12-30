@@ -1,0 +1,7 @@
+roles:
+  analyst: {cli: [claude, codex], tier: cheap}
+  planner: {cli: [claude, codex], tier: strong}
+  tester: {cli: [claude, codex], tier: strong}
+  designer: {cli: [claude, codex], tier: strong}
+  developer: {cli: [codex, claude], tier: risk}
+  reviewer: {cli: [claude, codex], tier: strong}

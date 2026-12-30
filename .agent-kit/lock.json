@@ -1,0 +1,1037 @@
+{
+  "entries": [
+    {
+      "hash": "sha256:2e230ee61078d79e917c710e0ddb5fcdc66d7ca4c762857c3011b50e3e90681d",
+      "id": "core:router",
+      "owner": "kit",
+      "path": ".agent-kit/ROUTER.md",
+      "type": "file"
+    },
+    {
+      "conflict": true,
+      "hash": null,
+      "id": "core:hooks",
+      "mode": 493,
+      "owner": "user",
+      "path": ".claude/hooks/block-secrets-on-commit.sh",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:dca158f52cb8132df2b5d7b44d9e40bfc9f5bb98004cc7cf4e57efcd79d0b645",
+      "id": "core:hooks",
+      "mode": 493,
+      "owner": "kit",
+      "path": ".claude/hooks/scan-staged.sh",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:1959cafdc4a4589dd1a230897473df9a7ef716cb606c095701d9ea8c295051c5",
+      "id": "core:permissions",
+      "key": "json:/hooks/PreToolUse:{\n  \"hooks\": [\n    {\n      \"command\": \"bash \\\"$CLAUDE_PROJECT_DIR/.claude/hooks/block-secrets-on-commit.sh\\\"\",\n      \"type\": \"command\"\n    }\n  ],\n  \"matcher\": \"Bash\"\n}",
+      "owner": "user",
+      "path": ".claude/settings.json",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:cbd22741302dfa90772377b662490d275b6e3961f9f82efd6a0a876f0330b8b6",
+      "id": "core:permissions",
+      "key": "json:/permissions/ask:\"Bash(git push *)\"",
+      "owner": "user",
+      "path": ".claude/settings.json",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:d0bca7b110a14e8e882750736f8db68494239d74e3e63cbe7007005dc0149160",
+      "id": "core:permissions",
+      "key": "json:/permissions/deny:\"Read(./.env)\"",
+      "owner": "user",
+      "path": ".claude/settings.json",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:02681a9871e18523f305e36ce3cc887ddc3d29727a32ce12eb3b83d5579c3328",
+      "id": "core:permissions",
+      "key": "json:/permissions/deny:\"Read(./.env.*)\"",
+      "owner": "user",
+      "path": ".claude/settings.json",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:2ec53120c32cb91e31079cd9e4179af6d5ed372c8db981f4ef9284c0c71e6ebe",
+      "id": "core:permissions",
+      "key": "json:/permissions/deny:\"Read(~/.agy-profiles/**)\"",
+      "owner": "user",
+      "path": ".claude/settings.json",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:e51e885888aeee6091bf3f9d2a2d120e3c64a1648ebf7045112bf94796ab0d4b",
+      "id": "core:permissions",
+      "key": "json:/permissions/deny:\"Read(~/.claude/settings.json)\"",
+      "owner": "user",
+      "path": ".claude/settings.json",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:bedbe718a61c4a85f2a0d44e24c8b75f851d363f9e062e552ce535d5cd3b2f63",
+      "id": "core:permissions",
+      "key": "json:/permissions/deny:\"Read(~/.gemini/**)\"",
+      "owner": "user",
+      "path": ".claude/settings.json",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:768098986f7ff2425d84e80fed887fceaec8d1f736f1399303ff817e38f3a9a1",
+      "id": "core:permissions",
+      "key": "json:/permissions/deny:\"Read(~/.ssh/**)\"",
+      "owner": "user",
+      "path": ".claude/settings.json",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:f86d4ba680162fbe390040a581fd925a79b9e8eee4936ea673962c6305fc0fea",
+      "id": "skill:agent-kit-add",
+      "owner": "kit",
+      "path": ".claude/skills/agent-kit-add/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:76b5bbeb447c958ba7db5d152c2c87cd31d080df4868e93d6f969f3deed88cf3",
+      "id": "skill:agent-kit-add",
+      "owner": "kit",
+      "path": ".claude/skills/agent-kit-add/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:f86d4ba680162fbe390040a581fd925a79b9e8eee4936ea673962c6305fc0fea",
+      "id": "skill:agent-kit-doctor",
+      "owner": "kit",
+      "path": ".claude/skills/agent-kit-doctor/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:79cf102e38da18b365c170169fdc68a3e9b2dcc99f65517de3fcc17599d5b40a",
+      "id": "skill:agent-kit-doctor",
+      "owner": "kit",
+      "path": ".claude/skills/agent-kit-doctor/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:f86d4ba680162fbe390040a581fd925a79b9e8eee4936ea673962c6305fc0fea",
+      "id": "skill:agent-kit-remove",
+      "owner": "kit",
+      "path": ".claude/skills/agent-kit-remove/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:a36ad4a855523b9bb99941918cec7f897f0392a95f9dca407e70140161cf71ca",
+      "id": "skill:agent-kit-remove",
+      "owner": "kit",
+      "path": ".claude/skills/agent-kit-remove/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:f86d4ba680162fbe390040a581fd925a79b9e8eee4936ea673962c6305fc0fea",
+      "id": "skill:agent-kit-update",
+      "owner": "kit",
+      "path": ".claude/skills/agent-kit-update/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:8aea3bfea53bc4c3044c37e7287eb84df615809cab97e0cd0bc4b21518e317dc",
+      "id": "skill:agent-kit-update",
+      "owner": "kit",
+      "path": ".claude/skills/agent-kit-update/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:f89abb55d9f073f38f1703e4518f0613c788c6174be7f13b8dfe48a1c076c746",
+      "id": "remote-skill:api-design-principles",
+      "owner": "kit",
+      "path": ".claude/skills/api-design-principles/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:1f6166c23c0a0f32d703c19d84b3c30c2873daefb9e8732339a009934fa17013",
+      "id": "remote-skill:api-design-principles",
+      "owner": "kit",
+      "path": ".claude/skills/api-design-principles/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:ef98cb8910cdc555514198df7becc6de8b04e1a98e2291b1440bc62e14cd07e5",
+      "id": "remote-skill:api-design-principles",
+      "owner": "kit",
+      "path": ".claude/skills/api-design-principles/assets/api-design-checklist.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:ff594a173b353fd359a6d7e391a6e15324434a5754cc51ae9a90a2e3625dd0c9",
+      "id": "remote-skill:api-design-principles",
+      "owner": "kit",
+      "path": ".claude/skills/api-design-principles/assets/rest-api-template.py",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:e8b19b192ab1e1e99a5d7fed285670c2cfc0f23877338efe68da56eeaeaf1649",
+      "id": "remote-skill:api-design-principles",
+      "owner": "kit",
+      "path": ".claude/skills/api-design-principles/references/details.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:918937ba5341e589458874f2c48a8a188af61741d5ee19977fcf029dfe160a67",
+      "id": "remote-skill:api-design-principles",
+      "owner": "kit",
+      "path": ".claude/skills/api-design-principles/references/graphql-schema-design.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:675fbafdd5a6d5ac2c17ab97e17c90aa0a10c2a5608860128a8be14764130fae",
+      "id": "remote-skill:api-design-principles",
+      "owner": "kit",
+      "path": ".claude/skills/api-design-principles/references/rest-best-practices.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:661142e53c313d2bb5e1b055f5c0a39001450ff1b5e27b89dc4bc7de9a6352ca",
+      "id": "remote-skill:find-skills",
+      "owner": "kit",
+      "path": ".claude/skills/find-skills/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:602c4d6e1598330ed4bb24324d9b3cbadc022bbf4accdb24bd3f6cfcc5d59bf0",
+      "id": "remote-skill:find-skills",
+      "owner": "kit",
+      "path": ".claude/skills/find-skills/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "id": "remote-skill:graphify",
+      "owner": "kit",
+      "path": ".claude/skills/graphify/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:0520f1c034f92bfd2ba8221e4589e93389f558af9097d9069b4f14a2ab70146f",
+      "id": "remote-skill:graphify",
+      "owner": "kit",
+      "path": ".claude/skills/graphify/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:1e77351815547334c7e030f018dba513b303d397bf73d11fac47df03ace3b3f4",
+      "id": "remote-skill:graphify",
+      "owner": "kit",
+      "path": ".claude/skills/graphify/references/add-watch.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:c39a2f8062be9a5ac319220d6e66ca586ed0b0798292b1321206834be74c1b33",
+      "id": "remote-skill:graphify",
+      "owner": "kit",
+      "path": ".claude/skills/graphify/references/exports.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:8e7d65cab59d4c842b56c25ec0af70100cc2d2443e2b0a924f0b4c81080061e4",
+      "id": "remote-skill:graphify",
+      "owner": "kit",
+      "path": ".claude/skills/graphify/references/extraction-spec.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:e5ebd90c7686f50363ff7a535556bc2f596d4c47ec1e6c8b95e11e36a0dfea2b",
+      "id": "remote-skill:graphify",
+      "owner": "kit",
+      "path": ".claude/skills/graphify/references/github-and-merge.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:c3141e7124be8d1f0e96ff3895220a1b6318a644c4c6a60120e4aa6b1cd92d4a",
+      "id": "remote-skill:graphify",
+      "owner": "kit",
+      "path": ".claude/skills/graphify/references/hooks.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:314e98daa21478e697643ec5b7cef5a35d04c4eb410037b37e22ac457610a147",
+      "id": "remote-skill:graphify",
+      "owner": "kit",
+      "path": ".claude/skills/graphify/references/query.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:676a1e39aa6d43cdfcc416ec56616e36f7bad74066a82bd33a9485515b9a865c",
+      "id": "remote-skill:graphify",
+      "owner": "kit",
+      "path": ".claude/skills/graphify/references/transcribe.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:66a13120e96344c0c5c39c54d899b94244c1f50dad6b093af3d633f0a44a3654",
+      "id": "remote-skill:graphify",
+      "owner": "kit",
+      "path": ".claude/skills/graphify/references/update.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+      "id": "remote-skill:grilling",
+      "owner": "kit",
+      "path": ".claude/skills/grilling/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:f0596f6b01bf15857a2f237f1243cb70e38663d6bf44f13955c83fb0263ca5bb",
+      "id": "remote-skill:grilling",
+      "owner": "kit",
+      "path": ".claude/skills/grilling/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b",
+      "id": "remote-skill:grilling",
+      "owner": "kit",
+      "path": ".claude/skills/grilling/agents/openai.yaml",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:4ac4810254ab36d45419141aeb8e69bf50652cfafe5b2dab947d06d44e5cbf96",
+      "id": "remote-skill:humanizer",
+      "owner": "kit",
+      "path": ".claude/skills/humanizer/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:27056f29f711f28d4f397cb2d8df448f96fac1fa52d1cf90da4feee17690ff62",
+      "id": "remote-skill:humanizer",
+      "owner": "kit",
+      "path": ".claude/skills/humanizer/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:9d87ff83149a04f86a372948b8ee35fa249de20923867bbc2a49304290aad736",
+      "id": "remote-skill:humanizer",
+      "owner": "kit",
+      "path": ".claude/skills/humanizer/agents/openai.yaml",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:29e8ba0b54274eaa92b7cb074fe1765ba7b83993e0d2605e5308c6972a47daa7",
+      "id": "remote-skill:prompt-master",
+      "owner": "kit",
+      "path": ".claude/skills/prompt-master/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:3a43506bd5d3c19e39fd16cdacfc8b199107291801867099dbf330c5da5a38e7",
+      "id": "remote-skill:prompt-master",
+      "owner": "kit",
+      "path": ".claude/skills/prompt-master/README.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:36e68cdcd62c38b2f99c2538c83fefb8c8837ea9b7eed75297fe76e45c452e75",
+      "id": "remote-skill:prompt-master",
+      "owner": "kit",
+      "path": ".claude/skills/prompt-master/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:95e7b16c32cdf7a5971a952cd40841875dea97fa7c96154e42f1afd2cf468d91",
+      "id": "remote-skill:prompt-master",
+      "owner": "kit",
+      "path": ".claude/skills/prompt-master/references/patterns.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:164f151958cc8aa64954a1d35c1b57f99a58f2c57be9742a86defb9f171fabed",
+      "id": "remote-skill:prompt-master",
+      "owner": "kit",
+      "path": ".claude/skills/prompt-master/references/templates.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:751ad110037c85d400018c9894716a04fa46357ff55c22b1169b280752e19e88",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/CHANGELOG.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:b65e575eb4f04a13c187d64e958321298e2ab84d67aa8428819f362056ba292c",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/LICENSE",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:ad65e776f45e761bafc609d3f506c77c1032225aa65e0c4c02f241b8071e5855",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/SKILL.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:191e039e7d94764e6073410b513b559f9a594e0fdf0252a30c2a2986df2ab3bc",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/_contributing.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:c9e992612b422c7122de0b7542ebc2450db283edaab08cfe86c6d657fcccccd5",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/_sections.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:6299954250f212caabe339d752c3e5313a8e07d1a182a4e4b425baee91df1bd2",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/_template.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:40c2606bbb4c4dce31308f201b24cc7f58c7df05b1d9c6856fe2b888d3b7cf28",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/advanced-full-text-search.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:24cacf6a8bc35901dd566d24502ce8e57f810a5c196b897e61d52726e521d106",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/advanced-jsonb-indexing.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:630588902c00fcec59a5988cc5d042f76dcf2c923a535abfd8c47dca205eaed5",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/conn-idle-timeout.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:11b2a67a7c7679cbbc5d807bbb17e69c98484a581d0c8b929c03408f412b81b2",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/conn-limits.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:88cf086bf98ba865d2e9d0579974e1366b14157619d6a93e7da77be91084e4a5",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/conn-pooling.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:174e9332fe3dda5c99b2b00159fb1915ae36c00bab3a7882c14e73e4344e946e",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/conn-prepared-statements.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:531933b82d6a622d0fae29e0ea80be6fe5d78655adf2804c271ea84a1930de37",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/data-batch-inserts.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:21a44905e5b16a42741892ec34bb1bfef124d049b140a76934a9acd0f46f5fc2",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/data-n-plus-one.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:73c9fa10a3d439bedea0e11b640bd25bf30dd50f0d9006cf85baf7c3151543fa",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/data-pagination.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:2612af83b20a2701dde30ef1f8d7efd26b7e9eef84717226b8f038a2d2150ff7",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/data-upsert.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:c88d259dbf81c3771438f59a165f7eab8acd09999dd370bdf807521c73f35aab",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/lock-advisory.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:09aee46f51d7178c8e55fe056cd5a94a64ba2c122fe418e6900cd99f297b2347",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/lock-deadlock-prevention.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:5aa7f61095916986d39644b446cdbcd2bacca7ef698a3bb50b3f82dd60207602",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/lock-short-transactions.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:6c45077f430f29cd9cd8f448c94d578e827e7bd023fcdaf717a756acb116fa4b",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/lock-skip-locked.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:4cb67ffbf8e57f2e5b380b0beb4242528b513723ce314a2c2ffcf083bd4203d7",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/monitor-explain-analyze.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:89dca99d4e894fcbdcac136be7ad9fbc03d1342904f065c1b198dc9cf495f098",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/monitor-pg-stat-statements.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:2892272011710eb49b3f185ec12f15ce9ce4c365792c672f6e2a9c90da426a1a",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/monitor-vacuum-analyze.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:73e42424e671f0266e74fdb220db3196790f69fb43e2b19c7b9483eb4971b554",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/query-composite-indexes.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:daf2a7f0477fb7357b62b5fb5b185b1995a77a186347e45cb780e25e7a7589b6",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/query-covering-indexes.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:472a74f22c2df203bd0154999b3a5a0187cca2ab3d9a3978e305bb7c32f1a282",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/query-index-types.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:91ad8b0ff4365704b4830a7f077c6f140f7140fd5d3ce5cd0b92b160cf9e25f1",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/query-missing-indexes.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:6448982bc8558c6555284958edc331b29239c6a0130e6b4501dd6d4da607a6dd",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/query-partial-indexes.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:90e8efda3e9e81095e642911ad4aae2809d160f29414338fa997253238f510f8",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/schema-constraints.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:e01b58c14c7f3f65d8ead580b9a4fcf70b83baaab0f9a5f83c569c9fd113e8c8",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/schema-data-types.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:7587713d12a65a212365459b3d39e4717d8a79e4073b10bd62f1054d8192c0dd",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/schema-foreign-key-indexes.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:4bc80f70865f2390872591f326c8a6be6456a0aeb5a7e5a2475d7cd9d43059ab",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/schema-lowercase-identifiers.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:541e13fbeaf4bb1485c9059d4c9417dbdb766cf16f4237cd63a04ada7ec45b90",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/schema-partitioning.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:3c8beabef82066f9a0838b926da0885117fd2d9a263aaf84cb5ca9e5f0d400e9",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/schema-primary-keys.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:095909274a4fb43df785d7144cf674eeb40284d2d45628f14af4108737b93663",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/security-privileges.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:e04dd1a3a382aafdaaa73fe9f7976352acdde6e90c2a2470d281b94d4f44b096",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/security-rls-basics.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:2e1faeca7d5746e246b1c78f9492fe2a9cfa41c4d7fa1e23c402d58fa18ea014",
+      "id": "remote-skill:supabase-postgres-best-practices",
+      "owner": "kit",
+      "path": ".claude/skills/supabase-postgres-best-practices/references/security-rls-performance.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:bde0661fd7e790b351bfb0789b2ee61e6027ed3963167fb8e32801f7040b5f60",
+      "id": "core:hooks",
+      "mode": 493,
+      "owner": "kit",
+      "path": ".githooks/pre-commit",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:75a53cf204acbfea611496e24871842ad007a0dd3cdfb14fa11e2c94f1a1cb44",
+      "id": "core:gitignore",
+      "key": "line:.agent-kit/local.json",
+      "owner": "kit",
+      "path": ".gitignore",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:5e0c311346ea6f7938413f836452ee2a66fa77b17ddf4b95df002be9533d462a",
+      "id": "core:gitignore",
+      "key": "line:.agent-kit/txn/",
+      "owner": "kit",
+      "path": ".gitignore",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:4ac73ca01c2a7a3db4fe5ea49c76c549af535b28ee3cae3d8f4c673aa506ed3a",
+      "id": "core:gitignore",
+      "key": "line:.agents/skills",
+      "owner": "kit",
+      "path": ".gitignore",
+      "type": "element"
+    },
+    {
+      "createOnly": true,
+      "hash": "sha256:8b592fec9a5bf04515965abf7572301a715cac717339bf87d03e0c317dad6faa",
+      "id": "core:project-files",
+      "owner": "user",
+      "path": "AGENTS.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:ea5e8b020f1ddb17292dd61077e5d8694e83428600db2785b5a5927739f2514b",
+      "id": "core:rules",
+      "key": "base",
+      "owner": "kit",
+      "path": "AGENTS.md",
+      "type": "block"
+    },
+    {
+      "createOnly": true,
+      "hash": "sha256:58fdea19fc6357daa77e8fa121dd61e4df4a3a986db06cbd55b7b6530bac52f7",
+      "id": "core:project-files",
+      "owner": "user",
+      "path": "CLAUDE.md",
+      "type": "file"
+    },
+    {
+      "hash": "sha256:6d93ea56868ce1b553aedd52db845f6b66a7fa5b673dd289fd268f3cdd538a3c",
+      "id": "core:rules",
+      "key": "claude",
+      "owner": "kit",
+      "path": "CLAUDE.md",
+      "type": "block"
+    },
+    {
+      "hash": "sha256:43359e596b1a39aa91ab8a612c29aaf7217c10b1b73ccc902699d5853e5028ad",
+      "id": "core:imports",
+      "key": "line:@AGENTS.md",
+      "owner": "user",
+      "path": "CLAUDE.md",
+      "type": "element"
+    },
+    {
+      "hash": "sha256:0a1e41fd054fc945cb07058f371dc206dafec7df785f2cb4fef32965ea76b775",
+      "id": "core:imports",
+      "key": "line:@memory.md",
+      "owner": "user",
+      "path": "CLAUDE.md",
+      "type": "element"
+    },
+    {
+      "createOnly": true,
+      "hash": "sha256:023c590236090ccca7476c26482b686d8b3040769240e0a83b767c129b748540",
+      "id": "core:project-files",
+      "owner": "user",
+      "path": "memory.md",
+      "type": "file"
+    }
+  ],
+  "items": {
+    "cli:git": {
+      "appliedVersion": "0.4.3",
+      "kind": "cli",
+      "manager": "cli",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "modified": false,
+        "note": "",
+        "type": "local"
+      }
+    },
+    "cli:gitleaks": {
+      "appliedVersion": "0.4.3",
+      "kind": "cli",
+      "manager": "cli",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "modified": false,
+        "note": "",
+        "type": "local"
+      }
+    },
+    "cli:graphify": {
+      "appliedVersion": "0.4.3",
+      "kind": "cli",
+      "manager": "cli",
+      "reasons": [
+        "requires:remote-skill:graphify"
+      ],
+      "source": {
+        "modified": false,
+        "note": "",
+        "path": "graphify",
+        "type": "local"
+      }
+    },
+    "cli:jq": {
+      "appliedVersion": "0.4.3",
+      "kind": "cli",
+      "manager": "cli",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "modified": false,
+        "note": "",
+        "type": "local"
+      }
+    },
+    "cli:node": {
+      "appliedVersion": "0.4.3",
+      "kind": "cli",
+      "manager": "cli",
+      "reasons": [
+        "pack:core",
+        "requires:skill:agent-kit-add",
+        "requires:skill:agent-kit-doctor",
+        "requires:skill:agent-kit-remove",
+        "requires:skill:agent-kit-update"
+      ],
+      "source": {
+        "modified": false,
+        "note": "",
+        "type": "local"
+      }
+    },
+    "cli:python": {
+      "appliedVersion": "0.4.3",
+      "kind": "cli",
+      "manager": "cli",
+      "reasons": [
+        "requires:remote-skill:graphify"
+      ],
+      "source": {
+        "modified": false,
+        "note": "",
+        "type": "local"
+      }
+    },
+    "plugin:claude-code-setup": {
+      "appliedVersion": "0.4.3",
+      "kind": "plugin",
+      "manager": "plugin",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "marketplace": "claude-plugins-official",
+        "modified": false,
+        "note": "Version listed in anthropic-plugin-directory.",
+        "path": "./plugins/claude-code-setup",
+        "repo": "https://github.com/anthropics/claude-plugins-official",
+        "type": "marketplace",
+        "version": "1.0.1"
+      }
+    },
+    "plugin:ponytail": {
+      "appliedVersion": "0.4.3",
+      "kind": "plugin",
+      "manager": "plugin",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "marketplace": "ponytail",
+        "modified": false,
+        "note": "No version published.",
+        "path": "./",
+        "repo": "https://github.com/dietrichgebert/ponytail.git",
+        "type": "marketplace"
+      }
+    },
+    "plugin:superpowers": {
+      "appliedVersion": "0.4.3",
+      "kind": "plugin",
+      "manager": "plugin",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+        "marketplace": "claude-plugins-official",
+        "modified": false,
+        "repo": "https://github.com/obra/superpowers",
+        "type": "upstream",
+        "version": "7.0.2"
+      }
+    },
+    "remote-skill:api-design-principles": {
+      "appliedCommit": "4bde3168b43c0655c4d00ea2726e631719908a6d",
+      "appliedVersion": "0.4.3",
+      "contentHash": "sha256:d6cde987a175a3a76b69f4ef7f798f8d9d2c04b9c002f16e9ada944a94cf8a94",
+      "kind": "remote-skill",
+      "license": "MIT",
+      "manager": "kit",
+      "reasons": [
+        "direct"
+      ],
+      "source": {
+        "commit": "4bde3168b43c0655c4d00ea2726e631719908a6d",
+        "path": "plugins/backend-development/skills/api-design-principles",
+        "repo": "https://github.com/wshobson/agents",
+        "type": "upstream"
+      }
+    },
+    "remote-skill:find-skills": {
+      "appliedCommit": "97dc068369c333513f644050f39315cb745d73d4",
+      "appliedVersion": "0.4.3",
+      "contentHash": "sha256:c55eb8cc235837a51d0ca7b93caefe31af017dc2828b7f6478fe96b8837440e7",
+      "kind": "remote-skill",
+      "license": "MIT",
+      "manager": "kit",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "commit": "97dc068369c333513f644050f39315cb745d73d4",
+        "path": "skills/find-skills",
+        "repo": "https://github.com/vercel-labs/skills",
+        "type": "upstream"
+      }
+    },
+    "remote-skill:graphify": {
+      "appliedCommit": "6c8002eca4acad58db6160eabcb466e61fc35afb",
+      "appliedVersion": "0.4.3",
+      "contentHash": "sha256:6b1a6d3602477ba278b82ef0bc90bcbf40c43df9a97702a5e493fa7b02698906",
+      "kind": "remote-skill",
+      "license": "Apache-2.0",
+      "manager": "kit",
+      "reasons": [
+        "direct"
+      ],
+      "source": {
+        "commit": "6c8002eca4acad58db6160eabcb466e61fc35afb",
+        "map": [
+          {
+            "from": "skill.md",
+            "to": "SKILL.md"
+          },
+          {
+            "from": "skills/claude/references",
+            "to": "references"
+          }
+        ],
+        "path": "graphify",
+        "repo": "https://github.com/graphify-labs/graphify",
+        "type": "upstream"
+      }
+    },
+    "remote-skill:grilling": {
+      "appliedCommit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "appliedVersion": "0.4.3",
+      "contentHash": "sha256:2cd36efc5600113178b41eb3df864091ecd8952901feffce3d2afea078c40d82",
+      "kind": "remote-skill",
+      "license": "MIT",
+      "manager": "kit",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+        "path": "skills/productivity/grilling",
+        "repo": "https://github.com/mattpocock/skills",
+        "type": "upstream"
+      }
+    },
+    "remote-skill:humanizer": {
+      "appliedCommit": "a7d8ee075f06e624024beac0d4485b179a5e16ab",
+      "appliedVersion": "0.4.3",
+      "contentHash": "sha256:c37942fe264dad23065e805a1da911ec02a31f5697b7f13c7fdf1674c15e343f",
+      "kind": "remote-skill",
+      "license": "MIT",
+      "manager": "kit",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "commit": "a7d8ee075f06e624024beac0d4485b179a5e16ab",
+        "only": [
+          "SKILL.md",
+          "LICENSE",
+          "agents/openai.yaml"
+        ],
+        "path": ".",
+        "repo": "https://github.com/blader/humanizer",
+        "type": "upstream"
+      }
+    },
+    "remote-skill:prompt-master": {
+      "appliedCommit": "49b3a72469b1e7287d66387004ccfcca90e5968a",
+      "appliedVersion": "0.4.3",
+      "contentHash": "sha256:6ef9a05a4539d8e8bb95887707ae455bb24c73accbb2e4c67bd25f4988068d45",
+      "kind": "remote-skill",
+      "license": "MIT",
+      "manager": "kit",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "commit": "49b3a72469b1e7287d66387004ccfcca90e5968a",
+        "path": ".",
+        "repo": "https://github.com/nidhinjs/prompt-master",
+        "type": "upstream"
+      }
+    },
+    "remote-skill:supabase-postgres-best-practices": {
+      "appliedCommit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+      "appliedVersion": "0.4.3",
+      "contentHash": "sha256:2123a2e7417452dc903354080f87519b5787463e47c6330ff4a52ac04a7af8f8",
+      "kind": "remote-skill",
+      "license": "MIT",
+      "manager": "kit",
+      "reasons": [
+        "direct"
+      ],
+      "source": {
+        "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
+        "path": "skills/supabase-postgres-best-practices",
+        "repo": "https://github.com/supabase/agent-skills",
+        "type": "upstream"
+      }
+    },
+    "skill:agent-kit-add": {
+      "appliedVersion": "0.4.3",
+      "kind": "skill",
+      "license": "MIT",
+      "manager": "kit",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "type": "local"
+      }
+    },
+    "skill:agent-kit-doctor": {
+      "appliedVersion": "0.4.3",
+      "kind": "skill",
+      "license": "MIT",
+      "manager": "kit",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "type": "local"
+      }
+    },
+    "skill:agent-kit-remove": {
+      "appliedVersion": "0.4.3",
+      "kind": "skill",
+      "license": "MIT",
+      "manager": "kit",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "type": "local"
+      }
+    },
+    "skill:agent-kit-update": {
+      "appliedVersion": "0.4.3",
+      "kind": "skill",
+      "license": "MIT",
+      "manager": "kit",
+      "reasons": [
+        "pack:core"
+      ],
+      "source": {
+        "type": "local"
+      }
+    }
+  },
+  "kit": {
+    "sha": "f756a4257bc3fe47935cd6c54b59b85bcbff41fa",
+    "tag": "v0.4.3",
+    "version": "0.4.3"
+  },
+  "schemaVersion": 1,
+  "selection": {
+    "ids": [
+      "remote-skill:api-design-principles",
+      "remote-skill:graphify",
+      "remote-skill:supabase-postgres-best-practices"
+    ],
+    "packs": [
+      "core"
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "id": "react",
+  "content_version": "1",
+  "detector_ids": [
+    "react"
+  ],
+  "requires": [
+    "typescript"
+  ],
+  "detect_packages": [
+    "react"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "react": "19.3"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": ["test-template.test.mjs"],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": ["templates/component.json", "templates/hook.json", "templates/form.json", "templates/context.json"],
+  "cases": ["react-case-draft-record", "react-case-interval-closure", "react-case-effect-cleanup", "react-case-help-submit"],
+  "source_digests": {
+    "aegisflow/research/k22/results/react.md": "b257e53717570878e3b0d1a591be30be31f8b49c470735c8059c08074909691e",
+    "lessons/02-react-nextjs/01-react-internals.md": "6a21f7c5220892dc70538f1a88ae7d4127f0144024a248f83ee4c5806a0834e0",
+    "lessons/02-react-nextjs/02-hooks-lifecycle.md": "5b370b354114204fe94c0a028d8be2b196233d212e8a02a3d01329b8162ce38d",
+    "lessons/02-react-nextjs/03-component-custom-hooks.md": "cdfabb3b93d10f87fae7ff882d23e61cb14f78c5d8d06678ee08bc0d219f8e93",
+    "lessons/02-react-nextjs/04-redux-context.md": "d8457587861535993abdc4f1a9178b844e3d6799328c053424c0852bc0bbefa1",
+    "lessons/02-react-nextjs/05-react-performance.md": "5cad3602a021ddad8a29ab30f1cffcfe613c67027481f2b3a608bbb26f17a79e",
+    "rules/syntax/react-nextjs.md": "d3072f4aeea391ebdcfb7e1ffddf8ef77c04663e281f2bed535b32b5bb9712b5",
+    "rules/topics/frontend.md": "d6842ef1debadf5068f0620358caccabc4924caebb839501ffa76e4eda97a59a"
+  },
+  "sample_profile": "react"
+}

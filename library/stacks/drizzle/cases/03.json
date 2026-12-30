@@ -1,0 +1,49 @@
+{
+  "id": "drizzle-unique-race",
+  "content_version": "1",
+  "stacks": [
+    "drizzle"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [
+    "D"
+  ],
+  "title": "Đăng ký tên trùng bị báo lỗi ngoài dự kiến",
+  "symptom": "Hai lượt đăng ký cùng tên khiến một lượt nhận lỗi thay vì thông báo tên đã có.",
+  "cause": "Kiểm tra trước khi ghi không ngăn lượt khác chèn; lỗi unique của PostgreSQL nằm trong cause của lỗi Drizzle.",
+  "fix": "Nhận riêng mã 23505 và tên constraint của tên trong cause, còn lỗi khác được chuyển tiếp.",
+  "before": {
+    "src/members.ts": "import { eq } from 'drizzle-orm';\nimport { pgTable, serial, text } from 'drizzle-orm/pg-core';\n\nexport const members = pgTable('members', {\n  id: serial().primaryKey(),\n  name: text().notNull(),\n  alias: text(),\n});\n\nexport async function createMember(db, name, afterCheck, alias = null) {\n  const existing = await db.select().from(members).where(eq(members.name, name));\n  if (existing.length) return 'conflict';\n  await afterCheck();\n  try {\n    await db.insert(members).values({ name, alias });\n    return 'created';\n  } catch (error) {\n    if (error.code === '23505' && error.constraint === 'members_name_key') return 'conflict';\n    throw error;\n  }\n}\n",
+    "cases/setup.sql": "CREATE TABLE members (id serial PRIMARY KEY, name text NOT NULL CONSTRAINT members_name_key UNIQUE, alias text CONSTRAINT members_alias_key UNIQUE);\n"
+  },
+  "after": {
+    "src/members.ts": "import { eq } from 'drizzle-orm';\nimport { pgTable, serial, text } from 'drizzle-orm/pg-core';\n\nexport const members = pgTable('members', {\n  id: serial().primaryKey(),\n  name: text().notNull(),\n  alias: text(),\n});\n\nexport async function createMember(db, name, afterCheck, alias = null) {\n  const existing = await db.select().from(members).where(eq(members.name, name));\n  if (existing.length) return 'conflict';\n  await afterCheck();\n  try {\n    await db.insert(members).values({ name, alias });\n    return 'created';\n  } catch (error) {\n    if (error.cause?.code === '23505' && error.cause?.constraint === 'members_name_key') return 'conflict';\n    throw error;\n  }\n}\n",
+    "cases/setup.sql": "CREATE TABLE members (id serial PRIMARY KEY, name text NOT NULL CONSTRAINT members_name_key UNIQUE, alias text CONSTRAINT members_alias_key UNIQUE);\n"
+  },
+  "prevention": "Khi review, kiểm tra constraint và cách xử lý lỗi bọc. Test chèn bằng client thứ hai sau bước kiểm tra và thử cả lỗi constraint khác.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/03.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "drizzle.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "CASE-04 — Unique violation bị bọc, precheck vẫn có race",
+      "source_digest": "d7dc8dd4b7528dedb2c5f41a96fc322d4a0d017ac0c2e9988ce91c9da33cde82",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "cases/03.test.mjs::concurrent-name-conflict", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "ccf9eb28e8b5535dcdbb24e0f8a118e61ed981426f8fe156ab6604c0c0f69d16", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "6302517605ad15013be670cceea64b6f0c8fcf64094313b559ff96169825d1bf", "receipt_digest": "cd6df4c97cce79668454260855c7b56645273ced4421079698d6eed7e2ff9518"}
+}

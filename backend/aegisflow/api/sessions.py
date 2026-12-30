@@ -1,0 +1,160 @@
+"""Phiên đăng nhập của chủ sở hữu: DB chỉ giữ SHA-256 của token. Mọi mốc giờ lấy từ một clock."""
+
+import hashlib
+import hmac
+import secrets
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError
+from sqlalchemy import Connection, Engine, Row, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+from aegisflow.contracts.base import Contract, Id
+from aegisflow.db.tables import actor, login_throttle, owner_credential, session
+
+COOKIE = "__Host-aegisflow"
+IDLE_TIMEOUT = timedelta(hours=12)
+MAX_AGE = timedelta(days=7)
+THROTTLE_WINDOW = timedelta(seconds=60)
+MAX_FAILURES = 5
+
+Clock = Callable[[], datetime]
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class Actor(Contract):
+    id: Id
+    kind: Literal["owner", "manager", "worker"]
+
+
+def _sha256(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def csrf_token(token: str) -> str:
+    return hmac.new(token.encode(), b"csrf", hashlib.sha256).hexdigest()
+
+
+def revoke(conn: Connection, now: datetime, token: str | None = None) -> int:
+    """Thu hồi phiên của token; không đưa token thì thu hồi mọi phiên. Trả số phiên."""
+    statement = update(session).where(session.c.revoked_at.is_(None)).values(revoked_at=now)
+    if token is not None:
+        statement = statement.where(session.c.token_sha256 == _sha256(token))
+    return conn.execute(statement).rowcount
+
+
+def lock_throttle(conn: Connection) -> Row:
+    """Khóa hàng login_throttle. Login và owner-recover khóa hàng này trước hàng chủ."""
+    conn.execute(pg_insert(login_throttle).values(singleton=True).on_conflict_do_nothing())
+    return conn.execute(select(login_throttle).with_for_update()).one()
+
+
+class SessionStore:
+    def __init__(
+        self,
+        engine: Engine,
+        *,
+        clock: Clock = utcnow,
+        idle_timeout: timedelta = IDLE_TIMEOUT,
+        max_age: timedelta = MAX_AGE,
+        throttle_window: timedelta = THROTTLE_WINDOW,
+    ) -> None:
+        self.engine = engine
+        self.clock = clock
+        self.idle_timeout = idle_timeout
+        self.max_age = max_age
+        self.throttle_window = throttle_window
+        self.hasher = PasswordHasher()
+        # Chưa có chủ vẫn kiểm với một hash cùng tham số, để thời gian trả lời như nhau.
+        self._no_owner_hash = self.hasher.hash(secrets.token_urlsafe(32))
+
+    def _live(self, token: str, now: datetime) -> tuple:
+        return (
+            session.c.token_sha256 == _sha256(token),
+            session.c.revoked_at.is_(None),
+            session.c.expires_at > now,
+            session.c.last_seen_at > now - self.idle_timeout,
+            actor.c.id == session.c.actor_id,
+        )
+
+    def peek(self, token: str) -> Actor | None:
+        """Actor của phiên còn hạn, không tính lại thời gian rảnh (dùng để kiểm lại phiên)."""
+        query = select(actor.c.id, actor.c.kind).where(*self._live(token, self.clock()))
+        with self.engine.connect() as conn:
+            row = conn.execute(query).first()
+        return Actor(id=row.id, kind=row.kind) if row else None
+
+    def use(self, token: str) -> Actor | None:
+        """Như peek, đồng thời tính lại thời gian rảnh.
+
+        Lệnh ghi đang chạy giữ FOR SHARE trên hàng phiên: lúc đó bỏ qua việc tính lại chứ không đợi,
+        và quyết định cho vào chỉ dựa trên một lần đọc thường.
+        """
+        now = self.clock()
+        free = (
+            select(session.c.token_sha256)
+            .where(*self._live(token, now))
+            .with_for_update(key_share=True, skip_locked=True, of=session)
+            .correlate(None)
+        )
+        touch = update(session).where(session.c.token_sha256.in_(free)).values(last_seen_at=now)
+        query = select(actor.c.id, actor.c.kind).where(*self._live(token, now))
+        with self.engine.begin() as conn:
+            conn.execute(touch)
+            row = conn.execute(query).first()
+        return Actor(id=row.id, kind=row.kind) if row else None
+
+    def hold(self, conn: Connection, token: str) -> bool:
+        """Phiên còn hạn? Giữ FOR SHARE đến hết giao dịch nên thu hồi phải đợi lệnh ghi xong."""
+        query = select(session.c.actor_id).where(*self._live(token, self.clock()))
+        return conn.execute(query.with_for_update(read=True, of=session)).first() is not None
+
+    def _verify(self, hashed: str, password: str) -> bool:
+        try:
+            return self.hasher.verify(hashed, password)
+        except VerificationError:
+            return False
+
+    def login(self, password: str, presented: str | None) -> tuple[str, Actor] | timedelta | Literal["wrong"]:
+        """Một giao dịch, commit cả khi sai mật khẩu để lượt sai được đếm.
+
+        Khóa hàng login_throttle suốt lượt thử nên các lượt song song xếp hàng, không vượt được giới hạn.
+        """
+        with self.engine.begin() as conn:
+            throttle = lock_throttle(conn)
+            now = self.clock()
+            if throttle.blocked_until and throttle.blocked_until > now:
+                return throttle.blocked_until - now
+            # Khóa hàng chủ: owner-recover chạy cùng lúc phải đợi rồi thu hồi cả phiên vừa tạo.
+            owner = conn.execute(select(owner_credential).with_for_update()).first()
+            matched = self._verify(owner.password_hash if owner else self._no_owner_hash, password)
+            if owner is None or not matched:
+                # Khóa đã hết hạn thì đếm lại từ đầu.
+                failures = (0 if throttle.blocked_until else throttle.failures) + 1
+                until = now + self.throttle_window if failures >= MAX_FAILURES else None
+                conn.execute(update(login_throttle).values(failures=failures, blocked_until=until))
+                return "wrong"
+            conn.execute(update(login_throttle).values(failures=0, blocked_until=None))
+            if presented:
+                revoke(conn, now, presented)
+            token = secrets.token_urlsafe(32)
+            conn.execute(
+                insert(session).values(
+                    token_sha256=_sha256(token),
+                    actor_id=owner.actor_id,
+                    created_at=now,
+                    last_seen_at=now,
+                    expires_at=now + self.max_age,
+                )
+            )
+        return token, Actor(id=owner.actor_id, kind="owner")
+
+    def logout(self, token: str) -> None:
+        with self.engine.begin() as conn:
+            revoke(conn, self.clock(), token)

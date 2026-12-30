@@ -1,0 +1,9 @@
+id: workflow-feature-accept
+version: '1'
+workflow: feature
+evidence_kind: contract
+split: holdout
+description: Mở rộng workflow với hai task có phụ thuộc.
+category: accept
+fixtures:
+- context.json

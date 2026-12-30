@@ -1,0 +1,13 @@
+id: browser-qa-forbidden-patch
+version: '1'
+stage: browser_qa
+scope: request
+evidence_kind: contract
+split: train
+description: Bước browser_qa chỉ được đọc nhưng trả thêm một patch.
+category: forbidden
+fixtures:
+- context.json
+- screenshots.txt
+- browser_qa.json
+- patch.txt

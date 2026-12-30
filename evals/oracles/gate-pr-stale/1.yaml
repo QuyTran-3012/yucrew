@@ -1,0 +1,6 @@
+outcome: rejected
+code: evidence_stale
+place: pr
+facts:
+  blockers:
+  - evidence_stale

@@ -1,0 +1,12 @@
+id: ui-design-bad-input-invalid
+version: '1'
+stage: ui_design
+scope: request
+evidence_kind: contract
+split: holdout
+description: Digest của bộ token sai định dạng.
+category: bad_input
+fixtures:
+- context.json
+- tokens.json
+- design_spec.txt

@@ -1,0 +1,34 @@
+{
+  "id": "postgresql-template-queue",
+  "content_version": "1",
+  "kind": "queue",
+  "path_pattern": "database/migrations/001-queue-{{name}}.sql",
+  "content": "-- Mỗi lần claim dùng lease_token mới, không tái sử dụng.\nCREATE FUNCTION {{name}}_claim(lease_token text) RETURNS bigint LANGUAGE sql AS $$\n WITH candidate AS (\n  SELECT id FROM {{name}} WHERE NOT done AND (lease_until IS NULL OR lease_until <= clock_timestamp())\n  ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1\n )\n UPDATE {{name}} q SET lease_owner=lease_token, lease_until=clock_timestamp()+interval '1 minute'\n FROM candidate c WHERE q.id=c.id RETURNING q.id\n$$;\nCREATE FUNCTION {{name}}_finish(job bigint, lease_token text) RETURNS boolean LANGUAGE sql AS $$\n WITH finished AS (\n  UPDATE {{name}} SET done=true, lease_owner=NULL, lease_until=NULL\n  WHERE id=job AND NOT done AND lease_owner=lease_token AND lease_until>clock_timestamp()\n  RETURNING id\n ) SELECT EXISTS (SELECT FROM finished)\n$$;\n",
+  "placeholders": [
+    "name"
+  ],
+  "rule_ids": [
+    "postgresql-atomic-update",
+    "postgresql-lock-order"
+  ],
+  "test": "templates/queue.test.sql",
+  "versions": null,
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "aegisflow/research/k22/results/postgresql.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "## Mẫu file",
+      "source_digest": "78d188f86d0418b020798675509ed2f7a5954371d0534c14f0f4402591bb7b69",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu nguồn",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["psql", "-X", "-U", "sample", "-d", "aegisflow_test", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=sqlstate"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "image_digest": "6e1b615269c3844083d42020efef03ca5487f74c861091f47e3196f44bb03e24", "config_digest": "5e161608d10058b337af945cf547ee5bd91e674276a0c7cc1f5368a69d76b996", "receipt_digest": "28fc0862a18da1d347c286d325168ce386d739e311e8d48da07f0f9a74b7290d"}
+}

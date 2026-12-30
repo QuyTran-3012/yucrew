@@ -1,0 +1,5 @@
+CREATE TABLE members (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(80) NOT NULL,
+  CONSTRAINT uq_members_name UNIQUE (name)
+);

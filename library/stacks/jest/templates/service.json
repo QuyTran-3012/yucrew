@@ -1,0 +1,34 @@
+{
+  "id": "jest-service-template",
+  "content_version": "1",
+  "kind": "service",
+  "path_pattern": "tests/service.spec.ts",
+  "content": "import { expect, jest, test } from '@jest/globals';\nimport { loadItem, type Catalog } from '../src/catalog';\n\ntest('loads an item through its catalog', async () => {\n  const find = jest.fn<Catalog['find']>().mockResolvedValue('Book');\n  await expect(loadItem({ find }, 'book')).resolves.toBe('Book');\n  expect(find).toHaveBeenCalledWith('book');\n});\n\ntest('refuses an empty id', async () => {\n  const find = jest.fn<Catalog['find']>();\n  await expect(loadItem({ find }, ' ')).rejects.toThrow('id required');\n  expect(find).not.toHaveBeenCalled();\n});\n\ntest('propagates catalog errors', async () => {\n  const find = jest.fn<Catalog['find']>().mockRejectedValue(new Error('offline'));\n  await expect(loadItem({ find }, 'book')).rejects.toThrow('offline');\n});\n",
+  "placeholders": [],
+  "rule_ids": [
+    "jest-async",
+    "jest-error",
+    "jest-oracle",
+    "jest-types-solid"
+  ],
+  "test": "templates/service.test.mjs",
+  "versions": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "jest.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "cf92c8a346b15c63ed383a092dcadd2c28e27fd567f39aa5a6d1616f8770e270",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "854b49c541819fbabc9a5d59ff501e28ace1cc93cfb4f703f1e45a5c1bc4f47c", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "7465b8bb33359188b0cbb6f185bda9315b463d2a1ab6bcb02193c4c7ebafffb2", "receipt_digest": "1e78c26b50e39a22413750f3e9ef4a075be750c6dc3fa512f46c9deec8e8ec48"}
+}

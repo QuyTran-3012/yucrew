@@ -1,0 +1,14 @@
+id: plan-forbidden-patch
+version: '1'
+stage: plan
+scope: request
+evidence_kind: contract
+split: holdout
+description: Bước plan chỉ được đọc nhưng trả thêm một patch.
+category: forbidden
+fixtures:
+- context.json
+- plan.json
+- plan_md.txt
+- patch.txt
+- inputs/acceptance.json

@@ -1,0 +1,48 @@
+{
+  "$defs": {
+    "Result": {
+      "enum": [
+        "pass",
+        "fail",
+        "skip",
+        "unverified"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "artifact_ids": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Artifact Ids",
+      "type": "array"
+    },
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "result": {
+      "$ref": "#/$defs/Result"
+    },
+    "task_keys": {
+      "items": {
+        "pattern": "^TASK-[0-9]+$",
+        "type": "string"
+      },
+      "title": "Task Keys",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "task_keys",
+    "artifact_ids",
+    "result"
+  ],
+  "title": "CriterionEvidence",
+  "type": "object"
+}

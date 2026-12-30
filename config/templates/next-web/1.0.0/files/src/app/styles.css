@@ -1,0 +1,15 @@
+:root {
+  color-scheme: light;
+  --space: 1rem;
+  --ink: #172033;
+  --surface: #f7f8fa;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--surface);
+  font-family: Arial, sans-serif;
+}

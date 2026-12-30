@@ -1,0 +1,11 @@
+id: context-pack-bad-input-invalid
+version: '1'
+stage: context_pack
+scope: request
+evidence_kind: contract
+split: holdout
+description: Danh sách file có đường dẫn ra ngoài repo.
+category: bad_input
+fixtures:
+- context.json
+- context_pack.json

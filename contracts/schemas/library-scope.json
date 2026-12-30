@@ -1,0 +1,40 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "const": ".",
+          "type": "string"
+        }
+      ],
+      "title": "Path"
+    },
+    "stack_id": {
+      "minLength": 1,
+      "title": "Stack Id",
+      "type": "string"
+    },
+    "versions": {
+      "additionalProperties": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "propertyNames": {
+        "minLength": 1
+      },
+      "title": "Versions",
+      "type": "object"
+    }
+  },
+  "required": [
+    "path",
+    "stack_id",
+    "versions"
+  ],
+  "title": "LibraryScope",
+  "type": "object"
+}

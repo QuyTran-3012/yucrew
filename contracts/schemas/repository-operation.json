@@ -1,0 +1,91 @@
+{
+  "$defs": {
+    "OperationStatus": {
+      "enum": [
+        "running",
+        "succeeded",
+        "failed",
+        "unknown"
+      ],
+      "title": "OperationStatus",
+      "type": "string"
+    },
+    "RepositoryAction": {
+      "enum": [
+        "check-access",
+        "clone",
+        "sync",
+        "disable",
+        "enable",
+        "archive"
+      ],
+      "title": "RepositoryAction",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "$ref": "#/$defs/RepositoryAction"
+    },
+    "epoch": {
+      "minimum": 0,
+      "title": "Epoch",
+      "type": "integer"
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error Code"
+    },
+    "operation_id": {
+      "minLength": 1,
+      "title": "Operation Id",
+      "type": "string"
+    },
+    "project_id": {
+      "minLength": 1,
+      "title": "Project Id",
+      "type": "string"
+    },
+    "repository_id": {
+      "minLength": 1,
+      "title": "Repository Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/OperationStatus"
+    },
+    "trace_id": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Trace Id"
+    }
+  },
+  "required": [
+    "operation_id",
+    "repository_id",
+    "project_id",
+    "action",
+    "status",
+    "epoch"
+  ],
+  "title": "RepositoryOperation",
+  "type": "object"
+}

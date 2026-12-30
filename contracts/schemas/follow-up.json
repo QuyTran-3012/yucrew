@@ -1,0 +1,23 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Title",
+      "type": "string"
+    },
+    "why": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Why",
+      "type": "string"
+    }
+  },
+  "required": [
+    "title",
+    "why"
+  ],
+  "title": "FollowUp",
+  "type": "object"
+}

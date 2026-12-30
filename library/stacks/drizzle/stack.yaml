@@ -1,0 +1,45 @@
+{
+  "id": "drizzle",
+  "content_version": "1",
+  "detector_ids": [
+    "drizzle"
+  ],
+  "requires": [
+    "typescript"
+  ],
+  "detect_packages": [
+    "drizzle-orm",
+    "drizzle-kit"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "drizzle-orm": "0.45"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "test_templates": [
+    "test_template.test.ts"
+  ],
+  "file_templates": [
+    "templates/schema.json",
+    "templates/client.json",
+    "templates/repository.json"
+  ],
+  "cases": [
+    "drizzle-transaction-client",
+    "drizzle-query-count",
+    "drizzle-unique-race",
+    "drizzle-required-column"
+  ],
+  "source_digests": {
+    "drizzle.md": "d7dc8dd4b7528dedb2c5f41a96fc322d4a0d017ac0c2e9988ce91c9da33cde82"
+  },
+  "sample_profile": "drizzle"
+}

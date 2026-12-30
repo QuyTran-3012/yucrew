@@ -1,0 +1,35 @@
+{
+  "id": "typeorm-entity-template",
+  "content_version": "1",
+  "kind": "entity",
+  "path_pattern": "src/accounts/account.entity.ts",
+  "content": "import { Check, Column, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryColumn, Unique } from 'typeorm';\nimport type { Relation } from 'typeorm';\n\n@Entity('account')\n@Unique('uq_account_external_key', ['externalKey'])\n@Check('ck_account_balance', 'balance >= 0')\nexport class Account {\n  @PrimaryColumn({ type: 'text' })\n  id!: string;\n\n  @Column({ name: 'external_key', type: 'text' })\n  externalKey!: string;\n\n  @Column({ type: 'numeric', precision: 20, scale: 2 })\n  balance!: string;\n\n  @OneToMany('Entry', (entry: Entry) => entry.account)\n  entries?: Entry[];\n}\n\n@Entity('entry')\nexport class Entry {\n  @PrimaryColumn({ type: 'text' })\n  id!: string;\n\n  @Column({ name: 'account_id', type: 'text' })\n  accountId!: string;\n\n  @ManyToOne('Account', (account: Account) => account.entries, { nullable: false })\n  @JoinColumn({ name: 'account_id', foreignKeyConstraintName: 'fk_entry_account' })\n  account?: Relation<Account>;\n}\n",
+  "placeholders": [],
+  "rule_ids": [
+    "typeorm-unique",
+    "typeorm-precision",
+    "typeorm-relations"
+  ],
+  "test": "templates/entity.test.mjs",
+  "versions": {
+    "typeorm": "1.1"
+  },
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "typeorm.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "eb2ca5ca94d97dbab030528b417e788d8f17965eb278083ad2943837a0fb4d8f",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "0fe656f4f5bf5d0b47457a8d55074eda8212d4ecadb43b41bd1b77311300763d", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "6302517605ad15013be670cceea64b6f0c8fcf64094313b559ff96169825d1bf", "receipt_digest": "e0620540de9d3c84505c7fad7d6a806645ba205f3c995c73070a1b0778bf46f2"}
+}

@@ -1,0 +1,24 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "reason": {
+      "enum": [
+        "outdated",
+        "rights"
+      ],
+      "title": "Reason",
+      "type": "string"
+    },
+    "source_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Source Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "source_digest",
+    "reason"
+  ],
+  "title": "LibraryRevocation",
+  "type": "object"
+}

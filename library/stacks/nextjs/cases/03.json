@@ -1,0 +1,52 @@
+{
+  "id": "nextjs-case-data-cache",
+  "content_version": "1",
+  "stacks": [
+    "nextjs"
+  ],
+  "versions": {
+    "next": "16.4",
+    "react": "19.3"
+  },
+  "version_independent": false,
+  "kind": "example",
+  "principles": [],
+  "title": "Tỷ giá cũ khi tải lại trang",
+  "symptom": "Nguồn đã trả tỷ giá mới nhưng trang vẫn hiện giá trước đó sau những lần tải tài liệu mới. Người xem không nhận được dữ liệu hiện tại.",
+  "cause": "connection khiến page dựng theo request nhưng fetch dùng force-cache vẫn lấy kết quả từ Data Cache. Hai chính sách này điều khiển những tầng khác nhau.",
+  "fix": "Đổi cache của phép fetch tỷ giá thành no-store để mỗi lần dựng đọc lại nguồn. Các phần dữ liệu khác có thể giữ chính sách riêng phù hợp.",
+  "before": {
+    "app/layout.tsx": "export default function Layout({ children }: { children: React.ReactNode }) {\n  return <html><body>{children}</body></html>;\n}\n",
+    "app/origin/route.ts": "import { readFile, writeFile } from 'node:fs/promises';\nconst file = '/tmp/aegis-rate-example';\nexport async function POST(request: Request) {\n  await writeFile(file, await request.text());\n  return new Response('ok');\n}\nexport async function GET() {\n  return new Response(await readFile(file, 'utf8'));\n}\n",
+    "app/rate/page.tsx": "import { connection } from 'next/server';\nexport default async function Page() {\n  await connection();\n  const response = await fetch(`http://127.0.0.1:${process.env.PORT}/origin`, { cache: 'force-cache' });\n  if (!response.ok) throw new Error('Rate unavailable');\n  return <p>{await response.text()}</p>;\n}\n"
+  },
+  "after": {
+    "app/layout.tsx": "export default function Layout({ children }: { children: React.ReactNode }) {\n  return <html><body>{children}</body></html>;\n}\n",
+    "app/origin/route.ts": "import { readFile, writeFile } from 'node:fs/promises';\nconst file = '/tmp/aegis-rate-example';\nexport async function POST(request: Request) {\n  await writeFile(file, await request.text());\n  return new Response('ok');\n}\nexport async function GET() {\n  return new Response(await readFile(file, 'utf8'));\n}\n",
+    "app/rate/page.tsx": "import { connection } from 'next/server';\nexport default async function Page() {\n  await connection();\n  const response = await fetch(`http://127.0.0.1:${process.env.PORT}/origin`, { cache: 'no-store' });\n  if (!response.ok) throw new Error('Rate unavailable');\n  return <p>{await response.text()}</p>;\n}\n"
+  },
+  "prevention": "Khi review, kiểm tra chính sách cache của từng phép đọc cần dữ liệu mới. Test production thay giá tại nguồn giữa hai request và so sánh với nội dung trang.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/03.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "lessons/02-react-nextjs/07-nextjs-app-router.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Tải mới route nhưng tỷ giá vẫn lấy bản trong Data Cache",
+      "source_digest": "15458a5706c9dffc1a98d255b49dcf91ce300b9cf11cab197d94af6b6d2c831d",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Minh họa viết lại để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "f2c8ee7b370a8670dc6fadccafb9b3b871620c5ea221858ac6b1bb470c6fef7b", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/next.cjs"], "cwd": "samples", "expected": "fresh-rate", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-30", "tool_digest": "1deeabdbc7fb167d1396bb303ad3520346fd101cb67071e454c9b65da04b72b5", "image_digest": "001c7d2454d84366705ce6e01a8ee571f5ce78494a6d6febf3ed1fe1eb912683", "config_digest": "54c21891ef8fb719c5f4f6b38a93fdda4dcd600bbd884128a8d58df754ced1cc", "receipt_digest": "29e1c86a11c9e1ca750d6c87e8c78d67dad260e5a8d7a29a761a4731f534543c"}
+}

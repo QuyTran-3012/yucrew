@@ -1,0 +1,64 @@
+[
+  {
+    "id": "postgresql-check-tenant-fk",
+    "rule_ids": [
+      "postgresql-tenant-fk"
+    ],
+    "case_ids": [],
+    "tool": "postgresql",
+    "tool_version": "17.12",
+    "tool_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "image_digest": "6e1b615269c3844083d42020efef03ca5487f74c861091f47e3196f44bb03e24",
+    "config_digest": "5e161608d10058b337af945cf547ee5bd91e674276a0c7cc1f5368a69d76b996",
+    "argv": [
+      "psql"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": false,
+    "mode": "advisory",
+    "positive": [
+      "samples/postgresql-check-tenant-fk.positive.sql"
+    ],
+    "negative": [
+      "samples/postgresql-check-tenant-fk.negative.sql"
+    ],
+    "exceptions": [
+      "samples/postgresql-check-tenant-fk.exception.sql"
+    ],
+    "receipt": "5234b9ac5b2273c240df192ae5ef923f879f970f3c7327f987cf3cf587a3576d"
+  },
+  {
+    "id": "postgresql-check-required-value",
+    "rule_ids": [
+      "postgresql-null-check"
+    ],
+    "case_ids": [],
+    "tool": "postgresql",
+    "tool_version": "17.12",
+    "tool_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "image_digest": "6e1b615269c3844083d42020efef03ca5487f74c861091f47e3196f44bb03e24",
+    "config_digest": "5e161608d10058b337af945cf547ee5bd91e674276a0c7cc1f5368a69d76b996",
+    "argv": [
+      "psql"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": false,
+    "mode": "advisory",
+    "positive": [
+      "samples/postgresql-check-required-value.positive.sql"
+    ],
+    "negative": [
+      "samples/postgresql-check-required-value.negative.sql"
+    ],
+    "exceptions": [
+      "samples/postgresql-check-required-value.exception.sql"
+    ],
+    "receipt": "cd60b36783cf547fc6a2f5f3e475c9a544f72c5237e2f7fa3490874fae9b84b4"
+  }
+]

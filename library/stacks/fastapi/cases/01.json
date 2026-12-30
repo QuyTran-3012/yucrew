@@ -1,0 +1,45 @@
+{
+  "id": "fastapi-case-response-model",
+  "content_version": "1",
+  "stacks": [
+    "fastapi"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Ghi chú nội bộ lộ ra sau khi thêm header",
+  "symptom": "Sau lần thêm header chống lưu đệm, phản hồi của người dùng có thêm trường ghi chú nội bộ, dù tài liệu API vẫn chỉ ghi tên.",
+  "cause": "Endpoint trả thẳng JSONResponse để gắn header. FastAPI gửi nguyên một Response có sẵn và bỏ qua bước lọc theo response_model.",
+  "fix": "Nhận tham số Response để gắn header và trả dữ liệu thường. FastAPI lại lọc đầu ra theo PublicUser, header vẫn được gửi.",
+  "before": {
+    "sample.py": "from typing import Annotated\n\nfrom fastapi import Depends, FastAPI\nfrom fastapi.responses import JSONResponse\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\n\nclass PublicUser(BaseModel):\n    name: str\n\n\ndef load_user() -> dict[str, str]:\n    return {\"name\": \"Lan\", \"internal_note\": \"staff\"}\n\n\n@app.get(\"/me\", response_model=PublicUser)\ndef me(user: Annotated[dict[str, str], Depends(load_user)]):\n    return JSONResponse(user, headers={\"Cache-Control\": \"no-store\"})\n"
+  },
+  "after": {
+    "sample.py": "from typing import Annotated\n\nfrom fastapi import Depends, FastAPI, Response\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\n\nclass PublicUser(BaseModel):\n    name: str\n\n\ndef load_user() -> dict[str, str]:\n    return {\"name\": \"Lan\", \"internal_note\": \"staff\"}\n\n\n@app.get(\"/me\", response_model=PublicUser)\ndef me(response: Response, user: Annotated[dict[str, str], Depends(load_user)]):\n    response.headers[\"Cache-Control\"] = \"no-store\"\n    return user\n"
+  },
+  "prevention": "Khi review, tìm các endpoint có response_model mà lại trả Response hoặc JSONResponse. Test so nguyên thân phản hồi, không chỉ kiểm trường mong đợi có mặt.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/01_test.py",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "python-fastapi.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "PYF-C06",
+      "source_digest": "baa0271e12fcfd78000f360e256446199fb8336f80464647e0846dacec1f8217",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": "cases/01_test.py::test_internal_field_stays_inside", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "8fe1dbf3436a0be4941f5af5393438bc4113659563407ec1ab43c7f831eef445", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7", "receipt_digest": "5f8cc37111b168bda4034719f8f57f563d8de7a746e7132039eb8ee5745f3308"}
+}

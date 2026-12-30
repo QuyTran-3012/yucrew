@@ -1,0 +1,45 @@
+{
+  "id": "jest",
+  "content_version": "1",
+  "detector_ids": [
+    "jest"
+  ],
+  "requires": [
+    "typescript"
+  ],
+  "detect_packages": [
+    "jest",
+    "@jest/globals"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "jest": "30.5"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test_template.spec.ts"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/service.json",
+    "templates/http.json",
+    "templates/timers.json"
+  ],
+  "cases": [
+    "jest-rejection-assertion",
+    "jest-reset-implementation",
+    "jest-timer-promise-order",
+    "jest-worker-fixture-isolation"
+  ],
+  "source_digests": {
+    "jest.md": "cf92c8a346b15c63ed383a092dcadd2c28e27fd567f39aa5a6d1616f8770e270"
+  },
+  "sample_profile": "jest"
+}

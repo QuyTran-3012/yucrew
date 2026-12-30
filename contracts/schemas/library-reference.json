@@ -1,0 +1,42 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "item_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Item Digest",
+      "type": "string"
+    },
+    "item_id": {
+      "minLength": 1,
+      "title": "Item Id",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "rule",
+        "review",
+        "check",
+        "syntax",
+        "structure",
+        "file_template",
+        "test_template",
+        "case"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "release_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Release Digest",
+      "type": "string"
+    }
+  },
+  "required": [
+    "release_digest",
+    "item_id",
+    "item_digest",
+    "kind"
+  ],
+  "title": "LibraryReference",
+  "type": "object"
+}

@@ -1,0 +1,32 @@
+{
+  "id": "nodejs-template-server",
+  "content_version": "1",
+  "kind": "server",
+  "path_pattern": "src/adapters/{{name}}-server.mjs",
+  "content": "import { createServer } from 'node:http';\n\nclass TooLarge extends Error {}\nasync function readBody(req, limit) {\n  const chunks = [];\n  let size = 0;\n  // Giữ socket để trả 413.\n  for await (const chunk of req.iterator({ destroyOnReturn: false })) {\n    size += chunk.length;\n    if (size > limit) throw new TooLarge();\n    chunks.push(chunk);\n  }\n  return Buffer.concat(chunks).toString('utf8');\n}\nexport function createService(handle, onError, { limit = 65536, deadline = 10000, shutdown = 5000 } = {}) {\n  let stopped;\n  const server = createServer(async (req, res) => {\n    const gone = new AbortController();\n    res.once('close', () => gone.abort());\n    const signal = AbortSignal.any([AbortSignal.timeout(deadline), gone.signal]);\n    const aborted = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));\n    try {\n      const work = readBody(req, limit).then((body) => handle(body, signal));\n      res.end(await Promise.race([work, aborted]));\n    } catch (error) {\n      const status = error instanceof TooLarge ? 413 : signal.aborted ? 504 : 500;\n      if (status === 500) onError(error);\n      res.writeHead(status, { connection: 'close' }).end();\n    }\n  });\n  const stop = () => stopped ??= new Promise((resolve) => {\n    const timer = setTimeout(() => server.closeAllConnections(), shutdown);\n    server.close(() => { clearTimeout(timer); resolve(); });\n  });\n  return { server, stop };\n}\n",
+  "placeholders": ["name"],
+  "rule_ids": [
+    "nodejs-abort",
+    "nodejs-shutdown"
+  ],
+  "test": "templates/server.test.mjs",
+  "versions": null,
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "aegisflow/research/k22/results/nodejs.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "f4854df72abcc12689850fa2d7a1474c7129170bc2f59a622eba7119375bea3f",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "bd1f660a4b8646e6d0045bd53ff5114561959848c963d08893f050ed1843e35d", "receipt_digest": "52df76695e6b6881adef5200a3ab6a534f4f65d7409bfe17b0b89ad0e80e945e"}
+}

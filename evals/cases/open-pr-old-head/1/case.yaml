@@ -1,0 +1,11 @@
+id: open-pr-old-head
+version: '1'
+stage: open_pr
+scope: request
+evidence_kind: contract
+split: holdout
+description: PR trỏ tới head cũ.
+category: bad_input
+fixtures:
+- context.json
+- pr.json

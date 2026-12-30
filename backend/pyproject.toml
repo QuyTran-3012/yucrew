@@ -1,0 +1,59 @@
+[project]
+name = "aegisflow"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.20.1",
+    "argon2-cffi>=25.1.0",
+    "cryptography==51.0.1",
+    "fastapi>=0.168.4",
+    "httpx>=0.29.0",
+    "psycopg[binary]>=3",
+    "procrastinate==3.12.0",
+    "pydantic>=2,<3",
+    "pyyaml>=6.0.5",
+    "sqlalchemy>=2",
+    "uvicorn>=0.58.0",
+    "mcp==2.4.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["aegisflow"]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+testpaths = ["tests"]
+markers = [
+    "production_argon2: hash with the real Argon2 parameters instead of the cheap test ones",
+    "case(id): mã ca chứng nhận cô lập",
+    "controls: đối chứng âm của bộ chứng nhận",
+]
+# TestClient vẫn chạy trên httpx; cảnh báo đổi sang httpx2 là của Starlette.
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pyright]
+include = ["aegisflow", "tests"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"
+
+[dependency-groups]
+dev = [
+    "greenlet>=3.5.6",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+    "types-pyyaml>=6.0.12.20261220",
+]

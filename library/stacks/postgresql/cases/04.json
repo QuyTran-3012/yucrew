@@ -1,0 +1,45 @@
+{
+  "id": "postgresql-case-lost-stock-update",
+  "content_version": "1",
+  "stacks": [
+    "postgresql"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Hai lượt đặt hàng cùng thành công nhưng tồn kho chỉ giảm một",
+  "symptom": "Hai lượt đặt đều ghi thành công nhưng tồn kho chỉ giảm một đơn vị. Số hàng còn lại không phản ánh đủ hai lượt đã xử lý.",
+  "cause": "Hai lượt đọc cùng số cũ rồi mỗi lượt ghi lại một giá trị tuyệt đối đã tính. Khóa khi ghi không tính lại giá trị ứng dụng gửi.",
+  "fix": "Đưa phép trừ và điều kiện còn hàng vào cùng UPDATE trên dòng hiện tại. Kết quả trả về cho biết lượt đặt có giữ được hàng hay không.",
+  "before": {
+    "schema.sql": "CREATE TABLE inventory (\n id integer PRIMARY KEY,\n stock integer NOT NULL CHECK (stock >= 0)\n);\n\nCREATE FUNCTION reserve_item(item integer, observed integer)\nRETURNS integer LANGUAGE plpgsql AS $$\nDECLARE remaining integer;\nBEGIN\n UPDATE inventory SET stock = observed - 1\n WHERE id = item AND observed > 0\n RETURNING stock INTO remaining;\n RETURN remaining;\nEND\n$$;\n"
+  },
+  "after": {
+    "schema.sql": "CREATE TABLE inventory (\n id integer PRIMARY KEY,\n stock integer NOT NULL CHECK (stock >= 0)\n);\n\nCREATE FUNCTION reserve_item(item integer, observed integer)\nRETURNS integer LANGUAGE plpgsql AS $$\nDECLARE remaining integer;\nBEGIN\n UPDATE inventory SET stock = stock - 1\n WHERE id = item AND stock > 0\n RETURNING stock INTO remaining;\n RETURN remaining;\nEND\n$$;\n"
+  },
+  "prevention": "Khi review hãy tìm phép đọc rồi ghi giá trị tính sẵn. Test mô phỏng tuần tự hai lượt đọc trước hai lượt ghi và kiểm tra tồn cuối; đây không phải race thật.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/04.test.sql",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "lessons/05-database-search/03-transaction-mvcc.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "### Case: Hai lượt đặt hàng cùng thành công nhưng tồn kho chỉ giảm một",
+      "source_digest": "5870328f948fbc8c33f3e0140c1692d00c8f676853c290d216e8c6791f42f62d",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu nguồn",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["psql", "-X", "-U", "sample", "-d", "aegisflow_test", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=sqlstate"], "cwd": "samples", "expected": "Z0001", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "image_digest": "6e1b615269c3844083d42020efef03ca5487f74c861091f47e3196f44bb03e24", "config_digest": "5e161608d10058b337af945cf547ee5bd91e674276a0c7cc1f5368a69d76b996", "receipt_digest": "2a331ced01935f30219788e0a4e9820dd09b8fc8ca7f7302fa7828f08eb1196d"}
+}

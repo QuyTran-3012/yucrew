@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "Ratio": {
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "actual_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Actual Sha256",
+      "type": "string"
+    },
+    "allowed": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Allowed"
+    },
+    "comparison_key": {
+      "minLength": 1,
+      "title": "Comparison Key",
+      "type": "string"
+    },
+    "different": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Different"
+    },
+    "expected_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Expected Sha256",
+      "type": "string"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "ratio": {
+      "$ref": "#/$defs/Ratio"
+    }
+  },
+  "required": [
+    "comparison_key",
+    "actual_sha256",
+    "expected_sha256",
+    "ratio",
+    "passed"
+  ],
+  "title": "VisualDiff",
+  "type": "object"
+}

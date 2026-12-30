@@ -1,0 +1,49 @@
+{
+  "id": "playwright-shared-record",
+  "content_version": "1",
+  "stacks": [
+    "playwright"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Dữ liệu biến mất khi chạy chung",
+  "symptom": "Test đọc bản ghi thất bại khi chạy cùng test dọn dữ liệu.",
+  "cause": "Hai test dùng cùng không gian dữ liệu và test dọn xóa bản ghi test còn lại.",
+  "fix": "Dùng không gian riêng cho bản ghi cần đọc để thao tác dọn không xóa nó.",
+  "before": {
+    "owner.spec.ts": "import { test, expect } from '@playwright/test';\n\ntest('reads its record', async ({ request }) => {\n  const base = `http://127.0.0.1:${process.env.SAMPLE_PORT}`;\n  const space = 'shared';\n  await request.post(`${base}/seed?space=${space}`);\n  await request.get(`${base}/cleaned`);\n  const response = await request.get(`${base}/record?space=${space}`);\n  expect(await response.text()).toBe('present');\n});\n",
+    "cleanup.spec.ts": "import { test, expect } from '@playwright/test';\n\ntest('cleans its record', async ({ request }) => {\n  const base = `http://127.0.0.1:${process.env.SAMPLE_PORT}`;\n  await request.get(`${base}/seeded`);\n  const response = await request.delete(`${base}/cleanup?space=shared`);\n  expect(response.ok()).toBe(true);\n});\n",
+    "playwright.options.json": "{\"workers\":2}\n"
+  },
+  "after": {
+    "owner.spec.ts": "import { test, expect } from '@playwright/test';\n\ntest('reads its record', async ({ request }) => {\n  const base = `http://127.0.0.1:${process.env.SAMPLE_PORT}`;\n  const space = 'owner';\n  await request.post(`${base}/seed?space=${space}`);\n  await request.get(`${base}/cleaned`);\n  const response = await request.get(`${base}/record?space=${space}`);\n  expect(await response.text()).toBe('present');\n});\n",
+    "cleanup.spec.ts": "import { test, expect } from '@playwright/test';\n\ntest('cleans its record', async ({ request }) => {\n  const base = `http://127.0.0.1:${process.env.SAMPLE_PORT}`;\n  await request.get(`${base}/seeded`);\n  const response = await request.delete(`${base}/cleanup?space=shared`);\n  expect(response.ok()).toBe(true);\n});\n",
+    "playwright.options.json": "{\"workers\":2}\n"
+  },
+  "prevention": "Khi review, kiểm tra phạm vi tạo và xóa dữ liệu từng test. Chạy hai spec với server điều phối để bắt việc xóa chéo.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/03.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "playwright.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "PW-C03 — Một test dọn dữ liệu của test khác",
+      "source_digest": "84ba7ecf20fc73217a0d43dd8419883d0b82098636a3828423757acf3eb6098f",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "f2c8ee7b370a8670dc6fadccafb9b3b871620c5ea221858ac6b1bb470c6fef7b", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": "cases/03.test.mjs::records-survive", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-30", "tool_digest": "27c4e9bbb9e936b905291c8cee8da09a3aa5d42d318efaf54b23a91576301a86", "image_digest": "001c7d2454d84366705ce6e01a8ee571f5ce78494a6d6febf3ed1fe1eb912683", "config_digest": "6386715651f8332562ef4238272612930dff2fc331be10058663bcbf217b35c6", "receipt_digest": "1a8d47d551f0337bac951ec4776bd1edde2e201365f580c4da278c90942fc3ec"}
+}

@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "FollowUp": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Title",
+          "type": "string"
+        },
+        "why": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "why"
+      ],
+      "title": "FollowUp",
+      "type": "object"
+    },
+    "MustFix": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/RepoPath"
+        },
+        "fix": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Fix",
+          "type": "string"
+        },
+        "problem": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Problem",
+          "type": "string"
+        },
+        "task_key": {
+          "pattern": "^TASK-[0-9]+$",
+          "title": "Task Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_key",
+        "file",
+        "problem",
+        "fix"
+      ],
+      "title": "MustFix",
+      "type": "object"
+    },
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "follow_up": {
+      "items": {
+        "$ref": "#/$defs/FollowUp"
+      },
+      "title": "Follow Up",
+      "type": "array"
+    },
+    "must_fix": {
+      "items": {
+        "$ref": "#/$defs/MustFix"
+      },
+      "title": "Must Fix",
+      "type": "array"
+    },
+    "verdict": {
+      "enum": [
+        "approve",
+        "changes"
+      ],
+      "title": "Verdict",
+      "type": "string"
+    }
+  },
+  "required": [
+    "verdict",
+    "must_fix",
+    "follow_up"
+  ],
+  "title": "Review",
+  "type": "object"
+}

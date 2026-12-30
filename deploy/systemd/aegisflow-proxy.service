@@ -1,0 +1,14 @@
+[Unit]
+Description=AegisFlow proxy
+After=docker.service aegisflow-api.service aegisflow-web.service
+Wants=docker.service aegisflow-api.service aegisflow-web.service
+
+[Service]
+# File chạy của Caddy mang quyền NET_BIND_SERVICE: thiếu quyền này kernel từ chối exec.
+ExecStart=/usr/bin/docker run --rm --name aegisflow-proxy --network host --read-only --cap-drop ALL --cap-add NET_BIND_SERVICE --tmpfs /config -v /opt/aegisflow/deploy/Caddyfile:/etc/caddy/Caddyfile:ro -v aegisflow-caddy-data:/data caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+ExecStop=/usr/bin/docker stop aegisflow-proxy
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

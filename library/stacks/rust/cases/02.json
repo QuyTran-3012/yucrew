@@ -1,0 +1,45 @@
+{
+  "id": "rust-case-cancelled-collection",
+  "content_version": "1",
+  "stacks": [
+    "rust"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Đơn hàng mất khi yêu cầu gửi lô sớm",
+  "symptom": "Khi bấm gửi ngay, lô gửi đi rỗng và vài đơn vừa nhận không còn ở đâu: không trong lô, không trong hàng đợi.",
+  "cause": "`select!` hủy nhánh thua. Nhánh gom lô đã lấy đơn khỏi kênh nhưng giữ trong biến cục bộ, nên khi tín hiệu gửi sớm thắng, biến đó bị hủy cùng các đơn. Từng lệnh `recv` hủy được an toàn, còn cả vòng gom thì không.",
+  "fix": "Giữ phần đang gom trong `Batcher`, ngoài nhánh có thể bị hủy. Nhánh nào thắng thì hàm cũng trả đúng những đơn đã lấy.",
+  "before": {
+    "src/batch.rs": "use tokio::sync::{Notify, mpsc};\n\npub struct Batcher {\n    orders: mpsc::Receiver<u32>,\n    size: usize,\n}\n\nimpl Batcher {\n    pub fn new(orders: mpsc::Receiver<u32>, size: usize) -> Self {\n        Self { orders, size }\n    }\n\n    /// Trả lô đầy, hoặc phần đang có khi `flush` báo hay kênh đóng.\n    pub async fn next_batch(&mut self, flush: &Notify) -> Vec<u32> {\n        tokio::select! {\n            batch = self.fill() => batch,\n            _ = flush.notified() => Vec::new(),\n        }\n    }\n\n    async fn fill(&mut self) -> Vec<u32> {\n        let mut batch = Vec::with_capacity(self.size);\n        while batch.len() < self.size {\n            match self.orders.recv().await {\n                Some(order) => batch.push(order),\n                None => break,\n            }\n        }\n        batch\n    }\n}\n"
+  },
+  "after": {
+    "src/batch.rs": "use tokio::sync::{Notify, mpsc};\n\npub struct Batcher {\n    orders: mpsc::Receiver<u32>,\n    size: usize,\n    pending: Vec<u32>,\n}\n\nimpl Batcher {\n    pub fn new(orders: mpsc::Receiver<u32>, size: usize) -> Self {\n        Self { orders, size, pending: Vec::new() }\n    }\n\n    /// Trả lô đầy, hoặc phần đang có khi `flush` báo hay kênh đóng.\n    pub async fn next_batch(&mut self, flush: &Notify) -> Vec<u32> {\n        tokio::select! {\n            _ = self.fill() => {}\n            _ = flush.notified() => {}\n        }\n        std::mem::take(&mut self.pending)\n    }\n\n    async fn fill(&mut self) {\n        while self.pending.len() < self.size {\n            match self.orders.recv().await {\n                Some(order) => self.pending.push(order),\n                None => break,\n            }\n        }\n    }\n}\n"
+  },
+  "prevention": "Khi review, với mỗi nhánh của `select!` hay `timeout`, hỏi dữ liệu nào đã lấy ra mà chỉ nằm trong biến cục bộ qua một `await`. Test báo dừng đúng lúc kênh vừa cạn rồi đếm đủ số đơn.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/02.test.rs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "rust.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "RS-C04 — Primitive cancel-safe nhưng composition mất dữ liệu",
+      "source_digest": "c89f8a1d1fbb2447a4aaef2fade4ca0a2844b36ebd5a45cdfea7c4fd94eced40",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết cho sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["cargo", "test", "--offline", "--frozen", "--no-run", "--message-format=json"], "cwd": "build/app", "expected": "cases/02.test.rs::flush_returns_the_orders_already_taken", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "d0893dd9991ac8fd849c5b89ba529915c1b2ff57d98f16b7fc56a5e6a5532078", "image_digest": "47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a", "config_digest": "def82385587a045dddfcc099df87bec9871b3239e353fe8f0986d6cff7376eaa", "receipt_digest": "fa73c504a7cb1b58b7cedac50bd39fbf380adec7d84f635c0dc4c5d2536de4ef"}
+}

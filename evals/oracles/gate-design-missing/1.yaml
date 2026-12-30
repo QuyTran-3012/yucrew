@@ -1,0 +1,6 @@
+outcome: rejected
+code: design_check_required
+place: design
+facts:
+  blockers:
+  - design_check_required

@@ -1,0 +1,41 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "content": {
+      "title": "Content",
+      "type": "string"
+    },
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest",
+      "type": "string"
+    },
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "rule",
+        "review",
+        "check",
+        "syntax",
+        "structure",
+        "file_template",
+        "test_template",
+        "case"
+      ],
+      "title": "Kind",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "kind",
+    "content",
+    "digest"
+  ],
+  "title": "LibraryItem",
+  "type": "object"
+}

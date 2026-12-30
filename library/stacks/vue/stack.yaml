@@ -1,0 +1,49 @@
+{
+  "id": "vue",
+  "content_version": "1",
+  "detector_ids": [
+    "vue3"
+  ],
+  "requires": [
+    "typescript"
+  ],
+  "detect_packages": [
+    "vue"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "vue": "3.5"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test-template.test.mjs"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/component.json",
+    "templates/composable.json",
+    "templates/form.json",
+    "templates/adapter.json"
+  ],
+  "cases": [
+    "vue-reactive-fee",
+    "vue-post-flush-row",
+    "vue-late-watch-owner",
+    "vue-forward-confirm"
+  ],
+  "source_digests": {
+    "aegisflow/research/k22/results/vue.md": "3cc5640e8285910f8cfcd6ad775d7394a6184ff91a867340fbb70893cf1e6ed2",
+    "lessons/03-vue-angular/01-vue-reactivity.md": "96ea3c51297ec7cc29c4738e316ff8c734bcdb326044acbe8ece0a2cd6e7e14a",
+    "lessons/03-vue-angular/02-vue-composition-api.md": "c86b7513ff05567a7477d2a5c3a44ca60ba408d1d26f384ea09eec59d88cdc22",
+    "lessons/03-vue-angular/03-vuex-vuetify.md": "48a8a39aefd9eb2bede654f94346a32172c153d6f38aac9374e7e3bd52e80214",
+    "rules/topics/frontend.md": "d6842ef1debadf5068f0620358caccabc4924caebb839501ffa76e4eda97a59a"
+  },
+  "sample_profile": "vue"
+}

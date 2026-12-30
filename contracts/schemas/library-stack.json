@@ -1,0 +1,190 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "cases": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "title": "Cases",
+      "type": "array"
+    },
+    "checks_path": {
+      "title": "Checks Path",
+      "type": "string"
+    },
+    "content_version": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Content Version",
+      "type": "string"
+    },
+    "detect_packages": {
+      "items": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "title": "Detect Packages",
+      "type": "array"
+    },
+    "detector_ids": {
+      "items": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "title": "Detector Ids",
+      "type": "array"
+    },
+    "file_templates": {
+      "anyOf": [
+        {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 256,
+          "minItems": 0,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "File Templates"
+    },
+    "id": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "requires": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "title": "Requires",
+      "type": "array"
+    },
+    "review_path": {
+      "title": "Review Path",
+      "type": "string"
+    },
+    "rule_paths": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "title": "Rule Paths",
+      "type": "array"
+    },
+    "sample_profile": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Sample Profile",
+      "type": "string"
+    },
+    "scopes": {
+      "items": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "title": "Scopes",
+      "type": "array"
+    },
+    "source_digests": {
+      "additionalProperties": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+      },
+      "maxLength": 256,
+      "minLength": 0,
+      "propertyNames": {
+        "minLength": 1
+      },
+      "title": "Source Digests",
+      "type": "object"
+    },
+    "structure_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Structure Path"
+    },
+    "supports": {
+      "additionalProperties": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxLength": 256,
+      "minLength": 0,
+      "propertyNames": {
+        "minLength": 1
+      },
+      "title": "Supports",
+      "type": "object"
+    },
+    "syntax_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Syntax Path"
+    },
+    "test_templates": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 256,
+      "minItems": 0,
+      "title": "Test Templates",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "content_version",
+    "detector_ids",
+    "requires",
+    "detect_packages",
+    "scopes",
+    "supports",
+    "rule_paths",
+    "review_path",
+    "checks_path",
+    "test_templates",
+    "cases",
+    "source_digests",
+    "sample_profile"
+  ],
+  "title": "LibraryStack",
+  "type": "object"
+}

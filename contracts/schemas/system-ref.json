@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "SystemKind": {
+      "enum": [
+        "approval",
+        "merge_receipt",
+        "checkpoint"
+      ],
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Digest",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/SystemKind"
+    },
+    "project_id": {
+      "minLength": 1,
+      "title": "Project Id",
+      "type": "string"
+    },
+    "record_id": {
+      "minLength": 1,
+      "title": "Record Id",
+      "type": "string"
+    },
+    "request_id": {
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "stage_run_id": {
+      "minLength": 1,
+      "title": "Stage Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "record_id",
+    "project_id",
+    "request_id",
+    "stage_run_id",
+    "revision",
+    "digest"
+  ],
+  "title": "SystemRef",
+  "type": "object"
+}

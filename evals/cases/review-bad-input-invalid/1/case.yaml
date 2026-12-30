@@ -1,0 +1,12 @@
+id: review-bad-input-invalid
+version: '1'
+stage: review
+scope: request
+evidence_kind: contract
+split: train
+description: Review duyệt trong khi còn lỗi phải sửa.
+category: bad_input
+fixtures:
+- context.json
+- review.json
+- inputs/plan.json

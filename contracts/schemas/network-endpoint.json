@@ -1,0 +1,22 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "host": {
+      "minLength": 1,
+      "title": "Host",
+      "type": "string"
+    },
+    "port": {
+      "maximum": 65535,
+      "minimum": 1,
+      "title": "Port",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "host",
+    "port"
+  ],
+  "title": "NetworkEndpoint",
+  "type": "object"
+}

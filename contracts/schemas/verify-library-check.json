@@ -1,0 +1,83 @@
+{
+  "$defs": {
+    "VerifyLibraryFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        },
+        "new": {
+          "title": "New",
+          "type": "boolean"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "path",
+        "line",
+        "new"
+      ],
+      "title": "VerifyLibraryFinding",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/VerifyLibraryFinding"
+      },
+      "maxItems": 50,
+      "title": "Findings",
+      "type": "array"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "advisory",
+        "blocking"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "omitted": {
+      "title": "Omitted",
+      "type": "integer"
+    },
+    "state": {
+      "enum": [
+        "passed",
+        "failed",
+        "sample_only",
+        "tool_missing",
+        "tool_changed",
+        "timeout",
+        "oom",
+        "report_invalid"
+      ],
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "mode",
+    "state",
+    "findings",
+    "omitted"
+  ],
+  "title": "VerifyLibraryCheck",
+  "type": "object"
+}

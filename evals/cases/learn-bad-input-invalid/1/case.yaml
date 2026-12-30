@@ -1,0 +1,11 @@
+id: learn-bad-input-invalid
+version: '1'
+stage: learn
+scope: request
+evidence_kind: contract
+split: train
+description: Bài học có phạm vi không tồn tại. Chưa có lượt chạy thật nào của bước này.
+category: bad_input
+fixtures:
+- context.json
+- lessons.json

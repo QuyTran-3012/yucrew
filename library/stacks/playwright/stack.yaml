@@ -1,0 +1,44 @@
+{
+  "id": "playwright",
+  "content_version": "1",
+  "detector_ids": [
+    "playwright"
+  ],
+  "requires": [
+    "typescript"
+  ],
+  "detect_packages": [
+    "@playwright/test"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "playwright": "1.64"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test_template.spec.ts"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/fixture.json",
+    "templates/page-object.json",
+    "templates/auth.json"
+  ],
+  "cases": [
+    "playwright-status-snapshot",
+    "playwright-conditional-oracle",
+    "playwright-shared-record",
+    "playwright-unused-mock"
+  ],
+  "source_digests": {
+    "playwright.md": "84ba7ecf20fc73217a0d43dd8419883d0b82098636a3828423757acf3eb6098f"
+  },
+  "sample_profile": "playwright"
+}

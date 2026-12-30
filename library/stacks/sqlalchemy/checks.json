@@ -1,0 +1,34 @@
+[
+  {
+    "id": "sqlalchemy-check-built-sql",
+    "rule_ids": [
+      "sqlalchemy-sql-input"
+    ],
+    "case_ids": [],
+    "tool": "ruff",
+    "tool_version": "0.17.8",
+    "tool_digest": "3135575cef600e535b501672f0a732a3b751a87479c19f171b9dcdab6af5cc9f",
+    "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a",
+    "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7",
+    "argv": [
+      "ruff",
+      "check"
+    ],
+    "cwd": "samples",
+    "timeout_s": 60,
+    "memory_mb": 512,
+    "scope": "code",
+    "baseline_allowed": false,
+    "mode": "advisory",
+    "positive": [
+      "samples/sqlalchemy-check-built-sql.positive.py"
+    ],
+    "negative": [
+      "samples/sqlalchemy-check-built-sql.negative.py"
+    ],
+    "exceptions": [
+      "samples/sqlalchemy-check-built-sql.exception.py"
+    ],
+    "receipt": "0173c4c1d8c7005b58d1f29f04952f2a7c8371e9e7d912fbd16ca89d86cc8ea9"
+  }
+]

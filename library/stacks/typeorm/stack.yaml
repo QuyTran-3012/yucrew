@@ -1,0 +1,45 @@
+{
+  "id": "typeorm",
+  "content_version": "1",
+  "detector_ids": [
+    "typeorm"
+  ],
+  "requires": [
+    "typescript"
+  ],
+  "detect_packages": [
+    "typeorm",
+    "@nestjs/typeorm"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "typeorm": "1.1"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test_template.test.ts"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/entity.json",
+    "templates/data-source.json",
+    "templates/migration.json"
+  ],
+  "cases": [
+    "typeorm-transaction-repository",
+    "typeorm-relation-queries",
+    "typeorm-unique-race",
+    "typeorm-migration-preserves-data"
+  ],
+  "source_digests": {
+    "typeorm.md": "eb2ca5ca94d97dbab030528b417e788d8f17965eb278083ad2943837a0fb4d8f"
+  },
+  "sample_profile": "typeorm"
+}

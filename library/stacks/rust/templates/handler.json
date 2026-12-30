@@ -1,0 +1,32 @@
+{
+  "id": "rust-handler-template",
+  "path_pattern": "src/handler.rs",
+  "content": "use std::{fmt::Debug, future::Future, sync::Arc};\n\nuse axum::{\n    Router,\n    extract::{Path, State},\n    http::StatusCode,\n    routing::get,\n};\n\npub trait ItemStore: Send + Sync + 'static {\n    type Error: Debug + Send;\n\n    fn find_name(&self, id: u64) -> impl Future<Output = Result<Option<String>, Self::Error>> + Send;\n}\n\npub fn router<S: ItemStore>(store: Arc<S>) -> Router {\n    Router::new()\n        .route(\"/items/{id}\", get(item_name::<S>))\n        .with_state(store)\n}\n\nasync fn item_name<S: ItemStore>(\n    State(store): State<Arc<S>>,\n    Path(id): Path<u64>,\n) -> Result<String, (StatusCode, &'static str)> {\n    match store.find_name(id).await {\n        Ok(Some(name)) => Ok(name),\n        Ok(None) => Err((StatusCode::NOT_FOUND, \"item not found\")),\n        Err(error) => {\n            // Chi tiết chỉ vào log của máy chủ, không vào phản hồi.\n            eprintln!(\"could not read item {id}: {error:?}\");\n            Err((StatusCode::INTERNAL_SERVER_ERROR, \"internal error\"))\n        }\n    }\n}\n",
+  "placeholders": [],
+  "test": "templates/handler.test.rs",
+  "content_version": "1",
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "rust.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "c89f8a1d1fbb2447a4aaef2fade4ca0a2844b36ebd5a45cdfea7c4fd94eced40",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["cargo", "test", "--offline", "--frozen", "--no-run", "--message-format=json"], "cwd": "build/app", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "d0893dd9991ac8fd849c5b89ba529915c1b2ff57d98f16b7fc56a5e6a5532078", "image_digest": "47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a", "config_digest": "def82385587a045dddfcc099df87bec9871b3239e353fe8f0986d6cff7376eaa", "receipt_digest": "c15110a9564bf628d3c72ca89060127a71a9fdb12441fcf2ddf1ade38f4cc99a"},
+  "kind": "handler",
+  "rule_ids": [
+    "rust-solid",
+    "rust-data"
+  ],
+  "versions": null
+}

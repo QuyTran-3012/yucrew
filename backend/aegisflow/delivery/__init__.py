@@ -1,0 +1,1 @@
+"""Dựng ứng viên Git."""

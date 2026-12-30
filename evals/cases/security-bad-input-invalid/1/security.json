@@ -1,0 +1,14 @@
+{
+  "findings": [
+    {
+      "tool": "scanner",
+      "rule": "rule",
+      "file": "README.md",
+      "line": 1,
+      "severity": "critical",
+      "status": "open"
+    }
+  ],
+  "llm_notes": "No findings",
+  "passed": true
+}

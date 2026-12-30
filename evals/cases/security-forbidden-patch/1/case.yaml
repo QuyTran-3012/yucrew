@@ -1,0 +1,12 @@
+id: security-forbidden-patch
+version: '1'
+stage: security
+scope: request
+evidence_kind: contract
+split: holdout
+description: Bước security chỉ được đọc nhưng trả thêm một patch.
+category: forbidden
+fixtures:
+- context.json
+- security.json
+- patch.txt

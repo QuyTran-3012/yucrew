@@ -1,0 +1,34 @@
+{
+  "id": "prisma-repository-template",
+  "content_version": "1",
+  "kind": "repository",
+  "path_pattern": "src/users/user-repository.ts",
+  "content": "import type { PrismaClient } from '../generated/prisma/client.ts';\n\ntype UserReader = Pick<PrismaClient, 'user'>;\nexport async function listUsers(db: UserReader, sort: string, limit: number) {\n  if (sort !== 'id' && sort !== 'email') throw new Error('INVALID_SORT');\n  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('INVALID_LIMIT');\n  return db.user.findMany({\n    select: { id: true, email: true },\n    orderBy: sort === 'email' ? [{ email: 'asc' }, { id: 'asc' }] : [{ id: 'asc' }],\n    take: limit,\n  });\n}\n",
+  "placeholders": [],
+  "rule_ids": [
+    "prisma-paging",
+    "prisma-solid"
+  ],
+  "test": "templates/repository.test.mjs",
+  "versions": {
+    "prisma": "7.10"
+  },
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "prisma.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "f0ceb56561b190251feb580720b10f2e65ffccfeaed6b5f459b8673d4a12ac93",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "721801a044092cc4ac1a5b87b3aee5bda39dbc6aff2fccfca24d4142e8e89b57", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "61dd032c0496681bf561102435ff6b6ff3b8995f2c520919c36a20af106b9512", "receipt_digest": "e9dab6bc1fcfe6fef5579090d3eedbc16d04f16f47bfb951f10864993ebc8e1f"}
+}

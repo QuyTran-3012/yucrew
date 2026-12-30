@@ -1,0 +1,17 @@
+[Unit]
+Description=AegisFlow retention
+After=aegisflow-db.service
+Wants=aegisflow-db.service
+
+[Service]
+Type=oneshot
+User=aegisflow-worker
+Group=aegisflow
+WorkingDirectory=/opt/aegisflow
+EnvironmentFile=/etc/aegisflow/worker.env
+ExecStart=/opt/aegisflow/backend/.venv/bin/python -m aegisflow.admin.cli retention
+ReadWritePaths=/var/lib/aegisflow/artifacts
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true

@@ -1,0 +1,30 @@
+{
+  "$defs": {
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "comparison_key": {
+      "minLength": 1,
+      "title": "Comparison Key",
+      "type": "string"
+    },
+    "path": {
+      "$ref": "#/$defs/RepoPath"
+    },
+    "sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "comparison_key",
+    "path",
+    "sha256"
+  ],
+  "title": "Screenshot",
+  "type": "object"
+}

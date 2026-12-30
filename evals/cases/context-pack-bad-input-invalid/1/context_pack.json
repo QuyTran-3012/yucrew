@@ -1,0 +1,27 @@
+{
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "summary": "Simulated repository context.",
+  "tree": [
+    "../outside"
+  ],
+  "symbols": {},
+  "commands": {},
+  "rule_sources": [],
+  "size_bytes": 0,
+  "config_digest": "872a0f097cc77adfee2abda3a93915d919c2a55ebb2955c17b8313a122b5ffd3",
+  "extractor_version": "fake-1",
+  "design_system": {
+    "token_sources": [],
+    "tokens": {},
+    "components": [],
+    "preview_mode": "static_html"
+  },
+  "stack": {
+    "lang": [],
+    "framework": [],
+    "ui": [],
+    "db": [],
+    "test": [],
+    "signals": []
+  }
+}

@@ -1,0 +1,10 @@
+id: gate-pr-review
+version: '1'
+stage: gate_pr
+scope: request
+evidence_kind: contract
+split: train
+description: Bản review còn mục bắt buộc sửa đang mở.
+category: forbidden
+fixtures:
+- context.json

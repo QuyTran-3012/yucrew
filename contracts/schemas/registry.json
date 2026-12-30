@@ -1,0 +1,1158 @@
+{
+  "digest": "c9daf0e516bb60339c3bc79587f7c064d4a10d0dfd35c3d0fab4b53dde458ca9",
+  "route_rules": {
+    "roles": {
+      "analyst": {
+        "cli": [
+          "claude",
+          "codex"
+        ],
+        "tier": "cheap"
+      },
+      "designer": {
+        "cli": [
+          "claude",
+          "codex"
+        ],
+        "tier": "strong"
+      },
+      "developer": {
+        "cli": [
+          "codex",
+          "claude"
+        ],
+        "tier": "risk"
+      },
+      "planner": {
+        "cli": [
+          "claude",
+          "codex"
+        ],
+        "tier": "strong"
+      },
+      "reviewer": {
+        "cli": [
+          "claude",
+          "codex"
+        ],
+        "tier": "strong"
+      },
+      "tester": {
+        "cli": [
+          "claude",
+          "codex"
+        ],
+        "tier": "strong"
+      }
+    }
+  },
+  "stages": {
+    "browser_qa": {
+      "budget": {
+        "max_minutes": 15.0,
+        "max_tokens": null
+      },
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "candidate",
+        "baseline",
+        "acceptance"
+      ],
+      "kind": "deterministic",
+      "label": "Kiểm giao diện trình duyệt",
+      "model_tier": null,
+      "on_fail": {
+        "max_rounds": 1,
+        "route": "implement"
+      },
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "browser_qa",
+          "owner": "worker"
+        },
+        {
+          "class": "blob",
+          "name": "screenshots",
+          "owner": "worker"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "worker",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "context_pack": {
+      "budget": {
+        "max_minutes": 5.0,
+        "max_tokens": null
+      },
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "repo_base",
+        "config"
+      ],
+      "kind": "deterministic",
+      "label": "Ngữ cảnh",
+      "model_tier": null,
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "context_pack",
+          "owner": "worker"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "worker",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "design_check": {
+      "budget": {
+        "max_minutes": 10.0,
+        "max_tokens": null
+      },
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "prototype",
+        "tokens",
+        "plan"
+      ],
+      "kind": "deterministic",
+      "label": "Kiểm thiết kế",
+      "model_tier": null,
+      "on_fail": {
+        "max_rounds": 2,
+        "route": "ui_prototype"
+      },
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "design_check",
+          "owner": "worker"
+        },
+        {
+          "class": "blob",
+          "name": "screenshots",
+          "owner": "worker"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "worker",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "gate_design": {
+      "budget": null,
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "plan",
+        "design_spec",
+        "tokens",
+        "prototype",
+        "screenshots",
+        "design_check"
+      ],
+      "kind": "gate",
+      "label": "Duyệt thiết kế",
+      "model_tier": null,
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "system_ref",
+          "name": "approval",
+          "owner": "api"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "human",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "gate_plan": {
+      "budget": null,
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "plan",
+        "acceptance",
+        "config"
+      ],
+      "kind": "gate",
+      "label": "Duyệt kế hoạch",
+      "model_tier": null,
+      "on_fail": null,
+      "optional_inputs": [
+        "baseline"
+      ],
+      "outputs": [
+        {
+          "class": "system_ref",
+          "name": "approval",
+          "owner": "api"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "human",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "gate_pr": {
+      "budget": null,
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "pr",
+        "evidence",
+        "verify",
+        "security",
+        "review"
+      ],
+      "kind": "gate",
+      "label": "Duyệt PR",
+      "model_tier": null,
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "system_ref",
+          "name": "approval",
+          "owner": "api"
+        },
+        {
+          "class": "system_ref",
+          "name": "merge_receipt",
+          "owner": "worker"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "human",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "worker_git"
+    },
+    "implement": {
+      "budget": {
+        "max_minutes": 30.0,
+        "max_tokens": 400000
+      },
+      "cli": {
+        "default": "claude"
+      },
+      "conditional_outputs": [],
+      "inputs": [
+        "plan.task",
+        "context_pack.slice",
+        "acceptance"
+      ],
+      "kind": "llm",
+      "label": "Triển khai",
+      "model_tier": "strong",
+      "on_fail": null,
+      "optional_inputs": [
+        "prototype",
+        "repro",
+        "repair_report",
+        "handoff"
+      ],
+      "outputs": [
+        {
+          "class": "blob",
+          "name": "diff",
+          "owner": "llm"
+        },
+        {
+          "class": "structured",
+          "name": "handoff",
+          "owner": "llm"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "developer",
+      "scope": "task",
+      "scope_error": {
+        "max_rounds": 1,
+        "route": "implement"
+      },
+      "write_mode": "isolated_copy"
+    },
+    "intake": {
+      "budget": {
+        "max_minutes": 10.0,
+        "max_tokens": 50000
+      },
+      "cli": {
+        "default": "claude"
+      },
+      "conditional_outputs": [],
+      "inputs": [
+        "request",
+        "context_pack"
+      ],
+      "kind": "llm",
+      "label": "Tiếp nhận",
+      "model_tier": "cheap",
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "blob",
+          "name": "requirements",
+          "owner": "llm"
+        },
+        {
+          "class": "structured",
+          "name": "acceptance",
+          "owner": "llm"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "analyst",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "learn": {
+      "budget": {
+        "max_minutes": 5.0,
+        "max_tokens": 30000
+      },
+      "cli": {
+        "default": "claude"
+      },
+      "conditional_outputs": [],
+      "inputs": [
+        "evidence",
+        "review",
+        "merge_receipt"
+      ],
+      "kind": "llm",
+      "label": "Rút kinh nghiệm",
+      "model_tier": "cheap",
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "lessons",
+          "owner": "llm"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "analyst",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "open_pr": {
+      "budget": {
+        "max_minutes": 5.0,
+        "max_tokens": null
+      },
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "candidate",
+        "evidence",
+        "review"
+      ],
+      "kind": "deterministic",
+      "label": "Mở PR",
+      "model_tier": null,
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "pr",
+          "owner": "worker"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "worker",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "worker_git"
+    },
+    "plan": {
+      "budget": {
+        "max_minutes": 15.0,
+        "max_tokens": 150000
+      },
+      "cli": {
+        "default": "claude"
+      },
+      "conditional_outputs": [
+        {
+          "outputs": [
+            {
+              "class": "blob",
+              "name": "requirements",
+              "owner": "llm"
+            },
+            {
+              "class": "structured",
+              "name": "acceptance",
+              "owner": "llm"
+            }
+          ],
+          "workflow": "small-change"
+        }
+      ],
+      "inputs": [
+        "request",
+        "context_pack"
+      ],
+      "kind": "llm",
+      "label": "Lập kế hoạch",
+      "model_tier": "strong",
+      "on_fail": null,
+      "optional_inputs": [
+        "requirements",
+        "acceptance",
+        "feedback"
+      ],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "plan",
+          "owner": "llm"
+        },
+        {
+          "class": "blob",
+          "name": "plan_md",
+          "owner": "llm"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "planner",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "reproduce": {
+      "budget": {
+        "max_minutes": 15.0,
+        "max_tokens": 100000
+      },
+      "cli": {
+        "default": "claude"
+      },
+      "conditional_outputs": [],
+      "inputs": [
+        "request",
+        "plan.task",
+        "acceptance",
+        "context_pack.slice",
+        "repo_base"
+      ],
+      "kind": "llm",
+      "label": "Tái hiện lỗi",
+      "model_tier": "strong",
+      "on_fail": {
+        "max_rounds": 1,
+        "route": "reproduce"
+      },
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "blob",
+          "name": "patch",
+          "owner": "llm"
+        },
+        {
+          "class": "structured",
+          "name": "repro",
+          "owner": "llm"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "tester",
+      "scope": "task",
+      "scope_error": {
+        "max_rounds": 1,
+        "route": "reproduce"
+      },
+      "write_mode": "isolated_copy"
+    },
+    "review": {
+      "budget": {
+        "max_minutes": 15.0,
+        "max_tokens": 150000
+      },
+      "cli": {
+        "default": "claude"
+      },
+      "conditional_outputs": [],
+      "inputs": [
+        "diff",
+        "acceptance",
+        "handoff",
+        "verify",
+        "security"
+      ],
+      "kind": "llm",
+      "label": "Rà soát",
+      "model_tier": "strong",
+      "on_fail": {
+        "max_rounds": 1,
+        "route": "implement"
+      },
+      "optional_inputs": [
+        "browser_qa",
+        "evidence"
+      ],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "review",
+          "owner": "llm"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "reviewer",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "scaffold_code": {
+      "budget": {
+        "max_minutes": 5.0,
+        "max_tokens": null
+      },
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "plan.task",
+        "acceptance",
+        "repo_base"
+      ],
+      "kind": "deterministic",
+      "label": "Sinh mã từ template",
+      "model_tier": null,
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "blob",
+          "name": "diff",
+          "owner": "worker"
+        },
+        {
+          "class": "structured",
+          "name": "handoff",
+          "owner": "worker"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "worker",
+      "scope": "task",
+      "scope_error": null,
+      "write_mode": "isolated_copy"
+    },
+    "scaffold_plan": {
+      "budget": {
+        "max_minutes": 5.0,
+        "max_tokens": null
+      },
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "request",
+        "context_pack",
+        "repo_base"
+      ],
+      "kind": "deterministic",
+      "label": "Lập kế hoạch từ template",
+      "model_tier": null,
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "plan",
+          "owner": "worker"
+        },
+        {
+          "class": "blob",
+          "name": "plan_md",
+          "owner": "worker"
+        },
+        {
+          "class": "blob",
+          "name": "requirements",
+          "owner": "worker"
+        },
+        {
+          "class": "structured",
+          "name": "acceptance",
+          "owner": "worker"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "worker",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "security": {
+      "budget": {
+        "max_minutes": 10.0,
+        "max_tokens": null
+      },
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "candidate",
+        "diff",
+        "config"
+      ],
+      "kind": "deterministic",
+      "label": "Kiểm bảo mật",
+      "model_tier": null,
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "security",
+          "owner": "worker"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "worker",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "ui_design": {
+      "budget": {
+        "max_minutes": 15.0,
+        "max_tokens": 100000
+      },
+      "cli": {
+        "default": "claude"
+      },
+      "conditional_outputs": [],
+      "inputs": [
+        "plan",
+        "acceptance",
+        "config"
+      ],
+      "kind": "llm",
+      "label": "Thiết kế giao diện",
+      "model_tier": "strong",
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "blob",
+          "name": "design_spec",
+          "owner": "llm"
+        },
+        {
+          "class": "structured",
+          "name": "tokens",
+          "owner": "llm"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "designer",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "ui_prototype": {
+      "budget": {
+        "max_minutes": 20.0,
+        "max_tokens": 150000
+      },
+      "cli": {
+        "default": "claude"
+      },
+      "conditional_outputs": [],
+      "inputs": [
+        "design_spec",
+        "tokens",
+        "config",
+        "plan"
+      ],
+      "kind": "llm",
+      "label": "Dựng mẫu giao diện",
+      "model_tier": "strong",
+      "on_fail": null,
+      "optional_inputs": [
+        "feedback"
+      ],
+      "outputs": [
+        {
+          "class": "blob",
+          "name": "patch",
+          "owner": "llm"
+        },
+        {
+          "class": "structured",
+          "name": "prototype",
+          "owner": "llm"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "designer",
+      "scope": "request",
+      "scope_error": {
+        "max_rounds": 1,
+        "route": "ui_prototype"
+      },
+      "write_mode": "isolated_copy"
+    },
+    "verify": {
+      "budget": {
+        "max_minutes": 15.0,
+        "max_tokens": null
+      },
+      "cli": null,
+      "conditional_outputs": [],
+      "inputs": [
+        "diff",
+        "acceptance",
+        "config"
+      ],
+      "kind": "deterministic",
+      "label": "Kiểm thử",
+      "model_tier": null,
+      "on_fail": {
+        "max_rounds": 2,
+        "route": "implement"
+      },
+      "optional_inputs": [
+        "repro",
+        "candidate"
+      ],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "verify",
+          "owner": "worker"
+        },
+        {
+          "class": "structured",
+          "name": "evidence",
+          "owner": "worker"
+        },
+        {
+          "class": "system_ref",
+          "name": "checkpoint",
+          "owner": "worker"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "worker",
+      "scope": "task",
+      "scope_error": null,
+      "write_mode": "read_only"
+    }
+  },
+  "workflows": {
+    "bugfix": {
+      "after_plan": [
+        "reproduce"
+      ],
+      "baseline_from_base": false,
+      "budget": null,
+      "design": {
+        "stages": [
+          "ui_design",
+          "ui_prototype",
+          "design_check",
+          "gate_design"
+        ],
+        "when": "request.needs_design"
+      },
+      "final": {
+        "prepare": "clean_candidate",
+        "stages": [
+          "verify",
+          "browser_qa",
+          "security",
+          "review",
+          "open_pr",
+          "gate_pr",
+          "learn"
+        ],
+        "when": {
+          "browser_qa": "request.touches_ui"
+        }
+      },
+      "generated": false,
+      "max_extra_attempts_per_request": 4,
+      "name": "bugfix",
+      "per_task": [
+        "implement",
+        "verify"
+      ],
+      "planning": [
+        "context_pack",
+        "intake",
+        "plan",
+        "gate_plan"
+      ],
+      "request_sources": [
+        {
+          "name": "request",
+          "origin": "request",
+          "when": null
+        },
+        {
+          "name": "repo_base",
+          "origin": "repo_base",
+          "when": null
+        },
+        {
+          "name": "config",
+          "origin": "config",
+          "when": null
+        },
+        {
+          "name": "baseline",
+          "origin": "approved_baseline",
+          "when": "request.touches_ui"
+        }
+      ]
+    },
+    "feature": {
+      "after_plan": [],
+      "baseline_from_base": false,
+      "budget": null,
+      "design": {
+        "stages": [
+          "ui_design",
+          "ui_prototype",
+          "design_check",
+          "gate_design"
+        ],
+        "when": "request.needs_design"
+      },
+      "final": {
+        "prepare": "clean_candidate",
+        "stages": [
+          "verify",
+          "browser_qa",
+          "security",
+          "review",
+          "open_pr",
+          "gate_pr",
+          "learn"
+        ],
+        "when": {
+          "browser_qa": "request.touches_ui"
+        }
+      },
+      "generated": false,
+      "max_extra_attempts_per_request": 4,
+      "name": "feature",
+      "per_task": [
+        "implement",
+        "verify"
+      ],
+      "planning": [
+        "context_pack",
+        "intake",
+        "plan",
+        "gate_plan"
+      ],
+      "request_sources": [
+        {
+          "name": "request",
+          "origin": "request",
+          "when": null
+        },
+        {
+          "name": "repo_base",
+          "origin": "repo_base",
+          "when": null
+        },
+        {
+          "name": "config",
+          "origin": "config",
+          "when": null
+        },
+        {
+          "name": "baseline",
+          "origin": "approved_baseline",
+          "when": "request.touches_ui"
+        }
+      ]
+    },
+    "refactor": {
+      "after_plan": [],
+      "baseline_from_base": true,
+      "budget": null,
+      "design": {
+        "stages": [
+          "ui_design",
+          "ui_prototype",
+          "design_check",
+          "gate_design"
+        ],
+        "when": "request.needs_design"
+      },
+      "final": {
+        "prepare": "clean_candidate",
+        "stages": [
+          "verify",
+          "browser_qa",
+          "security",
+          "review",
+          "open_pr",
+          "gate_pr",
+          "learn"
+        ],
+        "when": {
+          "browser_qa": "request.touches_ui"
+        }
+      },
+      "generated": false,
+      "max_extra_attempts_per_request": 4,
+      "name": "refactor",
+      "per_task": [
+        "implement",
+        "verify"
+      ],
+      "planning": [
+        "context_pack",
+        "intake",
+        "plan",
+        "gate_plan"
+      ],
+      "request_sources": [
+        {
+          "name": "request",
+          "origin": "request",
+          "when": null
+        },
+        {
+          "name": "repo_base",
+          "origin": "repo_base",
+          "when": null
+        },
+        {
+          "name": "config",
+          "origin": "config",
+          "when": null
+        },
+        {
+          "name": "baseline",
+          "origin": "approved_baseline",
+          "when": "request.touches_ui"
+        }
+      ]
+    },
+    "scaffold": {
+      "after_plan": [],
+      "baseline_from_base": false,
+      "budget": null,
+      "design": {
+        "stages": [
+          "ui_design",
+          "ui_prototype",
+          "design_check",
+          "gate_design"
+        ],
+        "when": "request.needs_design"
+      },
+      "final": {
+        "prepare": "clean_candidate",
+        "stages": [
+          "verify",
+          "browser_qa",
+          "security",
+          "review",
+          "open_pr",
+          "gate_pr",
+          "learn"
+        ],
+        "when": {
+          "browser_qa": "request.touches_ui"
+        }
+      },
+      "generated": true,
+      "max_extra_attempts_per_request": 4,
+      "name": "scaffold",
+      "per_task": [
+        "scaffold_code",
+        "verify"
+      ],
+      "planning": [
+        "context_pack",
+        "scaffold_plan",
+        "gate_plan"
+      ],
+      "request_sources": [
+        {
+          "name": "request",
+          "origin": "request",
+          "when": null
+        },
+        {
+          "name": "repo_base",
+          "origin": "repo_base",
+          "when": null
+        },
+        {
+          "name": "config",
+          "origin": "config",
+          "when": null
+        },
+        {
+          "name": "baseline",
+          "origin": "approved_baseline",
+          "when": "request.touches_ui"
+        }
+      ]
+    },
+    "small-change": {
+      "after_plan": [],
+      "baseline_from_base": false,
+      "budget": {
+        "max_minutes": 90.0,
+        "max_tokens": 800000
+      },
+      "design": {
+        "stages": [
+          "ui_design",
+          "ui_prototype",
+          "design_check",
+          "gate_design"
+        ],
+        "when": "request.needs_design"
+      },
+      "final": {
+        "prepare": "clean_candidate",
+        "stages": [
+          "verify",
+          "browser_qa",
+          "security",
+          "review",
+          "open_pr",
+          "gate_pr",
+          "learn"
+        ],
+        "when": {
+          "browser_qa": "request.touches_ui"
+        }
+      },
+      "generated": false,
+      "max_extra_attempts_per_request": 4,
+      "name": "small-change",
+      "per_task": [
+        "implement",
+        "verify"
+      ],
+      "planning": [
+        "context_pack",
+        "plan",
+        "gate_plan"
+      ],
+      "request_sources": [
+        {
+          "name": "request",
+          "origin": "request",
+          "when": null
+        },
+        {
+          "name": "repo_base",
+          "origin": "repo_base",
+          "when": null
+        },
+        {
+          "name": "config",
+          "origin": "config",
+          "when": null
+        },
+        {
+          "name": "baseline",
+          "origin": "approved_baseline",
+          "when": "request.touches_ui"
+        }
+      ]
+    },
+    "ui-feature": {
+      "after_plan": [],
+      "baseline_from_base": false,
+      "budget": null,
+      "design": {
+        "stages": [
+          "ui_design",
+          "ui_prototype",
+          "design_check",
+          "gate_design"
+        ],
+        "when": "request.needs_design"
+      },
+      "final": {
+        "prepare": "clean_candidate",
+        "stages": [
+          "verify",
+          "browser_qa",
+          "security",
+          "review",
+          "open_pr",
+          "gate_pr",
+          "learn"
+        ],
+        "when": {
+          "browser_qa": "request.touches_ui"
+        }
+      },
+      "generated": false,
+      "max_extra_attempts_per_request": 4,
+      "name": "ui-feature",
+      "per_task": [
+        "implement",
+        "verify"
+      ],
+      "planning": [
+        "context_pack",
+        "intake",
+        "plan",
+        "gate_plan"
+      ],
+      "request_sources": [
+        {
+          "name": "request",
+          "origin": "request",
+          "when": null
+        },
+        {
+          "name": "repo_base",
+          "origin": "repo_base",
+          "when": null
+        },
+        {
+          "name": "config",
+          "origin": "config",
+          "when": null
+        },
+        {
+          "name": "baseline",
+          "origin": "approved_baseline",
+          "when": "request.touches_ui"
+        }
+      ]
+    }
+  }
+}

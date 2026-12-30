@@ -1,0 +1,10 @@
+id: gate-pr-stale
+version: '1'
+stage: gate_pr
+scope: request
+evidence_kind: contract
+split: holdout
+description: Bằng chứng thuộc head khác với request.
+category: bad_input
+fixtures:
+- context.json

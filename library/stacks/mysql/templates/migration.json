@@ -1,0 +1,33 @@
+{
+  "id": "mysql-migration-template",
+  "content_version": "1",
+  "kind": "migration",
+  "path_pattern": "db/migrations/0002-customer-region.sql",
+  "content": "-- Chạy từng câu: mỗi ALTER tự commit, nên hỏng giữa chừng thì chạy tiếp từ câu đó.\nALTER TABLE customers ADD COLUMN region VARCHAR(32) NULL;\n\nUPDATE customers SET region = 'unknown' WHERE region IS NULL;\n\nALTER TABLE customers MODIFY COLUMN region VARCHAR(32) NOT NULL;\n",
+  "placeholders": [],
+  "rule_ids": [
+    "mysql-ddl"
+  ],
+  "test": "templates/migration.test.mjs",
+  "versions": {
+    "mysql2": "3.27"
+  },
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "mysql.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "81395969283aa95a33a6d266366506c3907f8d058dc649005c223b86f797712e",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "774b0ec594a4466a5ad01a1ce676ef2d777f02e63b32da9e59335c521524857b", "image_digest": "e7d39263154f221bd3a19d351c57978ca35d2917f8a1d2f0bce7958e0a0fe0c8", "config_digest": "1f06fbf7cd989035ea6beec3a6d8e3a652e3214fecfdf5726a54fced8ae201f1", "receipt_digest": "428dcf67d2b6e8dc0c3e0bf6dcc2f6826ba6fc203e37625570273f54b3256718"}
+}

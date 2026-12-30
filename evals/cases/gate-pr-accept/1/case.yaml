@@ -1,0 +1,10 @@
+id: gate-pr-accept
+version: '1'
+stage: gate_pr
+scope: request
+evidence_kind: contract
+split: train
+description: Bằng chứng và kiểm tra khớp head của PR.
+category: accept
+fixtures:
+- context.json

@@ -1,0 +1,1 @@
+{"scope": "task", "snapshot_id": "snapshot", "head_sha": null, "commands": [{"cmd": "test", "exit_code": 0, "duration_s": 1, "output_tail": ""}], "suites": [{"id": "required", "executed": 0, "passed": 0, "failed": 0, "skipped": 0, "test_ids": []}], "passed": true}

@@ -1,0 +1,51 @@
+{
+  "id": "prisma-transaction-client",
+  "content_version": "1",
+  "stacks": [
+    "prisma"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [
+    "I"
+  ],
+  "title": "Chuyển tiền chỉ hoàn tất một phần",
+  "symptom": "Số dư người gửi giảm dù người nhận không tồn tại.",
+  "cause": "Một lệnh ghi dùng client ngoài giao dịch nên không được rollback cùng các lệnh còn lại.",
+  "fix": "Dùng client giao dịch cho cả hai lệnh để lỗi ở bước sau hoàn tác bước trước.",
+  "before": {
+    "prisma/schema.prisma": "generator client {\n  provider = \"prisma-client\"\n  output = \"../src/generated/prisma\"\n}\ndatasource db {\n  provider = \"postgresql\"\n}\nmodel Account {\n  id Int @id\n  balance Int\n}\n",
+    "src/transfer.ts": "import type { PrismaClient } from './generated/prisma/client.ts';\n\nexport async function transfer(db: PrismaClient, sender: number, recipient: number, amount: number) {\n  return db.$transaction(async (tx) => {\n    await db.account.update({ where: { id: sender }, data: { balance: { decrement: amount } } });\n    await tx.account.update({ where: { id: recipient }, data: { balance: { increment: amount } } });\n  });\n}\n",
+    "cases/setup.sql": "CREATE TABLE \"Account\" (id INTEGER PRIMARY KEY, balance INTEGER NOT NULL);\nINSERT INTO \"Account\" VALUES (1, 20);\n"
+  },
+  "after": {
+    "prisma/schema.prisma": "generator client {\n  provider = \"prisma-client\"\n  output = \"../src/generated/prisma\"\n}\ndatasource db {\n  provider = \"postgresql\"\n}\nmodel Account {\n  id Int @id\n  balance Int\n}\n",
+    "src/transfer.ts": "import type { PrismaClient } from './generated/prisma/client.ts';\n\nexport async function transfer(db: PrismaClient, sender: number, recipient: number, amount: number) {\n  return db.$transaction(async (tx) => {\n    await tx.account.update({ where: { id: sender }, data: { balance: { decrement: amount } } });\n    await tx.account.update({ where: { id: recipient }, data: { balance: { increment: amount } } });\n  });\n}\n",
+    "cases/setup.sql": "CREATE TABLE \"Account\" (id INTEGER PRIMARY KEY, balance INTEGER NOT NULL);\nINSERT INTO \"Account\" VALUES (1, 20);\n"
+  },
+  "prevention": "Khi review, theo dõi client của từng lệnh ghi trong giao dịch. Test gây lỗi bước nhận rồi đọc số dư bằng client khác để phát hiện ghi sót.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/01.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "prisma.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "PRISMA-CASE01 — Ghi nửa chừng khi giao dịch thất bại",
+      "source_digest": "f0ceb56561b190251feb580720b10f2e65ffccfeaed6b5f459b8673d4a12ac93",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": "cases/01.test.mjs::transfer-rolls-back", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "721801a044092cc4ac1a5b87b3aee5bda39dbc6aff2fccfca24d4142e8e89b57", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "61dd032c0496681bf561102435ff6b6ff3b8995f2c520919c36a20af106b9512", "receipt_digest": "f7a4f2ca3ddf38e8890ba22fb295426a49f058ad6f2e29712180a3e9e1508806"}
+}

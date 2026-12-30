@@ -1,0 +1,16 @@
+[Unit]
+Description=AegisFlow PostgreSQL
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=600
+WorkingDirectory=/opt/aegisflow
+EnvironmentFile=/etc/aegisflow/db.env
+ExecStart=/usr/bin/docker compose -f /opt/aegisflow/deploy/compose.yaml up --detach --wait --wait-timeout 300 db
+ExecStop=/usr/bin/docker compose -f /opt/aegisflow/deploy/compose.yaml stop db
+
+[Install]
+WantedBy=multi-user.target

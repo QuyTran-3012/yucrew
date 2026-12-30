@@ -1,0 +1,61 @@
+{
+  "$defs": {
+    "ExitCode": {
+      "type": "integer"
+    },
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "command": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Command",
+      "type": "string"
+    },
+    "exit_code": {
+      "$ref": "#/$defs/ExitCode"
+    },
+    "failed_before_fix": {
+      "title": "Failed Before Fix",
+      "type": "boolean"
+    },
+    "failure_signature": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Failure Signature",
+      "type": "string"
+    },
+    "file": {
+      "$ref": "#/$defs/RepoPath"
+    },
+    "output_tail": {
+      "title": "Output Tail",
+      "type": "string"
+    },
+    "test_id": {
+      "minLength": 1,
+      "title": "Test Id",
+      "type": "string"
+    },
+    "test_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Test Sha256",
+      "type": "string"
+    }
+  },
+  "required": [
+    "test_id",
+    "file",
+    "test_sha256",
+    "command",
+    "exit_code",
+    "failure_signature",
+    "output_tail",
+    "failed_before_fix"
+  ],
+  "title": "Repro",
+  "type": "object"
+}

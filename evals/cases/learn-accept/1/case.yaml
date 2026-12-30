@@ -1,0 +1,11 @@
+id: learn-accept
+version: '1'
+stage: learn
+scope: request
+evidence_kind: contract
+split: train
+description: Bước learn trả kết quả hợp lệ. Chưa có lượt chạy thật nào của bước này.
+category: accept
+fixtures:
+- context.json
+- lessons.json

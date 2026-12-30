@@ -1,0 +1,15 @@
+id: scaffold-plan-accept
+version: '1'
+stage: scaffold_plan
+scope: request
+evidence_kind: contract
+split: train
+description: Kế hoạch dựng từ template hợp lệ.
+category: accept
+fixtures:
+- context.json
+- plan.json
+- plan_md.txt
+- inputs/acceptance.json
+- acceptance.json
+- requirements.txt

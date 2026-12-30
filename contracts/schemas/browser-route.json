@@ -1,0 +1,110 @@
+{
+  "$defs": {
+    "AxeFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "impact": {
+          "enum": [
+            "minor",
+            "moderate",
+            "serious",
+            "critical"
+          ],
+          "title": "Impact",
+          "type": "string"
+        },
+        "rule": {
+          "minLength": 1,
+          "title": "Rule",
+          "type": "string"
+        },
+        "target": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "impact",
+        "target"
+      ],
+      "title": "AxeFinding",
+      "type": "object"
+    },
+    "RepoPath": {
+      "type": "string"
+    },
+    "Screenshot": {
+      "additionalProperties": false,
+      "properties": {
+        "comparison_key": {
+          "minLength": 1,
+          "title": "Comparison Key",
+          "type": "string"
+        },
+        "path": {
+          "$ref": "#/$defs/RepoPath"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comparison_key",
+        "path",
+        "sha256"
+      ],
+      "title": "Screenshot",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "axe": {
+      "items": {
+        "$ref": "#/$defs/AxeFinding"
+      },
+      "title": "Axe",
+      "type": "array"
+    },
+    "console_errors": {
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "title": "Console Errors",
+      "type": "array"
+    },
+    "request_errors": {
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "title": "Request Errors",
+      "type": "array"
+    },
+    "screenshot": {
+      "$ref": "#/$defs/Screenshot"
+    },
+    "url": {
+      "minLength": 1,
+      "title": "Url",
+      "type": "string"
+    }
+  },
+  "required": [
+    "url",
+    "console_errors",
+    "request_errors",
+    "axe",
+    "screenshot"
+  ],
+  "title": "BrowserRoute",
+  "type": "object"
+}

@@ -1,0 +1,49 @@
+{
+  "id": "sqlalchemy-case-required-region",
+  "content_version": "1",
+  "stacks": [
+    "sqlalchemy"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Nâng cấp không qua khi đã có khách hàng",
+  "symptom": "Bản nâng cấp thất bại trên cơ sở dữ liệu đã có khách hàng.",
+  "cause": "Cột mới bắt buộc được thêm ngay khi các hàng cũ chưa có giá trị.",
+  "fix": "Thêm cột cho phép thiếu, điền giá trị cho hàng cũ rồi đặt ràng buộc bắt buộc.",
+  "before": {
+    "migrations/env.py": "from alembic import context\nfrom sqlalchemy import engine_from_config, pool\n\nconfig = context.config\nengine = engine_from_config(\n    config.get_section(config.config_ini_section),\n    prefix=\"sqlalchemy.\",\n    poolclass=pool.NullPool,\n)\nwith engine.connect() as connection:\n    context.configure(connection=connection)\n    with context.begin_transaction():\n        context.run_migrations()\n",
+    "migrations/versions/first.py": "from alembic import op\nimport sqlalchemy as sa\n\nrevision = \"first\"\ndown_revision = None\nbranch_labels = None\ndepends_on = None\n\n\ndef upgrade():\n    op.create_table(\n        \"customers\",\n        sa.Column(\"id\", sa.Integer(), primary_key=True),\n        sa.Column(\"name\", sa.String(80), nullable=False),\n    )\n\n\ndef downgrade():\n    op.drop_table(\"customers\")\n",
+    "migrations/versions/second.py": "from alembic import op\nimport sqlalchemy as sa\n\nrevision = \"second\"\ndown_revision = \"first\"\nbranch_labels = None\ndepends_on = None\n\n\ndef upgrade():\n    op.add_column(\"customers\", sa.Column(\"region\", sa.String(32), nullable=False))\n\n\ndef downgrade():\n    op.drop_column(\"customers\", \"region\")\n"
+  },
+  "after": {
+    "migrations/env.py": "from alembic import context\nfrom sqlalchemy import engine_from_config, pool\n\nconfig = context.config\nengine = engine_from_config(\n    config.get_section(config.config_ini_section),\n    prefix=\"sqlalchemy.\",\n    poolclass=pool.NullPool,\n)\nwith engine.connect() as connection:\n    context.configure(connection=connection)\n    with context.begin_transaction():\n        context.run_migrations()\n",
+    "migrations/versions/first.py": "from alembic import op\nimport sqlalchemy as sa\n\nrevision = \"first\"\ndown_revision = None\nbranch_labels = None\ndepends_on = None\n\n\ndef upgrade():\n    op.create_table(\n        \"customers\",\n        sa.Column(\"id\", sa.Integer(), primary_key=True),\n        sa.Column(\"name\", sa.String(80), nullable=False),\n    )\n\n\ndef downgrade():\n    op.drop_table(\"customers\")\n",
+    "migrations/versions/second.py": "from alembic import op\nimport sqlalchemy as sa\n\nrevision = \"second\"\ndown_revision = \"first\"\nbranch_labels = None\ndepends_on = None\n\n\ndef upgrade():\n    op.add_column(\"customers\", sa.Column(\"region\", sa.String(32), nullable=True))\n    op.execute(\"UPDATE customers SET region = 'unknown' WHERE region IS NULL\")\n    op.alter_column(\"customers\", \"region\", existing_type=sa.String(32), nullable=False)\n\n\ndef downgrade():\n    op.drop_column(\"customers\", \"region\")\n"
+  },
+  "prevention": "Khi review, kiểm tra dữ liệu cũ và writer trước khi đặt NOT NULL; test nâng cấp từ revision cũ có nhiều hàng và so từng hàng.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/04_test.py",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "sqlalchemy.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "SA-P05 — Thêm NOT NULL trên dữ liệu có sẵn",
+      "source_digest": "29920fbb30a1cd28079297da2c1fe0bf78423976c0e5561e12a1155e5b3aaadd",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết cho sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": "cases/04_test.py::test_upgrade_preserves_existing_customers", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "3135575cef600e535b501672f0a732a3b751a87479c19f171b9dcdab6af5cc9f", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "bb417ac854c282fe9aac143d3faa0e15586901e71c102bad643d221e40122ad8", "receipt_digest": "159860706d523c9daaf7189a13e479c828ab685fd69284d1dfadd72085a49507"}
+}

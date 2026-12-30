@@ -1,0 +1,27 @@
+YuCrew
+Copyright 2026 QuyTran-3012
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This repository includes third-party work under its own licence:
+
+- skills/builtin/api-design-principles: https://github.com/wshobson/agents at 4bde3168b43c, MIT
+- skills/builtin/supabase-postgres-best-practices: https://github.com/supabase/agent-skills at c9be0e931b79, MIT
+- skills/builtin/frontend-design: https://github.com/anthropics/skills at 2c5958ecac7c, Apache-2.0
+- skills/builtin/shadcn: https://github.com/shadcn-ui/ui at 8ab27715521c, MIT
+- skills/builtin/vercel-react-best-practices: https://github.com/vercel-labs/agent-skills at 1a2c79d4e6c4, MIT, as declared in its SKILL.md; the source ships no licence file
+- skills/builtin/prisma-client-api: https://github.com/prisma/skills at 8ea289b730c2, MIT
+- skills/builtin/playwright-cli: https://github.com/microsoft/playwright-cli at c872a33cec77, Apache-2.0
+- skills/builtin/a11y-debugging: https://github.com/ChromeDevTools/chrome-devtools-mcp at ab911a6dd71e, Apache-2.0
+- deploy/vendor/last30days: https://github.com/mvanhorn/last30days-skill, MIT
+- .claude/skills/agent-kit-add: see the LICENSE file in that folder
+- .claude/skills/agent-kit-doctor: see the LICENSE file in that folder
+- .claude/skills/agent-kit-remove: see the LICENSE file in that folder
+- .claude/skills/agent-kit-update: see the LICENSE file in that folder
+- .claude/skills/api-design-principles: see the LICENSE file in that folder
+- .claude/skills/find-skills: see the LICENSE file in that folder
+- .claude/skills/graphify: see the LICENSE file in that folder
+- .claude/skills/grilling: see the LICENSE file in that folder
+- .claude/skills/humanizer: see the LICENSE file in that folder
+- .claude/skills/prompt-master: see the LICENSE file in that folder
+- .claude/skills/supabase-postgres-best-practices: see the LICENSE file in that folder

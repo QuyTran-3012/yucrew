@@ -1,0 +1,14 @@
+id: reproduce-environment
+version: '1'
+stage: reproduce
+scope: task
+evidence_kind: contract
+split: holdout
+description: Môi trường kiểm thử bị hỏng nên không chứng minh được lỗi.
+category: bad_input
+fixtures:
+- context.json
+- patch.txt
+- repro.json
+- inputs/receipt.json
+- inputs/base/src/app.py

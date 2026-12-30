@@ -1,0 +1,34 @@
+{
+  "id": "fastapi-template-router",
+  "content_version": "1",
+  "kind": "router",
+  "path_pattern": "{{name}}.py",
+  "content": "from typing import Annotated, Protocol\n\nfrom fastapi import APIRouter, Depends, HTTPException\nfrom pydantic import BaseModel, ConfigDict\n\n\nclass Item(BaseModel):\n    model_config = ConfigDict(extra=\"forbid\")\n    id: int\n    name: str\n\n\nclass Service(Protocol):\n    async def get_owned(self, key: int, owner: str) -> Item | None: ...\n\n\ndef get_service() -> Service:\n    raise HTTPException(status_code=503, detail=\"Service unavailable\")\n\n\ndef get_principal() -> str:\n    raise HTTPException(status_code=401, detail=\"Authentication required\")\n\n\nrouter = APIRouter(prefix=\"/items\")\n\n\n@router.get(\"/{key}\", response_model=Item)\nasync def read_item(\n    key: int,\n    service: Annotated[Service, Depends(get_service)],\n    principal: Annotated[str, Depends(get_principal)],\n) -> Item:\n    item = await service.get_owned(key, principal)\n    if item is None:\n        raise HTTPException(status_code=404, detail=\"Not found\")\n    return item\n",
+  "placeholders": [
+    "name"
+  ],
+  "rule_ids": [
+    "fastapi-object-access",
+    "fastapi-public-output"
+  ],
+  "test": "templates/router_test.py",
+  "versions": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "python-fastapi.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "baa0271e12fcfd78000f360e256446199fb8336f80464647e0846dacec1f8217",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "8fe1dbf3436a0be4941f5af5393438bc4113659563407ec1ab43c7f831eef445", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7", "receipt_digest": "85c2417c56e1ef6e330359ed1c5c3f5515d0a1b508d2fecfe11d7dda992b5c86"}
+}

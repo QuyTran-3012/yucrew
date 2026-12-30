@@ -1,0 +1,34 @@
+{
+  "id": "typeorm-data-source-template",
+  "content_version": "1",
+  "kind": "data-source",
+  "path_pattern": "src/database/data-source.ts",
+  "content": "import { DataSource } from 'typeorm';\n\nexport function databaseOptions(env: NodeJS.ProcessEnv) {\n  const url = env.DATABASE_URL;\n  if (!url?.trim()) throw new Error('DATABASE_URL_REQUIRED');\n\n  return {\n    type: 'postgres' as const,\n    url,\n    synchronize: false,\n    extra: {\n      max: 2,\n      connectionTimeoutMillis: 3000,\n      statement_timeout: 5000,\n      lock_timeout: 1000,\n    },\n  };\n}\n\nexport const dataSource = new DataSource(databaseOptions(process.env));\n",
+  "placeholders": [],
+  "rule_ids": [
+    "typeorm-schema",
+    "typeorm-pool"
+  ],
+  "test": "templates/data-source.test.mjs",
+  "versions": {
+    "typeorm": "1.1"
+  },
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "typeorm.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "eb2ca5ca94d97dbab030528b417e788d8f17965eb278083ad2943837a0fb4d8f",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "0fe656f4f5bf5d0b47457a8d55074eda8212d4ecadb43b41bd1b77311300763d", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "6302517605ad15013be670cceea64b6f0c8fcf64094313b559ff96169825d1bf", "receipt_digest": "8c4a680fbc12ca1690693774af244a2287acbe39f9803147862759ac14b39fd9"}
+}

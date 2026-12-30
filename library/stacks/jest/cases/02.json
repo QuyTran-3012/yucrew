@@ -1,0 +1,45 @@
+{
+  "id": "jest-reset-implementation",
+  "content_version": "1",
+  "stacks": [
+    "jest"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Mock mất giá trị sau test đầu tiên",
+  "symptom": "Test thứ hai đỏ với 'Door is undefined' khi chạy cả file, nhưng chạy riêng thì xanh.",
+  "cause": "mockReset xóa cả lịch sử gọi lẫn implementation; giá trị chỉ được cài một lần lúc nạp file nên từ test thứ hai mock trả undefined.",
+  "fix": "Cài giá trị trong beforeEach nên mỗi test đều bắt đầu với mock đầy đủ, chạy riêng hay chạy chung như nhau.",
+  "before": {
+    "door.spec.mjs": "import { afterEach, expect, jest, test } from '@jest/globals';\n\nconst describeDoor = (readStatus) => `Door is ${readStatus()}`;\nconst readStatus = jest.fn(() => 'open');\n\nafterEach(() => {\n  readStatus.mockReset();\n});\n\ntest('describes the door', () => {\n  expect(describeDoor(readStatus)).toBe('Door is open');\n});\n\ntest('reads the status once', () => {\n  expect(describeDoor(readStatus)).toBe('Door is open');\n  expect(readStatus).toHaveBeenCalledTimes(1);\n});\n"
+  },
+  "after": {
+    "door.spec.mjs": "import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';\n\nconst describeDoor = (readStatus) => `Door is ${readStatus()}`;\nconst readStatus = jest.fn();\n\nbeforeEach(() => {\n  readStatus.mockReturnValue('open');\n});\n\nafterEach(() => {\n  readStatus.mockReset();\n});\n\ntest('describes the door', () => {\n  expect(describeDoor(readStatus)).toBe('Door is open');\n});\n\ntest('reads the status once', () => {\n  expect(describeDoor(readStatus)).toBe('Door is open');\n  expect(readStatus).toHaveBeenCalledTimes(1);\n});\n"
+  },
+  "prevention": "Khi review, thấy mockReset hoặc resetMocks thì tìm nơi cài lại implementation. Chạy cả file chứ không chỉ một test.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/02.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "jest.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "JEST-C04 — Reset làm mất implementation",
+      "source_digest": "cf92c8a346b15c63ed383a092dcadd2c28e27fd567f39aa5a6d1616f8770e270",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": "cases/02.test.mjs::reset-keeps-contract", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "854b49c541819fbabc9a5d59ff501e28ace1cc93cfb4f703f1e45a5c1bc4f47c", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "7465b8bb33359188b0cbb6f185bda9315b463d2a1ab6bcb02193c4c7ebafffb2", "receipt_digest": "b337a003308ab9ba6db237873c91656ad5d217656901941c5a9cb4672f2bd1bf"}
+}

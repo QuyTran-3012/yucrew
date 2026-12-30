@@ -1,0 +1,59 @@
+{
+  "$defs": {
+    "TaskStatus": {
+      "enum": [
+        "planned",
+        "queued",
+        "running",
+        "completed",
+        "paused",
+        "blocked",
+        "failed",
+        "cancelled"
+      ],
+      "title": "TaskStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "pattern": "^TASK-[0-9]+$",
+      "title": "Key",
+      "type": "string"
+    },
+    "project_id": {
+      "minLength": 1,
+      "title": "Project Id",
+      "type": "string"
+    },
+    "request_id": {
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/TaskStatus"
+    },
+    "task_id": {
+      "minLength": 1,
+      "title": "Task Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "task_id",
+    "project_id",
+    "request_id",
+    "key",
+    "status",
+    "revision"
+  ],
+  "title": "Task",
+  "type": "object"
+}

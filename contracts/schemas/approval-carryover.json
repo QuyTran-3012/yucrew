@@ -1,0 +1,68 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "approval_id": {
+      "minLength": 1,
+      "title": "Approval Id",
+      "type": "string"
+    },
+    "changed_paths": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Changed Paths",
+      "type": "array"
+    },
+    "from_base_sha": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "From Base Sha",
+      "type": "string"
+    },
+    "gate": {
+      "enum": [
+        "plan",
+        "design"
+      ],
+      "title": "Gate",
+      "type": "string"
+    },
+    "overlap": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Overlap",
+      "type": "array"
+    },
+    "patch_applies": {
+      "title": "Patch Applies",
+      "type": "boolean"
+    },
+    "refactor_ui": {
+      "title": "Refactor Ui",
+      "type": "boolean"
+    },
+    "rule_version": {
+      "minLength": 1,
+      "title": "Rule Version",
+      "type": "string"
+    },
+    "to_base_sha": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "To Base Sha",
+      "type": "string"
+    }
+  },
+  "required": [
+    "approval_id",
+    "gate",
+    "from_base_sha",
+    "to_base_sha",
+    "changed_paths",
+    "rule_version",
+    "overlap",
+    "patch_applies",
+    "refactor_ui"
+  ],
+  "title": "ApprovalCarryover",
+  "type": "object"
+}

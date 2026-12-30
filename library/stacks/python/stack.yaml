@@ -1,0 +1,46 @@
+{
+  "id": "python",
+  "content_version": "1",
+  "detector_ids": [
+    "python"
+  ],
+  "requires": [],
+  "detect_packages": [
+    "pytest",
+    "ruff",
+    "mypy",
+    "pyright"
+  ],
+  "scopes": [
+    "code"
+  ],
+  "supports": {
+    "python": "3.12"
+  },
+  "rule_paths": [
+    "rules.md"
+  ],
+  "review_path": "review.md",
+  "checks_path": "checks.json",
+  "test_templates": [
+    "test_template.py"
+  ],
+  "syntax_path": "syntax.md",
+  "structure_path": "structure.md",
+  "file_templates": [
+    "templates/service.json",
+    "templates/worker.json",
+    "templates/cli.json",
+    "templates/config.json"
+  ],
+  "cases": [
+    "python-case-blocking-helper",
+    "python-case-swallowed-cancellation",
+    "python-case-gather-sibling",
+    "python-case-zero-limit"
+  ],
+  "source_digests": {
+    "python-fastapi.md": "baa0271e12fcfd78000f360e256446199fb8336f80464647e0846dacec1f8217"
+  },
+  "sample_profile": "python"
+}

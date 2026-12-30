@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "RequestStatus": {
+      "enum": [
+        "planning",
+        "waiting_approval",
+        "running",
+        "pr_open",
+        "merged",
+        "paused",
+        "blocked",
+        "failed",
+        "cancelled"
+      ],
+      "title": "RequestStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "pattern": "^REQ-[0-9]+$",
+      "title": "Key",
+      "type": "string"
+    },
+    "project_id": {
+      "minLength": 1,
+      "title": "Project Id",
+      "type": "string"
+    },
+    "request_id": {
+      "minLength": 1,
+      "title": "Request Id",
+      "type": "string"
+    },
+    "revision": {
+      "minimum": 1,
+      "title": "Revision",
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/$defs/RequestStatus"
+    }
+  },
+  "required": [
+    "request_id",
+    "project_id",
+    "key",
+    "status",
+    "revision"
+  ],
+  "title": "Request",
+  "type": "object"
+}

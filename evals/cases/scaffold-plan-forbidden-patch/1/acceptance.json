@@ -1,0 +1,21 @@
+{
+  "criteria": [
+    {
+      "id": "AC-1",
+      "text": "The simulated check passes.",
+      "how_to_check": "test",
+      "required": true,
+      "expected": "The test is executed and passes.",
+      "producer": "worker",
+      "scope": "request",
+      "check_revision": 1,
+      "evidence_source": "worker",
+      "test": {
+        "suite": "unit",
+        "test_id": "test_works"
+      },
+      "metric": null,
+      "manual": null
+    }
+  ]
+}

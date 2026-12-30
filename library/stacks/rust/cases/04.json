@@ -1,0 +1,58 @@
+{
+  "id": "rust-case-narrowed-quantity",
+  "content_version": "1",
+  "stacks": [
+    "rust"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Số lượng đơn hàng đổi ngoài ý muốn",
+  "symptom": "Yêu cầu với số lượng lớn được chấp nhận và đơn hàng có số lượng khác.",
+  "cause": "Ép u64 sang u8 bằng as cắt các bit cao trước khi cập nhật đơn.",
+  "fix": "Kiểm tra chuyển đổi ở handler và trả 400 trước khi thay đổi đơn nếu số vượt miền.",
+  "before": {
+    "src/lib.rs": "use std::sync::{Arc, Mutex};\nuse axum::{extract::State, http::StatusCode, routing::post, Json, Router};\nuse serde::Deserialize;\n\n#[derive(Clone)]\npub struct Orders(Arc<Mutex<Vec<u8>>>);\n\nimpl Default for Orders {\n    fn default() -> Self {\n        Self(Arc::new(Mutex::new(vec![10])))\n    }\n}\n\nimpl Orders {\n    pub fn quantities(&self) -> Vec<u8> {\n        self.0.lock().unwrap().clone()\n    }\n}\n\n#[derive(Deserialize)]\nstruct OrderRequest {\n    quantity: u64,\n}\n\nasync fn update_order(State(orders): State<Orders>, Json(request): Json<OrderRequest>) -> StatusCode {\n    let quantity = request.quantity as u8;\n    orders.0.lock().unwrap()[0] = quantity;\n    StatusCode::OK\n}\n\npub fn app(orders: Orders) -> Router {\n    Router::new().route(\"/orders\", post(update_order)).with_state(orders)\n}\n"
+  },
+  "after": {
+    "src/lib.rs": "use std::sync::{Arc, Mutex};\nuse axum::{extract::State, http::StatusCode, routing::post, Json, Router};\nuse serde::Deserialize;\n\n#[derive(Clone)]\npub struct Orders(Arc<Mutex<Vec<u8>>>);\n\nimpl Default for Orders {\n    fn default() -> Self {\n        Self(Arc::new(Mutex::new(vec![10])))\n    }\n}\n\nimpl Orders {\n    pub fn quantities(&self) -> Vec<u8> {\n        self.0.lock().unwrap().clone()\n    }\n}\n\n#[derive(Deserialize)]\nstruct OrderRequest {\n    quantity: u64,\n}\n\nasync fn update_order(State(orders): State<Orders>, Json(request): Json<OrderRequest>) -> StatusCode {\n    let Ok(quantity) = u8::try_from(request.quantity) else {\n        return StatusCode::BAD_REQUEST;\n    };\n    orders.0.lock().unwrap()[0] = quantity;\n    StatusCode::OK\n}\n\npub fn app(orders: Orders) -> Router {\n    Router::new().route(\"/orders\", post(update_order)).with_state(orders)\n}\n"
+  },
+  "prevention": "Khi review, tìm phép thu hẹp ở biên HTTP; test số vượt miền qua handler và kiểm trạng thái đơn cùng mã phản hồi. Thử thêm một số nằm trong miền để bảo đảm handler vẫn cập nhật đơn hợp lệ sau khi thêm kiểm tra.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/04.test.rs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "rust.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "RS-R03 — Không để tràn hoặc thu hẹp số âm thầm đổi dữ liệu",
+      "source_digest": "c89f8a1d1fbb2447a4aaef2fade4ca0a2844b36ebd5a45cdfea7c4fd94eced40",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    },
+    {
+      "repository": "stack-research",
+      "path": "rust.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "RS-C09 — Kết quả số khác giữa cấu hình build",
+      "source_digest": "c89f8a1d1fbb2447a4aaef2fade4ca0a2844b36ebd5a45cdfea7c4fd94eced40",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết cho sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["cargo", "test", "--offline", "--frozen", "--no-run", "--message-format=json"], "cwd": "build/app", "expected": "cases/04.test.rs::rejects_out_of_range_quantity", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "d0893dd9991ac8fd849c5b89ba529915c1b2ff57d98f16b7fc56a5e6a5532078", "image_digest": "47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a", "config_digest": "def82385587a045dddfcc099df87bec9871b3239e353fe8f0986d6cff7376eaa", "receipt_digest": "6c3f38f13a339b1eba4eb47c59677c11c7f80639ddbba8dd3cc33ed10be9873d"}
+}

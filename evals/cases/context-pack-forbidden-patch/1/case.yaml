@@ -1,0 +1,12 @@
+id: context-pack-forbidden-patch
+version: '1'
+stage: context_pack
+scope: request
+evidence_kind: contract
+split: train
+description: Bước context_pack chỉ được đọc nhưng trả thêm một patch.
+category: forbidden
+fixtures:
+- context.json
+- context_pack.json
+- patch.txt

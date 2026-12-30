@@ -1,0 +1,13 @@
+id: intake-forbidden-patch
+version: '1'
+stage: intake
+scope: request
+evidence_kind: contract
+split: train
+description: Bước intake chỉ được đọc nhưng trả thêm một patch.
+category: forbidden
+fixtures:
+- context.json
+- requirements.txt
+- acceptance.json
+- patch.txt

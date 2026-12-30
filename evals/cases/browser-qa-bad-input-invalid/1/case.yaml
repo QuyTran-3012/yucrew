@@ -1,0 +1,12 @@
+id: browser-qa-bad-input-invalid
+version: '1'
+stage: browser_qa
+scope: request
+evidence_kind: contract
+split: holdout
+description: Báo cáo ghi đạt trong khi một phép so ảnh trượt.
+category: bad_input
+fixtures:
+- context.json
+- screenshots.txt
+- browser_qa.json

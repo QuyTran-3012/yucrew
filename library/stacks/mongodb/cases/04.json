@@ -1,0 +1,45 @@
+{
+  "id": "mongodb-bulk-partial",
+  "content_version": "1",
+  "stacks": [
+    "mongodb"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Nhập đơn báo không ghi dù đã có đơn",
+  "symptom": "Người nhập nhận thông báo không có đơn nào được ghi, nhưng đơn đầu tiên vẫn xuất hiện trong danh sách.",
+  "cause": "Bulk ordered dừng tại lỗi trùng khóa và giữ các lệnh ghi trước đó; nhánh bắt lỗi lại trả số không cố định.",
+  "fix": "Trả số đã ghi từ kết quả một phần trong lỗi để caller biết trạng thái thực tế của lô nhập.",
+  "before": {
+    "orders.mjs": "export async function importOrders(orders, references) {\n  const operations = references.map(reference => ({ insertOne: { document: { reference } } }));\n  try {\n    const result = await orders.bulkWrite(operations, { ordered: true });\n    return { inserted: result.insertedCount };\n  } catch (error) {\n    if (error.code !== 11000) throw error;\n    return { inserted: 0 };\n  }\n}\n"
+  },
+  "after": {
+    "orders.mjs": "export async function importOrders(orders, references) {\n  const operations = references.map(reference => ({ insertOne: { document: { reference } } }));\n  try {\n    const result = await orders.bulkWrite(operations, { ordered: true });\n    return { inserted: result.insertedCount };\n  } catch (error) {\n    if (error.code !== 11000) throw error;\n    return { inserted: error.result.insertedCount };\n  }\n}\n"
+  },
+  "prevention": "Khi review, kiểm tra xử lý lỗi bulk và kết quả một phần; test tạo lỗi trùng ở giữa rồi so số được báo với số document đã ghi.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/04.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "mongodb.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "C05 — Bulk ordered ghi một phần trước lỗi",
+      "source_digest": "a25b54eb2e59d61c162b9c3e7ccacee39bac27afbcc053ba24d0a016aa61fb68",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết cho sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "cases/04.test.mjs::reports-partial-insert", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "d3859069c0ed4ed4730ff28d383efd0dc04a4435eda554908571c2fb864a2c32", "image_digest": "66c9d408569a41e0b3bc6878e62d661e3adfe38a2c29dcf8397b542a0e421b5e", "config_digest": "9d0531a01fd249cee560a9e4cc7b4d6764344570ec143ef65fd55f6714514226", "receipt_digest": "f490e62ee9044f33cf1fd989a69f6cb6a059cd8540071066737ac73cf42e7385"}
+}

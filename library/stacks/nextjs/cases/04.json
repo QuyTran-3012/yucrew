@@ -1,0 +1,50 @@
+{
+  "id": "nextjs-case-async-params",
+  "content_version": "1",
+  "stacks": [
+    "nextjs"
+  ],
+  "versions": {
+    "next": "16.4",
+    "react": "19.3"
+  },
+  "version_independent": false,
+  "kind": "example",
+  "principles": [],
+  "title": "Tên nhóm không hiển thị sau nâng Next.js",
+  "symptom": "Sau khi nâng phiên bản, trang nhóm hiện tiêu đề trống thay vì tên trong đường dẫn. Trang vẫn mở được nên không ai thấy lỗi ngay.",
+  "cause": "params là Promise nhưng page đọc thuộc tính team trực tiếp trên Promise thay vì giá trị đã resolve. API truy cập đồng bộ cũ không còn hoạt động.",
+  "fix": "Await params trước khi lấy team để page dùng đối tượng chứa giá trị của route. Cách sửa giữ nguyên cấu trúc đường dẫn.",
+  "before": {
+    "app/layout.jsx": "export default function Layout({ children }) {\n  return (\n    <html lang=\"vi\">\n      <body>{children}</body>\n    </html>\n  );\n}\n",
+    "app/teams/[team]/page.jsx": "export default async function Page({ params }) {\n  const { team } = params;\n  return (\n    <main>\n      <h1>{team}</h1>\n    </main>\n  );\n}\n"
+  },
+  "after": {
+    "app/layout.jsx": "export default function Layout({ children }) {\n  return (\n    <html lang=\"vi\">\n      <body>{children}</body>\n    </html>\n  );\n}\n",
+    "app/teams/[team]/page.jsx": "export default async function Page({ params }) {\n  const { team } = await params;\n  return (\n    <main>\n      <h1>{team}</h1>\n    </main>\n  );\n}\n"
+  },
+  "prevention": "Khi review nâng phiên bản, kiểm tra mọi nơi đọc params và searchParams. Chạy typecheck, build và test URL động cụ thể để phát hiện truy cập đồng bộ.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/04.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "lessons/02-react-nextjs/07-nextjs-app-router.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Build báo thiếu thuộc tính team sau nâng Next.js 16",
+      "source_digest": "15458a5706c9dffc1a98d255b49dcf91ce300b9cf11cab197d94af6b6d2c831d",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Minh họa viết lại để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "f2c8ee7b370a8670dc6fadccafb9b3b871620c5ea221858ac6b1bb470c6fef7b", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/next.cjs"], "cwd": "samples", "expected": "team-route", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-30", "tool_digest": "1deeabdbc7fb167d1396bb303ad3520346fd101cb67071e454c9b65da04b72b5", "image_digest": "001c7d2454d84366705ce6e01a8ee571f5ce78494a6d6febf3ed1fe1eb912683", "config_digest": "54c21891ef8fb719c5f4f6b38a93fdda4dcd600bbd884128a8d58df754ced1cc", "receipt_digest": "b85d9f0c84f47b42c5923320a5c5251df161a3c1e0ca47c3bae011dae72c4e53"}
+}

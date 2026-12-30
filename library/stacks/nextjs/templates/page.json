@@ -1,0 +1,36 @@
+{
+  "id": "nextjs-template-page",
+  "content_version": "1",
+  "kind": "page",
+  "path_pattern": "app/{{name}}/[slug]/page.tsx",
+  "content": "import { notFound } from 'next/navigation';\n\ntype Entry = { title: string };\n// Thay bằng nguồn dữ liệu của project: null khi không có bản ghi, ném lỗi khi nguồn hỏng.\nasync function readEntry(slug: string): Promise<Entry | null> { return slug === 'example' ? { title: 'Example' } : null; }\ntype Props = { params: Promise<{ slug: string }> };\nexport default async function Page({ params }: Props) {\n  const { slug } = await params;\n  const entry = await readEntry(slug);\n  if (!entry) notFound();\n  return <main><h1>{entry.title}</h1></main>;\n}\n",
+  "placeholders": [
+    "name"
+  ],
+  "rule_ids": [
+    "nextjs-async-request"
+  ],
+  "test": "templates/page.test.mjs",
+  "versions": {
+    "next": "16.4",
+    "react": "19.3"
+  },
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "aegisflow/research/k22/results/nextjs.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "f3cba4012a170842fb6a63a24a460c5a244e9361b930cc1f7f87ba03da6fc10b",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Minh họa dựa trên báo cáo",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Minh họa viết lại để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "f2c8ee7b370a8670dc6fadccafb9b3b871620c5ea221858ac6b1bb470c6fef7b", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/next.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-30", "tool_digest": "1deeabdbc7fb167d1396bb303ad3520346fd101cb67071e454c9b65da04b72b5", "image_digest": "001c7d2454d84366705ce6e01a8ee571f5ce78494a6d6febf3ed1fe1eb912683", "config_digest": "54c21891ef8fb719c5f4f6b38a93fdda4dcd600bbd884128a8d58df754ced1cc", "receipt_digest": "68c855a4cb25f236f57034485f1bf3c2c4caba1cf1a80e4bec25aa5cc08593ef"}
+}

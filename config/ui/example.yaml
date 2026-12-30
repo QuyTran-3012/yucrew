@@ -1,0 +1,39 @@
+build: [npm, run, build]
+start: [npm, run, start]
+port: 3000
+ready_path: /health
+locale: en-US
+theme: light
+timezone: Asia/Ho_Chi_Minh
+now: '2026-12-24T10:00:00+07:00'
+states:
+  ready:
+    ready: {role: main, name: Application}
+    query: {page: '1'}
+    env: {MODE: ready}
+    network:
+      - method: GET
+        path: /api/items
+        json: [one, two]
+        status: 200
+  loading:
+    ready: {label: Loading}
+    network:
+      - method: GET
+        path: /api/items
+        hang: true
+behaviours:
+  open:
+    route: /
+    state: ready
+    steps:
+      - type: goto
+        path: /
+      - type: click
+        target: {role: button, name: Open}
+      - type: fill
+        target: {label: Search}
+        value: example
+      - type: expect_text
+        target: {test_id: result}
+        value: one

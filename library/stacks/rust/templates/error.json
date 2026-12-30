@@ -1,0 +1,31 @@
+{
+  "id": "rust-error-template",
+  "path_pattern": "src/error.rs",
+  "content": "use std::{error::Error, fmt, io, num::ParseIntError};\n\n#[derive(Debug)]\npub enum ConfigError {\n    Read(io::Error),\n    Missing(&'static str),\n    Invalid {\n        key: &'static str,\n        source: ParseIntError,\n    },\n}\n\nimpl fmt::Display for ConfigError {\n    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {\n        match self {\n            Self::Read(_) => write!(f, \"could not read the configuration\"),\n            Self::Missing(key) => write!(f, \"{key} is missing\"),\n            Self::Invalid { key, .. } => write!(f, \"{key} is not a valid number\"),\n        }\n    }\n}\n\nimpl Error for ConfigError {\n    fn source(&self) -> Option<&(dyn Error + 'static)> {\n        match self {\n            Self::Read(source) => Some(source),\n            Self::Invalid { source, .. } => Some(source),\n            Self::Missing(_) => None,\n        }\n    }\n}\n\nimpl From<io::Error> for ConfigError {\n    fn from(source: io::Error) -> Self {\n        Self::Read(source)\n    }\n}\n",
+  "placeholders": [],
+  "test": "templates/error.test.rs",
+  "content_version": "1",
+  "kind": "error",
+  "rule_ids": [
+    "rust-error"
+  ],
+  "versions": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "rust.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "c89f8a1d1fbb2447a4aaef2fade4ca0a2844b36ebd5a45cdfea7c4fd94eced40",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["cargo", "test", "--offline", "--frozen", "--no-run", "--message-format=json"], "cwd": "build/app", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "d0893dd9991ac8fd849c5b89ba529915c1b2ff57d98f16b7fc56a5e6a5532078", "image_digest": "47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a", "config_digest": "def82385587a045dddfcc099df87bec9871b3239e353fe8f0986d6cff7376eaa", "receipt_digest": "3a2a1270abef168dd808b316e474206bf90238537cd82e9160b99c0e588f1f67"}
+}

@@ -1,0 +1,45 @@
+{
+  "id": "postgresql-case-workspace-foreign-key",
+  "content_version": "1",
+  "stacks": [
+    "postgresql"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Tài liệu bị gắn sang workspace của dòng phản hồi khác",
+  "symptom": "Một dòng phản hồi xuất hiện trong workspace khác với tài liệu được gắn. Người xem thấy tài liệu không thuộc phạm vi làm việc của mình.",
+  "cause": "Khóa ngoại chỉ đối chiếu mã tài liệu nên không kiểm tra workspace của hai bản ghi. Một mã hợp lệ vẫn có thể thuộc phạm vi khác.",
+  "fix": "Dùng khóa ngoại ghép workspace và mã tài liệu trỏ đến cặp duy nhất tương ứng. Database nhờ đó từ chối cặp lệch ngay khi ghi.",
+  "before": {
+    "schema.sql": "CREATE TABLE document (\n id integer PRIMARY KEY,\n workspace_id integer NOT NULL,\n title text NOT NULL,\n UNIQUE (workspace_id, id)\n);\n\nCREATE TABLE feedback (\n id integer PRIMARY KEY,\n workspace_id integer NOT NULL,\n document_id integer NOT NULL,\n body text\n  NOT NULL,\n FOREIGN KEY (document_id) REFERENCES document (id)\n);\n"
+  },
+  "after": {
+    "schema.sql": "CREATE TABLE document (\n id integer PRIMARY KEY,\n workspace_id integer NOT NULL,\n title text NOT NULL,\n UNIQUE (workspace_id, id)\n);\n\nCREATE TABLE feedback (\n id integer PRIMARY KEY,\n workspace_id integer NOT NULL,\n document_id integer NOT NULL,\n body text\n  NOT NULL,\n FOREIGN KEY (workspace_id, document_id) REFERENCES document (workspace_id, id)\n);\n"
+  },
+  "prevention": "Khi review hãy đối chiếu tất cả cột phạm vi trong khóa ngoại. Test cần thử cả cặp cùng workspace và cặp sai dù mã tài liệu tồn tại.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/01.test.sql",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "owner-notes",
+      "path": "lessons/05-database-search/01-postgresql-modeling.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "### Case: Tài liệu bị gắn sang workspace của dòng phản hồi khác",
+      "source_digest": "232c19df55fd144e3c7db25aa82e39ae4546295345e772d243623d7533808bf9",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu nguồn",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["psql", "-X", "-U", "sample", "-d", "aegisflow_test", "-v", "ON_ERROR_STOP=1", "-v", "VERBOSITY=sqlstate"], "cwd": "samples", "expected": "Z0001", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "image_digest": "6e1b615269c3844083d42020efef03ca5487f74c861091f47e3196f44bb03e24", "config_digest": "5e161608d10058b337af945cf547ee5bd91e674276a0c7cc1f5368a69d76b996", "receipt_digest": "d76f74a022693ccb5fb60331595226006131b039df9706c88cecb6bb83ca7d5d"}
+}

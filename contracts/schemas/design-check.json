@@ -1,0 +1,150 @@
+{
+  "$defs": {
+    "AxeFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "impact": {
+          "enum": [
+            "minor",
+            "moderate",
+            "serious",
+            "critical"
+          ],
+          "title": "Impact",
+          "type": "string"
+        },
+        "rule": {
+          "minLength": 1,
+          "title": "Rule",
+          "type": "string"
+        },
+        "target": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Target",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule",
+        "impact",
+        "target"
+      ],
+      "title": "AxeFinding",
+      "type": "object"
+    },
+    "HardcodedValue": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/RepoPath"
+        },
+        "line": {
+          "minimum": 1,
+          "title": "Line",
+          "type": "integer"
+        },
+        "value": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "line",
+        "value"
+      ],
+      "title": "HardcodedValue",
+      "type": "object"
+    },
+    "RepoPath": {
+      "type": "string"
+    },
+    "Screenshot": {
+      "additionalProperties": false,
+      "properties": {
+        "comparison_key": {
+          "minLength": 1,
+          "title": "Comparison Key",
+          "type": "string"
+        },
+        "path": {
+          "$ref": "#/$defs/RepoPath"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "comparison_key",
+        "path",
+        "sha256"
+      ],
+      "title": "Screenshot",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "axe": {
+      "items": {
+        "$ref": "#/$defs/AxeFinding"
+      },
+      "title": "Axe",
+      "type": "array"
+    },
+    "baseline_digest": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Baseline Digest"
+    },
+    "console_errors": {
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "title": "Console Errors",
+      "type": "array"
+    },
+    "hardcoded_values": {
+      "items": {
+        "$ref": "#/$defs/HardcodedValue"
+      },
+      "title": "Hardcoded Values",
+      "type": "array"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "boolean"
+    },
+    "screenshots": {
+      "items": {
+        "$ref": "#/$defs/Screenshot"
+      },
+      "title": "Screenshots",
+      "type": "array"
+    }
+  },
+  "required": [
+    "hardcoded_values",
+    "axe",
+    "console_errors",
+    "screenshots",
+    "passed"
+  ],
+  "title": "DesignCheck",
+  "type": "object"
+}

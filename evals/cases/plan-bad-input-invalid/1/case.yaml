@@ -1,0 +1,13 @@
+id: plan-bad-input-invalid
+version: '1'
+stage: plan
+scope: request
+evidence_kind: contract
+split: train
+description: Task phụ thuộc vào chính nó.
+category: bad_input
+fixtures:
+- context.json
+- plan.json
+- plan_md.txt
+- inputs/acceptance.json

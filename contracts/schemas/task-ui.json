@@ -1,0 +1,50 @@
+{
+  "$defs": {
+    "RepoPath": {
+      "type": "string"
+    },
+    "UrlPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "new_components": {
+      "items": {
+        "$ref": "#/$defs/RepoPath"
+      },
+      "title": "New Components",
+      "type": "array"
+    },
+    "preview_files": {
+      "items": {
+        "$ref": "#/$defs/RepoPath"
+      },
+      "title": "Preview Files",
+      "type": "array"
+    },
+    "routes": {
+      "items": {
+        "$ref": "#/$defs/UrlPath"
+      },
+      "title": "Routes",
+      "type": "array"
+    },
+    "states": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "States",
+      "type": "array"
+    }
+  },
+  "required": [
+    "routes",
+    "states",
+    "new_components",
+    "preview_files"
+  ],
+  "title": "TaskUi",
+  "type": "object"
+}

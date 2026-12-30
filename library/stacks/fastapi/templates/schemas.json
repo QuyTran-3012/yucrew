@@ -1,0 +1,34 @@
+{
+  "id": "fastapi-template-schemas",
+  "content_version": "1",
+  "kind": "schemas",
+  "path_pattern": "{{name}}.py",
+  "content": "from typing import Any\n\nfrom pydantic import BaseModel, ConfigDict\n\n\nclass InputModel(BaseModel):\n    model_config = ConfigDict(extra=\"forbid\")\n\n\nclass ItemCreate(InputModel):\n    name: str\n\n\nclass ItemPatch(InputModel):\n    name: str | None = None\n\n    def changes(self) -> dict[str, Any]:\n        return self.model_dump(exclude_unset=True)\n\n\nclass ItemOut(BaseModel):\n    model_config = ConfigDict(extra=\"forbid\")\n    id: int\n    name: str\n",
+  "placeholders": [
+    "name"
+  ],
+  "rule_ids": [
+    "fastapi-input-schema",
+    "fastapi-public-output"
+  ],
+  "test": "templates/schemas_test.py",
+  "versions": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "python-fastapi.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "baa0271e12fcfd78000f360e256446199fb8336f80464647e0846dacec1f8217",
+      "author": "Chủ sở hữu",
+      "license": "Sử dụng nội bộ",
+      "attribution": "Diễn đạt lại từ tài liệu của chủ sở hữu",
+      "scope": "Sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["python", "-I", "-S", "/skills/python-harness.py"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "8fe1dbf3436a0be4941f5af5393438bc4113659563407ec1ab43c7f831eef445", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "1a1885bab9e257969b809d0dc70a3ff5e31d1c078e2df65686c5a19a0f2d46f7", "receipt_digest": "9f94e5d9aa12d0490ac9bdb8c945bad480cd3fb7f36f8a231791bd68531ed37d"}
+}

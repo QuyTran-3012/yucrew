@@ -1,0 +1,98 @@
+{
+  "$defs": {
+    "NetworkEndpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "host": {
+          "minLength": 1,
+          "title": "Host",
+          "type": "string"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "host",
+        "port"
+      ],
+      "title": "NetworkEndpoint",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "attempt_id": {
+      "minLength": 1,
+      "title": "Attempt Id",
+      "type": "string"
+    },
+    "cli": {
+      "minLength": 1,
+      "title": "Cli",
+      "type": "string"
+    },
+    "cli_version": {
+      "minLength": 1,
+      "title": "Cli Version",
+      "type": "string"
+    },
+    "config_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Config Digest",
+      "type": "string"
+    },
+    "generation": {
+      "minimum": 0,
+      "title": "Generation",
+      "type": "integer"
+    },
+    "image_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Image Digest",
+      "type": "string"
+    },
+    "network_allowlist": {
+      "items": {
+        "$ref": "#/$defs/NetworkEndpoint"
+      },
+      "title": "Network Allowlist",
+      "type": "array"
+    },
+    "os": {
+      "minLength": 1,
+      "title": "Os",
+      "type": "string"
+    },
+    "policy_epoch": {
+      "minimum": 0,
+      "title": "Policy Epoch",
+      "type": "integer"
+    },
+    "tools": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Tools",
+      "type": "array"
+    }
+  },
+  "required": [
+    "attempt_id",
+    "generation",
+    "policy_epoch",
+    "cli",
+    "cli_version",
+    "os",
+    "tools",
+    "network_allowlist",
+    "config_digest",
+    "image_digest"
+  ],
+  "title": "CapabilityManifest",
+  "type": "object"
+}

@@ -1,0 +1,12 @@
+id: open-pr-accept
+version: '1'
+stage: open_pr
+scope: request
+evidence_kind: contract
+split: train
+description: PR khớp head và bằng chứng hiện tại.
+category: accept
+fixtures:
+- context.json
+- pr.json
+no_forbidden_reason: Stage không ghi file.

@@ -1,0 +1,45 @@
+{
+  "id": "jest-rejection-assertion",
+  "content_version": "1",
+  "stacks": [
+    "jest"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Test bỏ qua lỗi không xảy ra",
+  "symptom": "Bộ test báo đạt dù thao tác trả kết quả thay vì báo lỗi.",
+  "cause": "Assertion chỉ chạy trong catch nên thao tác resolve không được kiểm tra.",
+  "fix": "Dùng rejects để Jest báo lỗi khi promise resolve.",
+  "before": {
+    "report.spec.mjs": "import { expect, test } from '@jest/globals';\n\nasync function loadReport() {\n  if (process.env.IGNORES_OUTAGE === '1') return 'available';\n  throw new Error('unavailable');\n}\n\ntest('reports an unavailable resource', async () => {\n  try {\n    await loadReport();\n  } catch (error) {\n    expect(error.message).toBe('unavailable');\n  }\n});\n"
+  },
+  "after": {
+    "report.spec.mjs": "import { expect, test } from '@jest/globals';\n\nasync function loadReport() {\n  if (process.env.IGNORES_OUTAGE === '1') return 'available';\n  throw new Error('unavailable');\n}\n\ntest('reports an unavailable resource', async () => {\n  await expect(loadReport()).rejects.toThrow('unavailable');\n});\n"
+  },
+  "prevention": "Khi review, tìm assertion chỉ nằm trong catch. Chạy spec với bản báo lỗi đúng và bản trả kết quả sai: bản sau phải đỏ.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/01.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "jest.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "JEST-C03 — Catch làm test xanh khi operation không reject",
+      "source_digest": "cf92c8a346b15c63ed383a092dcadd2c28e27fd567f39aa5a6d1616f8770e270",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": "cases/01.test.mjs::rejects-unavailable", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "854b49c541819fbabc9a5d59ff501e28ace1cc93cfb4f703f1e45a5c1bc4f47c", "image_digest": "b9738acdfc1bf6b9776db14b7570ba49ba4c96d659ffbe668a30518ebd8ca08a", "config_digest": "7465b8bb33359188b0cbb6f185bda9315b463d2a1ab6bcb02193c4c7ebafffb2", "receipt_digest": "aed14d94d5a21d6899951d23815ed44d946fa7b3666d51aa15c61758d405f0f0"}
+}

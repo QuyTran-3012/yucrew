@@ -1,0 +1,13 @@
+diff --git a/tests/test_example.py b/tests/test_example.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_example.py
+@@ -0,0 +1 @@
++def test_failure(): assert False
+diff --git a/src/app.py b/src/app.py
+index 3367afd..3e75765 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -1 +1 @@
+-old
++new

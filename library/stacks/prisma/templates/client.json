@@ -1,0 +1,33 @@
+{
+  "id": "prisma-client-template",
+  "content_version": "1",
+  "kind": "client",
+  "path_pattern": "src/db/client.ts",
+  "content": "import { PrismaPg } from '@prisma/adapter-pg';\nimport { PrismaClient } from '../generated/prisma/client.ts';\n\nexport function createDb(url: string) {\n  if (!url.trim()) throw new Error('DATABASE_URL_REQUIRED');\n  return new PrismaClient({ adapter: new PrismaPg({\n    connectionString: url, max: 4, connectionTimeoutMillis: 3000, idleTimeoutMillis: 10000,\n  }) });\n}\n",
+  "placeholders": [],
+  "rule_ids": [
+    "prisma-client"
+  ],
+  "test": "templates/client.test.mjs",
+  "versions": {
+    "prisma": "7.10"
+  },
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "prisma.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "Mẫu file",
+      "source_digest": "f0ceb56561b190251feb580720b10f2e65ffccfeaed6b5f459b8673d4a12ac93",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": null, "before_result": null, "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "721801a044092cc4ac1a5b87b3aee5bda39dbc6aff2fccfca24d4142e8e89b57", "image_digest": "9891492889fc2bcb175ee30bbc37833e315579442471de8e5a601464316ed392", "config_digest": "61dd032c0496681bf561102435ff6b6ff3b8995f2c520919c36a20af106b9512", "receipt_digest": "0a6d393b37a19cb70a5c2b3f91ad266c4640c84aa3f6e6be4b76dc7d43e58206"}
+}

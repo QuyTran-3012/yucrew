@@ -1,0 +1,10 @@
+src/generated/
+src/app/tokens.css
+public/
+package-lock.json
+.next/
+playwright-report/
+test-results/
+next-env.d.ts
+playwright-api-report/
+test-results-api/

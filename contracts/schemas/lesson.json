@@ -1,0 +1,35 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "evidence": {
+      "items": {
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "title": "Evidence",
+      "type": "array"
+    },
+    "scope": {
+      "enum": [
+        "project",
+        "global"
+      ],
+      "title": "Scope",
+      "type": "string"
+    },
+    "text": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Text",
+      "type": "string"
+    }
+  },
+  "required": [
+    "text",
+    "scope",
+    "evidence"
+  ],
+  "title": "Lesson",
+  "type": "object"
+}

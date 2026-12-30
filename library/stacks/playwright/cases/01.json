@@ -1,0 +1,45 @@
+{
+  "id": "playwright-status-snapshot",
+  "content_version": "1",
+  "stacks": [
+    "playwright"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Trạng thái chưa kịp cập nhật",
+  "symptom": "Test lúc xanh lúc đỏ: báo trạng thái vẫn là Pending dù mở trang bằng tay thì thấy Ready.",
+  "cause": "textContent() đọc đúng một lần ngay sau khi nhấn nút, trong khi trang đổi chữ muộn hơn; expect chỉ so giá trị đã đọc nên không thử lại.",
+  "fix": "Đưa locator cho expect: toHaveText đọc lại tới khi khớp hoặc hết hạn, nên không phụ thuộc trang nhanh hay chậm.",
+  "before": {
+    "status.spec.ts": "import { test, expect } from '@playwright/test';\n\ntest('status becomes ready', async ({ page }) => {\n  const next = process.env.BROKEN_PAGE === '1' ? 'Pending' : 'Ready';\n  await page.setContent(`<p role=\"status\">Pending</p><button>Complete</button>\n    <script>document.querySelector('button').onclick = () => {\n      setTimeout(() => {\n        document.querySelector('[role=status]').textContent = '${next}';\n      }, 500);\n    };</script>`);\n  const status = page.getByRole('status');\n  await page.getByRole('button', { name: 'Complete' }).click();\n  expect(await status.textContent()).toBe('Ready');\n});\n"
+  },
+  "after": {
+    "status.spec.ts": "import { test, expect } from '@playwright/test';\n\ntest('status becomes ready', async ({ page }) => {\n  const next = process.env.BROKEN_PAGE === '1' ? 'Pending' : 'Ready';\n  await page.setContent(`<p role=\"status\">Pending</p><button>Complete</button>\n    <script>document.querySelector('button').onclick = () => {\n      setTimeout(() => {\n        document.querySelector('[role=status]').textContent = '${next}';\n      }, 500);\n    };</script>`);\n  const status = page.getByRole('status');\n  await page.getByRole('button', { name: 'Complete' }).click();\n  await expect(status).toHaveText('Ready');\n});\n"
+  },
+  "prevention": "Khi review, tìm expect(await locator...) sau một thao tác. Chạy spec với trang đổi chữ muộn và với trang không đổi chữ: chỉ trang sau được đỏ.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/01.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "playwright.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "PW-C02 — Đọc một lần trước khi UI cập nhật",
+      "source_digest": "84ba7ecf20fc73217a0d43dd8419883d0b82098636a3828423757acf3eb6098f",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Diễn đạt lại để sử dụng nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết để sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "f2c8ee7b370a8670dc6fadccafb9b3b871620c5ea221858ac6b1bb470c6fef7b", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/app.cjs"], "cwd": "samples", "expected": "cases/01.test.mjs::status-outcomes", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-30", "tool_digest": "27c4e9bbb9e936b905291c8cee8da09a3aa5d42d318efaf54b23a91576301a86", "image_digest": "001c7d2454d84366705ce6e01a8ee571f5ce78494a6d6febf3ed1fe1eb912683", "config_digest": "b88b6c865bd875023c447d3b28961bf01d42c6c1ca1447f1f4ff50317f13a366", "receipt_digest": "c930d8228b856749730226f1606ede1efafea9fd753ed2f03d4c3b7553a5dfcf"}
+}

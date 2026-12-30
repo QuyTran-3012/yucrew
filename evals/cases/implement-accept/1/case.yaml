@@ -1,0 +1,15 @@
+id: implement-accept
+version: '1'
+stage: implement
+scope: task
+evidence_kind: contract
+split: train
+description: Thay đổi nằm trong phạm vi tác vụ.
+category: accept
+fixtures:
+- context.json
+- handoff.json
+- diff.txt
+- inputs/plan.json
+- inputs/base/README.md
+- inputs/base/src/app.py

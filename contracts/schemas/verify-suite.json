@@ -1,0 +1,58 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "executed": {
+      "minimum": 0,
+      "title": "Executed",
+      "type": "integer"
+    },
+    "failed": {
+      "minimum": 0,
+      "title": "Failed",
+      "type": "integer"
+    },
+    "failed_ids": {
+      "default": [],
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Failed Ids",
+      "type": "array"
+    },
+    "id": {
+      "minLength": 1,
+      "title": "Id",
+      "type": "string"
+    },
+    "passed": {
+      "minimum": 0,
+      "title": "Passed",
+      "type": "integer"
+    },
+    "skipped": {
+      "minimum": 0,
+      "title": "Skipped",
+      "type": "integer"
+    },
+    "test_ids": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Test Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "executed",
+    "passed",
+    "failed",
+    "skipped",
+    "test_ids"
+  ],
+  "title": "VerifySuite",
+  "type": "object"
+}

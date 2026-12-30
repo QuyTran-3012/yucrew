@@ -1,0 +1,45 @@
+{
+  "id": "mongodb-lost-reservation",
+  "content_version": "1",
+  "stacks": [
+    "mongodb"
+  ],
+  "versions": null,
+  "version_independent": true,
+  "kind": "example",
+  "principles": [],
+  "title": "Hai người cùng đặt được cuốn sách cuối",
+  "symptom": "Kho còn một cuốn nhưng hai người đặt gần như cùng lúc đều nhận thông báo thành công.",
+  "cause": "Số lượng được đọc về ứng dụng, tính ở đó rồi ghi lại bằng `$set`. Cả hai lượt đọc cùng một số cũ, nên cả hai đều thấy còn hàng và lượt ghi sau đè lượt trước.",
+  "fix": "Để điều kiện còn hàng trong filter và trừ bằng `$inc`. MongoDB kiểm và sửa một document trong một bước, nên lượt thứ hai không khớp filter và nhận `false`.",
+  "before": {
+    "src/reservation.mjs": "export async function reserveBook(stock, bookId) {\n  const book = await stock.findOne({ _id: bookId });\n  if (!book || book.available < 1) return false;\n\n  await stock.updateOne({ _id: bookId }, { $set: { available: book.available - 1 } });\n  return true;\n}\n"
+  },
+  "after": {
+    "src/reservation.mjs": "export async function reserveBook(stock, bookId) {\n  const result = await stock.updateOne(\n    { _id: bookId, available: { $gte: 1 } },\n    { $inc: { available: -1 } },\n  );\n  return result.modifiedCount === 1;\n}\n"
+  },
+  "prevention": "Khi review, tìm chuỗi `findOne`, tính toán, rồi `$set` trên cùng một trường. Test cho hai lượt cùng đọc xong mới được ghi, với đúng một món còn lại.",
+  "primary_gate": "test",
+  "check_ids": [],
+  "test_template": "cases/02.test.mjs",
+  "origin": "illustrated",
+  "project_id": null,
+  "sources": [
+    {
+      "repository": "stack-research",
+      "path": "mongodb.md",
+      "url": null,
+      "accessed": null,
+      "anchor": "C01 — Mất một lần cộng khi đọc rồi ghi",
+      "source_digest": "a25b54eb2e59d61c162b9c3e7ccacee39bac27afbcc053ba24d0a016aa61fb68",
+      "author": null,
+      "license": null,
+      "attribution": null,
+      "scope": "Nghiên cứu nội bộ",
+      "parent_digest": null
+    }
+  ],
+  "rights": "Ví dụ tự viết cho sử dụng nội bộ",
+  "state": "verified",
+  "verification": {"harness_digest": "94b96cc0be0116661c529c457a76533dac3b9e1cb86afeb5e1998ef52a9f8616", "check_digest": null, "framework_version": null, "argv": ["node", "/skills/harness.cjs"], "cwd": "samples", "expected": "cases/02.test.mjs::two-readers-never-share-the-last-book", "before_result": "accepted", "after_result": "accepted", "exception_result": null, "date": "2026-12-28", "tool_digest": "d3859069c0ed4ed4730ff28d383efd0dc04a4435eda554908571c2fb864a2c32", "image_digest": "66c9d408569a41e0b3bc6878e62d661e3adfe38a2c29dcf8397b542a0e421b5e", "config_digest": "9d0531a01fd249cee560a9e4cc7b4d6764344570ec143ef65fd55f6714514226", "receipt_digest": "6f27e04d537200f94b97dac7e88e38b18a5dcd33b3c6d898d692dde5927e9d0a"}
+}
