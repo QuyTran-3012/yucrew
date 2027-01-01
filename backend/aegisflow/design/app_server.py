@@ -149,6 +149,8 @@ class AppServer:
             built = self._run("start", "-a", build, check=False)
             if built.returncode:
                 raise DesignRejected(phase, _tail(built.stdout, built.stderr))
+            # Hai hộp đã xong việc; dọn trước khi chụp để Stop chỉ còn thu hồi app và browser.
+            self._run("rm", "-v", copy, build)
             phase = "app_not_ready"
             environment = {**self.env, "HOST": "0.0.0.0", "PORT": str(self.config.port)}
             env_args = tuple(item for k, v in environment.items() for item in ("--env", f"{k}={v}"))

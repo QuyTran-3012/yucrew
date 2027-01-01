@@ -236,7 +236,7 @@ def test_broken_patch_fails_after_trying_base_and_cleans_everything(lab):
     assert not list(lab[4].iterdir())
 
 
-def test_stop_during_capture_cleans_everything_within_two_seconds(lab, monkeypatch):
+def test_stop_during_capture_cleans_everything_within_two_seconds(lab, monkeypatch, record_property):
     clone = lab[5] / "clone-stop"
     clone_repo(clone)
     stopped = threading.Event()
@@ -245,6 +245,7 @@ def test_stop_during_capture_cleans_everything_within_two_seconds(lab, monkeypat
 
     def trigger(*args, **kwargs):
         if args[:2] == ("start", "-a") and lab[0].owned("container", role="browser") and not started:
+            assert len(lab[0].owned("container", role="app-server")) == 1
             started.append(time.monotonic())
             timer = threading.Timer(0.2, stopped.set)
             timer.start()
@@ -253,7 +254,10 @@ def test_stop_during_capture_cleans_everything_within_two_seconds(lab, monkeypat
     monkeypatch.setattr(lab[0], "run", trigger)
     with pytest.raises(AdapterStopped):
         exercise(lab, clone, route="/hang", stop=stopped.is_set)
-    assert started and time.monotonic() - started[0] < 2
+    assert started
+    elapsed = time.monotonic() - started[0]
+    record_property("capture_cleanup_seconds", elapsed)
+    assert elapsed < 2
     assert_clone_untouched(clone)
     assert not lab[0].owned("container") and not lab[0].owned("network")
     assert set(lab[0].owned("volume")) == set(lab[3].values())

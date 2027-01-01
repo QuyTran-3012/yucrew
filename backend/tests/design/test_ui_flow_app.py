@@ -16,9 +16,12 @@ from aegisflow.orchestration.outputs import adapter_outputs, file_name
 from tests.api.conftest import *  # noqa: F403
 from tests.api.test_fake_planning import create_and_drain
 from tests.design.test_baselines import png
-from tests.orchestration.conftest import REGISTRY, run_jobs
+from tests.orchestration.conftest import REGISTRY, run_jobs, simulated_binding  # noqa: F401
+from tests.orchestration.conftest import bind_repository as worker_repository
 from tests.orchestration.design_stage_support import _passed_run
 from tests.orchestration.qa_repair_support import QaWorker, _approve, _waiting_gate
+
+bind_repository = worker_repository
 
 
 class CommentWorker(QaWorker):
@@ -67,7 +70,9 @@ def test_an_open_comment_holds_the_design_gate(
         client, signed_in, engine, store, project, workflow="ui-feature", touches_ui=True, drain=False
     )
     run_jobs(engine, store, worker)
-    _approve(client, signed_in, project, request.id, _waiting_gate(engine, request.id))
+    plan_gate = _waiting_gate(engine, request.id)
+    assert plan_gate.kind == "plan"
+    _approve(client, signed_in, project, request.id, plan_gate)
     run_jobs(engine, store, worker)
     gate = _waiting_gate(engine, request.id)
     assert gate.kind == "design"

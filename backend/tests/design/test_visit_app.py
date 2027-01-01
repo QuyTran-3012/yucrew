@@ -288,7 +288,7 @@ def test_cleanup_on_success_exception_and_deadline(lab, monkeypatch):
     assert not list(lab[3].iterdir())
 
 
-def test_stop_during_capture_removes_visit_resources_within_two_seconds(lab, monkeypatch):
+def test_stop_during_capture_removes_visit_resources_within_two_seconds(lab, monkeypatch, record_property):
     cfg = config({"a": state(network=(NetworkRule(method="GET", path="/answer", hang=True),))})
     docker, _, _, root = lab
     stop = threading.Event()
@@ -297,17 +297,18 @@ def test_stop_during_capture_removes_visit_resources_within_two_seconds(lab, mon
 
     def trigger(*args, **kwargs):
         if args[:2] == ("start", "-a") and docker.owned("container", role="browser") and not started:
+            assert len(docker.owned("container", role="app-server")) == 1
             started.append(time.monotonic())
             threading.Timer(0.2, stop.set).start()
         return original(*args, **kwargs)
 
     monkeypatch.setattr(docker, "run", trigger)
-    try:
-        with pytest.raises(AdapterStopped):
-            run(lab, cfg, (key(cfg, "a", "/hang"),), stop=stop.is_set)
-    finally:
-        pass
-    assert started and time.monotonic() - started[0] < 2
+    with pytest.raises(AdapterStopped):
+        run(lab, cfg, (key(cfg, "a", "/hang"),), stop=stop.is_set)
+    assert started
+    elapsed = time.monotonic() - started[0]
+    record_property("capture_cleanup_seconds", elapsed)
+    assert elapsed < 2
     assert not docker.owned("container")
     assert not docker.owned("network")
     assert docker.owned("volume", role="checkout") == (lab[2].volume,)
