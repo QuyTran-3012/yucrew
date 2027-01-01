@@ -785,7 +785,7 @@ def test_compiler_before_legacy_frame_fix_remains_loadable(product, compiler):
     assert av.load(row(pinned)).version == pinned.version
 
 
-@pytest.fixture(scope="module", params=("644a6dff", "47deca8ad50a823d5ae5cd05ac7cef9bd209458d"))
+@pytest.fixture(scope="module", params=("644a6dff", "47deca8ad50a823d5ae5cd05ac7cef9bd209458d", "31f23f28"))
 def revision_product(tmp_path_factory, request):
     """Lấy đúng nguồn đã phát hành, không checkout hay sửa kho đang làm việc."""
     root = tmp_path_factory.mktemp("revision-product")
@@ -862,12 +862,101 @@ def test_revision_644a6dff_snapshot_loads_with_computed_compiler(revision_snapsh
             "89a5f2f770464eb4ef00e5bb33aa655dd7437865b7e8d3136f1624855c653a16",
             "3a646af4bcc00c637e1083a88c76e6276653897530ac68fb260c6d43d56bafe1",
         ),
+        "31f23f28": (
+            "7cec7d9c24318f828b1df211059716b1a3061369cc4fcf45aa486808b5c9f60c",
+            "507549e519c1cec5557363bfd915afbb34209b5c83cef584bed816d6f2da7ac5",
+        ),
     }
     assert (
         revision_snapshot.subject.compiler
         == expected[revision_product[1]][bool(revision_snapshot.library_policy)]
     )
     assert av.load(row(revision_snapshot)).version == revision_snapshot.version
+
+
+@pytest.mark.parametrize("revision_product", ("31f23f28",), indirect=True)
+def test_base_released_compilers_remain_loadable(product, revision_product):
+    root, _ = revision_product
+    name = "aegisflow.context.released_agent_bundle"
+    spec = importlib.util.spec_from_file_location(name, root / "backend/aegisflow/context/agent_bundle.py")
+    assert spec is not None and spec.loader is not None
+    released = importlib.util.module_from_spec(spec)
+    sys.modules[name] = released
+    try:
+        spec.loader.exec_module(released)
+        assert released.COMPATIBLE_COMPILERS <= ab.COMPATIBLE_COMPILERS
+        bundle = av.installed_bundle(*product)
+        for compiler in sorted(released.COMPATIBLE_COMPILERS):
+            pinned = bundle.model_copy(
+                update={"subject": bundle.subject.model_copy(update={"compiler": compiler})}
+            )
+            assert av.load(row(pinned)).version == pinned.version
+    finally:
+        del sys.modules[name]
+
+
+@pytest.mark.parametrize("revision_product", ("31f23f28",), indirect=True)
+@pytest.mark.parametrize("stage", ("plan", "implement", "reproduce", "review"))
+@pytest.mark.parametrize("enabled", (False, True), ids=("map-off", "map-on"))
+def test_base_code_map_changes_only_tool_guidance(revision_product, stage, enabled):
+    from aegisflow.context import code_map
+    from aegisflow.context.compiler import compile_prompt
+    from aegisflow.runtime.code_graph import QueryItem, QueryResult
+    from tests.context.test_compiler import full_input
+
+    root, _ = revision_product
+    name = "aegisflow.context.released_code_map"
+    spec = importlib.util.spec_from_file_location(name, root / "backend/aegisflow/context/code_map.py")
+    assert spec is not None and spec.loader is not None
+    released = importlib.util.module_from_spec(spec)
+    sys.modules[name] = released
+    try:
+        spec.loader.exec_module(released)
+
+        def ask(questions):
+            return tuple(
+                QueryResult(state="found", items=(QueryItem(path="src/a.py", line=1, name="work"),))
+                for _ in questions
+            )
+
+        before = released.build_code_map(
+            stage, ask, files=("src/a.py",), availability="ready" if enabled else "off"
+        )
+        after = code_map.build_code_map(
+            stage, ask, files=("src/a.py",), availability="ready" if enabled else "off"
+        )
+        sentence = (
+            " If a code_map tool is available, use it for structural lookups and impact checks "
+            "before text search or edits."
+        )
+        if enabled:
+            assert before.text is not None and after.text is not None
+            assert after.text.count(sentence) == 1
+            assert after.text.replace(sentence, "") == before.text
+            assert after.reason == before.reason
+            assert code_map.section_tokens(after.text) <= 1500
+        else:
+            assert before.model_dump() == after.model_dump()
+        _, manifest, sources, inputs = full_input(stage)
+        old = compile_prompt(
+            manifest, sources, inputs.model_copy(update={"code_map": before}), window_tokens=100_000
+        )
+        new = compile_prompt(
+            manifest, sources, inputs.model_copy(update={"code_map": after}), window_tokens=100_000
+        )
+        if enabled:
+            old_frame = released.prompt_section(before)[3]
+            new_frame = code_map.prompt_section(after)
+            assert new_frame is not None
+            assert new.text.replace(new_frame[3], old_frame) == old.text
+            assert tuple(part for part in new.parts if part.name != "code_map") == tuple(
+                part for part in old.parts if part.name != "code_map"
+            )
+        else:
+            assert new.text == old.text
+            assert new.model_dump_json() == old.model_dump_json()
+    finally:
+        del sys.modules[name]
 
 
 @pytest.mark.parametrize("stage", ("plan", "implement", "reproduce", "review"))

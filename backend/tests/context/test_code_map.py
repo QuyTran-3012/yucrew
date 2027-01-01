@@ -8,6 +8,25 @@ def map_text(result: CodeMap) -> str:
     return result.text
 
 
+def test_map_points_to_optional_tool_within_budget() -> None:
+    from aegisflow.context.code_map import prompt_section, section_tokens
+
+    result = build_code_map(
+        "implement",
+        lambda questions: tuple(QueryResult(state="none_found") for _ in questions),
+        files=("src/a.py",),
+        budget=180,
+    )
+    text = map_text(result)
+    assert "If a code_map tool is available, use it" in text
+    assert "before text search or edits" in text
+    assert "Links are guesses" in text
+    assert "an empty answer is not proof that nothing uses it" in text
+    assert section_tokens(text) <= 180
+    section = prompt_section(result)
+    assert section is not None and text in section[3]
+
+
 def test_implement_queries_outlines_callers_and_tests_with_external_callers() -> None:
     calls = []
 

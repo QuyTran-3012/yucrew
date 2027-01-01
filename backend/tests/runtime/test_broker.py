@@ -537,6 +537,57 @@ def test_agent_package_message_also_has_vietnamese(code, words):
     assert words in MESSAGES[code]
 
 
+def test_code_map_tool_advertises_queries_and_usage():
+    with running(code_map=lambda *_: ToolOutput(0, "map", "", False, False)) as (
+        _,
+        client,
+        _,
+        _,
+        _,
+    ):
+        tools = client.post(
+            "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+        ).json()["result"]["tools"]
+        tool = next(tool for tool in tools if tool["name"] == "code_map")
+        description = tool["description"]
+        for guidance in (
+            "Read-only",
+            "before searching",
+            "definitions",
+            "callers",
+            "importers",
+            "related tests",
+            "signature",
+            "renaming",
+            "literal strings",
+            "config values",
+            "comments",
+            "file already known",
+            "Links are guesses",
+            "an empty answer is not proof that nothing uses a symbol",
+        ):
+            assert guidance in description
+        properties = tool["inputSchema"]["properties"]
+        assert properties["kind"]["enum"] == ["def", "outline", "importers", "callers", "tests"]
+        for meaning in (
+            "def: where a symbol is defined",
+            "outline: symbols of a file",
+            "importers: who imports a file or module",
+            "callers: who calls a function",
+            "tests: tests related to a symbol",
+        ):
+            assert meaning in properties["kind"]["description"]
+        for subject in (
+            "def/callers/tests: symbol name",
+            "Class.method",
+            "file.py:symbol",
+            "outline: repository-relative file path",
+            "importers: file path or module name",
+        ):
+            assert subject in properties["name"]["description"]
+        assert set(tool["inputSchema"]["required"]) == {"kind", "name"}
+
+
 def test_code_map_tool_limits_and_revocation():
     calls = []
     activities = []

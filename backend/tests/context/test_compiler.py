@@ -323,6 +323,23 @@ def test_code_map_off_keeps_prompt_bytes(stage_id, old_digest):
     assert hashlib.sha256(packet.text.encode()).hexdigest() == old_digest
 
 
+@pytest.mark.parametrize(
+    ("stage_id", "old_manifest_digest"),
+    [
+        ("plan", "d562547be4c122bdf961a0d92fb4e9814e417fe0f289a7b6b913b788acf8037c"),
+        ("implement", "c52dd638e7e200fe50e440f3508140a6088b16371309600a8b6d36057bf18145"),
+        ("reproduce", "9c70043ff267afda9c956fe9aba004f95ff400894e3a9f4bc497ab2e26b61b85"),
+        ("review", "c55d57fdbc91320e6ec02726482806a0e77ed138826dd69fdaf44864cf067a72"),
+    ],
+)
+def test_code_map_off_keeps_recorded_manifest_bytes(stage_id, old_manifest_digest):
+    from aegisflow.context.code_map import CodeMap
+
+    packet = compile_full(stage_id, code_map=CodeMap(text=None, reason="off"))
+    assert hashlib.sha256(packet.model_dump_json().encode()).hexdigest() == old_manifest_digest
+    assert packet == compile_full(stage_id)
+
+
 def test_code_map_is_manifested_and_dropped_before_other_optional_sections():
     from aegisflow.context.code_map import CodeMap
     from aegisflow.context.passages import Passage

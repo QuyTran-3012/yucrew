@@ -11,7 +11,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, replace
-from typing import Any, Protocol
+from typing import Annotated, Any, Literal, Protocol
 from uuid import uuid4
 
 import uvicorn
@@ -19,6 +19,7 @@ from mcp import MCPError
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, ListResourcesResult, ListResourceTemplatesResult, TextContent
+from pydantic import Field
 
 from aegisflow.context.outputs import OutputRejected
 from aegisflow.context.package_messages import MESSAGES
@@ -103,8 +104,40 @@ class Broker:
             question_lock = threading.Lock()
             question_count = 0
 
-            @mcp.tool(name="code_map")
-            def code_map_tool(kind: str, name: str) -> dict[str, Any]:
+            @mcp.tool(
+                name="code_map",
+                description=(
+                    "Read-only code map lookups. Use before searching the repository by text for "
+                    "definitions, callers, importers or related tests, and before changing a signature "
+                    "or renaming a symbol. Skip for literal strings, config values, comments or "
+                    "reading a file already known. Links are guesses; verify in source; "
+                    "an empty answer is not proof that nothing uses a symbol."
+                ),
+            )
+            def code_map_tool(
+                kind: Annotated[
+                    Literal["def", "outline", "importers", "callers", "tests"],
+                    Field(
+                        description=(
+                            "def: where a symbol is defined; outline: symbols of a file; "
+                            "importers: who imports a file or module; callers: who calls a function; "
+                            "tests: tests related to a symbol via recorded calls "
+                            "(including calls to its members)."
+                        )
+                    ),
+                ],
+                name: Annotated[
+                    str,
+                    Field(
+                        description=(
+                            "def/callers/tests: symbol name, optionally Class.method or file.py:symbol; "
+                            "outline: repository-relative file path; "
+                            "importers: file path or module name (e.g. pkg.store). "
+                            "Ambiguous names may need qualification."
+                        )
+                    ),
+                ],
+            ) -> dict[str, Any]:
                 def run() -> ToolOutput:
                     nonlocal question_count
                     if kind not in ("def", "outline", "importers", "callers", "tests"):

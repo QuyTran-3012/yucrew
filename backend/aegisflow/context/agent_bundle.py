@@ -57,6 +57,10 @@ COMPATIBLE_COMPILERS: frozenset[str] = frozenset(
         "261b64a99a87bc7c911c6b1df183d5280b28a5201ac34b2ca6dff3255334d43a",
         "e0f46e93079534fa09d40e5ebf7c166dba9229db435fa524cfecaa22f3518200",
         "4ac21a28824374faca4749b54deef505de71beeecf96d43b2eab054bf071f8c9",
+        # Tính từ Git tại 31f23f28; lần lượt không Library và có Library.
+        # Bản mới chỉ thêm câu hướng dẫn trong section code map tùy chọn.
+        "7cec7d9c24318f828b1df211059716b1a3061369cc4fcf45aa486808b5c9f60c",
+        "507549e519c1cec5557363bfd915afbb34209b5c83cef584bed816d6f2da7ac5",
     }
 )
 
