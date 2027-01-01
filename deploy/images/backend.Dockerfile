@@ -34,11 +34,14 @@ COPY config config
 COPY prompts/stages prompts/stages
 COPY skills/builtin skills/builtin
 COPY library library
+COPY evals evals
+COPY tools/library/python_tools.py tools/library/python_tools.py
+COPY tools/library/loader.mjs tools/library/loader.mjs
 COPY deploy/runtime deploy/runtime
 COPY deploy/vendor deploy/vendor
 COPY deploy/images/home-admin.py deploy/home-admin.py
 # Quyền file trên máy dựng (umask 077, file 0600) không được làm image không đọc nổi.
-RUN chmod -R a+rX backend/aegisflow workflows config prompts skills library deploy
+RUN chmod -R a+rX backend/aegisflow workflows config prompts skills library deploy evals tools
 ENV PATH="/opt/aegisflow/backend/.venv/bin:/usr/local/bin:/usr/bin:/bin" \
     PYTHONPATH="/opt/aegisflow/backend" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 10001:10001
