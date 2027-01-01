@@ -775,3 +775,57 @@ def test_code_map_running_question_receives_stage_stop(tmp_path, monkeypatch):
     monkeypatch.setattr(module, "Broker", broker)
     monkeypatch.setattr(adapter, "_remove", lambda *a: None)
     assert adapter.run(data, tmp_path, stopped.is_set).error_kind is None
+
+
+@pytest.mark.parametrize("phase", ["workspace", "collect"])
+def test_tree_rejection_has_masked_non_crash_cause(tmp_path, monkeypatch, phase):
+    from aegisflow.context.projection import mask_secrets
+    from aegisflow.contracts.entities import ErrorKind
+    from aegisflow.runtime.tree import TreeRejected
+
+    path = "src/" + "sk-" + "x" * 48
+
+    def collect(*args):
+        raise TreeRejected("link", path)
+
+    adapter, data = fake_adapter(
+        tmp_path,
+        monkeypatch,
+        lambda *a, **k: SimpleNamespace(extinction="confirmed", exit_code=0, reason="exited"),
+        collect=collect,
+    )
+    if phase == "workspace":
+        adapter.workspace = collect
+    monkeypatch.setattr(adapter, "_remove", lambda *a: None)
+    result = adapter.run(data, tmp_path, lambda: False)
+    assert result.model_called == (phase == "collect")
+    assert result.error_kind == ErrorKind.SANDBOX_VIOLATION
+    assert result.cause is not None
+    assert result.cause.code == "tree_link"
+    assert result.cause.items == (mask_secrets(path.encode()).decode(),)
+
+
+def test_real_cli_keeps_work_with_environment_links(engine, lab, docker):
+    from aegisflow.execution.fake_adapter import FakeAdapter
+    from aegisflow.runtime.workspace import collect_diff
+
+    code = (
+        "import os;from pathlib import Path;Path('input.txt').write_text('paid work');"
+        "Path('.venv').mkdir();os.symlink('/outside', '.venv/python');"
+        "os.symlink('python', '.venv/chain')"
+    )
+    lab.stub(CALLS=json.dumps([["run_command", {"argv": ["python", "-c", code], "timeout_s": 3}]]))
+    works = []
+
+    def collect(stage, snapshot, output, box):
+        works.append(collect_diff(docker, snapshot, lab.root / "source", allowed_files=("input.txt",)))
+        FakeAdapter(REGISTRY).run(stage, output, lambda: False)
+
+    assert lab.run(allow_write=True, collect=collect) == "accepted"
+    assert len(works) == 1
+    assert works[0].changed_files == ("input.txt",)
+    assert works[0].omitted_files == 2
+    assert b"paid work" in works[0].patch
+    assert lab.seen.result.error_kind is None
+    assert reservation(engine, lab.case[2]).status == "settled"
+    assert lab.leftovers() == []

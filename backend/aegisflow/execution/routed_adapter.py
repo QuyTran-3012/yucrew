@@ -525,8 +525,13 @@ class RoutedAdapter:
                     else:
                         cause = LastError(code="artifact_invalid", items=(kind[:200],) if kind else ())
                     raise ArtifactError(problem.code if problem else "artifact_invalid") from None
-                except DiffRejected:
-                    cause = LastError(code="artifact_invalid", items=(kind[:200],) if kind else ())
+                except DiffRejected as error:
+                    cause = LastError(
+                        code="diff_" + error.code if error.path is not None else "artifact_invalid",
+                        items=(mask_secrets(error.path.encode()).decode()[:200],)
+                        if error.path is not None
+                        else (),
+                    )
                     raise ArtifactError("artifact_invalid") from None
                 for kind, content in completed.items():
                     (output / file_name(kind)).write_bytes(content)

@@ -150,7 +150,7 @@ def test_export_rejects_and_cleans_target(tmp_path, monkeypatch, kind):
         member = tarfile.TarInfo(name)
         if kind == "symlink":
             member.type = tarfile.SYMTYPE
-            member.linkname = "safe"
+            member.linkname = "../outside"
         elif kind == "hardlink":
             member.type = tarfile.LNKTYPE
             member.linkname = "safe"
@@ -297,7 +297,7 @@ def volume(docker, image, grant):
 @pytest.mark.parametrize(
     ("code", "expected"),
     [
-        ("os.symlink('/etc/passwd', '/workspace/bad')", "type"),
+        ("os.symlink('/etc/passwd', '/workspace/bad')", "link"),
         ("os.mkfifo('/workspace/bad')", "type"),
         ("os.chdir('/workspace')\nfor _ in range(1500): os.mkdir('d'); os.chdir('d')", "path"),
         ("open(b'/workspace/bad\\xff', 'w').write('x')", "path"),
@@ -393,3 +393,150 @@ def test_import_refuses_a_file_that_shrinks(docker, image, tmp_path, grant, monk
     assert len(helpers[0]) == 1
     assert docker.owned("container", role="tree-helper") == ()
     assert docker.owned("volume") == before
+
+
+def test_export_preserves_safe_link_without_following(docker, tmp_path, grant):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "file").write_bytes(b"inside")
+    (source / "link").symlink_to("file")
+    snapshot = import_tree(docker, source, grant)
+    target = tmp_path / "target"
+    target.mkdir()
+    assert export_tree(docker, snapshot, target, max_bytes=100, max_files=10) == snapshot.tree_digest
+    assert os.readlink(target / "link") == "file"
+
+
+@pytest.mark.parametrize("kind", ["absolute", "escape", "chain", "parent", "replace", "setuid"])
+def test_export_hostile_links_are_inert(tmp_path, monkeypatch, kind):
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as tar:
+        link = tarfile.TarInfo("link")
+        link.type = tarfile.SYMTYPE
+        link.linkname = {"absolute": "/outside", "escape": "../outside", "chain": "other"}.get(kind, "file")
+        tar.addfile(link)
+        if kind == "chain":
+            other = tarfile.TarInfo("other")
+            other.type, other.linkname = tarfile.SYMTYPE, "../outside"
+            tar.addfile(other)
+        if kind in ("parent", "replace", "setuid"):
+            item = tarfile.TarInfo(
+                "link/child" if kind == "parent" else "link" if kind == "replace" else "file"
+            )
+            item.mode = 0o4755 if kind == "setuid" else 0o644
+            tar.addfile(item)
+
+    @contextmanager
+    def helper(*args, **kwargs):
+        yield io.BytesIO(archive.getvalue())
+
+    monkeypatch.setattr(tree, "_helper", helper)
+    with pytest.raises(TreeRejected) as caught:
+        export_tree(
+            Docker("test"), Snapshot(volume="v", tree_digest="a" * 64), tmp_path, max_bytes=100, max_files=10
+        )
+    assert caught.value.code == (
+        "path" if kind in ("parent", "replace") else "mode" if kind == "setuid" else "link"
+    )
+    assert not tuple(tmp_path.iterdir())
+
+
+def test_export_collects_environment_link_as_data(docker, tmp_path, volume):
+    snapshot = volume(
+        "os.mkdir('/workspace/.venv')\n"
+        "os.symlink('/outside', '/workspace/.venv/python')\n"
+        "open('/workspace/code', 'w').write('paid work')"
+    )
+    links = {}
+    export_tree(docker, snapshot, tmp_path, max_bytes=100, max_files=10, links=links)
+    assert links == {".venv/python": "/outside"}
+    assert not os.path.lexists(tmp_path / ".venv/python")
+    assert (tmp_path / "code").read_text() == "paid work"
+
+
+@pytest.mark.parametrize("kind", ["socket", "setuid-root"])
+def test_export_rejects_special_entries_in_real_volume(docker, tmp_path, volume, kind):
+    code = (
+        "import socket\ns=socket.socket(socket.AF_UNIX)\ns.bind('/workspace/socket')"
+        if kind == "socket"
+        else "os.chmod('/workspace', 0o4755)"
+    )
+    snapshot = volume("open('/workspace/file', 'w').write('x')\n" + code)
+    with pytest.raises(TreeRejected) as caught:
+        export_tree(docker, snapshot, tmp_path, max_bytes=100, max_files=10, links={})
+    assert caught.value.code == ("type" if kind == "socket" else "mode")
+    assert not tuple(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("child_name", ["parent", "parent/child"])
+def test_export_never_uses_a_link_as_parent_or_replaces_an_entry(tmp_path, monkeypatch, reverse, child_name):
+    archive = io.BytesIO()
+    link = tarfile.TarInfo("parent")
+    link.type, link.linkname = tarfile.SYMTYPE, "../outside"
+    child = tarfile.TarInfo(child_name)
+    with tarfile.open(fileobj=archive, mode="w") as tar:
+        for member in (child, link) if reverse else (link, child):
+            tar.addfile(member)
+
+    @contextmanager
+    def helper(*args, **kwargs):
+        yield io.BytesIO(archive.getvalue())
+
+    monkeypatch.setattr(tree, "_helper", helper)
+    with pytest.raises(TreeRejected, match="path"):
+        export_tree(
+            Docker("test"),
+            Snapshot(volume="v", tree_digest="a" * 64),
+            tmp_path,
+            max_bytes=100,
+            max_files=10,
+            links={},
+        )
+    assert not tuple(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("target", ["file", "../outside", "/outside", "other"])
+def test_import_validates_link_names_without_resolving_on_host(docker, tmp_path, grant, monkeypatch, target):
+    from pathlib import Path
+
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "file").write_text("inside")
+    link = source / "link"
+    link.symlink_to(target)
+    if target == "other":
+        (source / "other").symlink_to("../outside")
+    original = Path.resolve
+
+    def resolve(path, *args, **kwargs):
+        if path == link or path == source / "other":
+            pytest.fail("link_resolved_on_host")
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+    if target == "file":
+        assert import_tree(docker, source, grant).tree_digest
+    else:
+        with pytest.raises(TreeRejected, match="link"):
+            import_tree(docker, source, grant)
+
+
+def test_import_rejects_escape_through_an_individually_contained_chain(docker, tmp_path, grant):
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "nested").mkdir()
+    (source / "link").symlink_to(".")
+    (source / "nested/escape").symlink_to("../link/../outside")
+    with pytest.raises(TreeRejected, match="link"):
+        import_tree(docker, source, grant)
+
+
+@pytest.mark.parametrize("max_bytes,max_files", [(3, 10), (100, 1)])
+def test_omitted_links_still_consume_export_limits(docker, tmp_path, volume, max_bytes, max_files):
+    snapshot = volume("os.mkdir('/workspace/.venv')\nos.symlink('/outside', '/workspace/.venv/python')")
+    links = {}
+    with pytest.raises(TreeRejected, match="limit"):
+        export_tree(docker, snapshot, tmp_path, max_bytes=max_bytes, max_files=max_files, links=links)
+    assert links == {}
+    assert not tuple(tmp_path.iterdir())

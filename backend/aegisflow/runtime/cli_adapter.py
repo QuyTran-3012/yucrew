@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 
 from aegisflow.api.blobs import BlobStore
-from aegisflow.context.projection import store_masked
+from aegisflow.context.projection import mask_secrets, store_masked
 from aegisflow.contracts.artifacts import ArtifactError
 from aegisflow.contracts.entities import ErrorKind
 from aegisflow.contracts.execution import ToolReceipt
@@ -41,6 +41,7 @@ from aegisflow.runtime.run_usage import read_run_usage, usage_records
 from aegisflow.runtime.sandbox import Grant, Limits, Snapshot, build_spec, ensure_image
 from aegisflow.runtime.spool import SpoolConflict, SpoolCorrupt, SpoolHeader, SpoolWriter, replay
 from aegisflow.runtime.submit import OutputBox
+from aegisflow.runtime.tree import TreeRejected
 from aegisflow.settings import Settings
 
 log = logging.getLogger("aegisflow.runtime")
@@ -293,6 +294,7 @@ class CliAdapter:
         loan_context = loan = None
         loan_entered = False
         login_error = None
+        tree_error: TreeRejected | None = None
         try:
             if credential in ("chatgpt", "claude_login"):
 
@@ -441,6 +443,8 @@ class CliAdapter:
                 test_endpoint=self.test_endpoint,
             )
             extinction = outcome.extinction
+        except TreeRejected as error:
+            tree_error = error
         except LoginRejected as error:
             login_error = error.code
         except Exception as error:
@@ -529,6 +533,14 @@ class CliAdapter:
             else None
         )
         unfinished, cause = None, None
+        if tree_error is not None:
+            error_kind = ErrorKind.SANDBOX_VIOLATION
+            cause = LastError(
+                code="tree_" + tree_error.code,
+                items=(mask_secrets(tree_error.path.encode("utf-8", "replace")).decode()[:200],)
+                if tree_error.path is not None
+                else (),
+            )
         try:
             if error_kind is None and snapshot is not None:
                 if box is not None and (missing := box.missing()):
@@ -536,6 +548,14 @@ class CliAdapter:
                     cause = LastError(code="output_missing", items=missing[:20])
                 else:
                     self.collect(stage_input, snapshot, output_dir, box)
+        except TreeRejected as error:
+            error_kind = ErrorKind.SANDBOX_VIOLATION
+            cause = LastError(
+                code="tree_" + error.code,
+                items=(mask_secrets(error.path.encode("utf-8", "replace")).decode()[:200],)
+                if error.path is not None
+                else (),
+            )
         except ArtifactError:
             error_kind = ErrorKind.ARTIFACT_INVALID
         except Exception as error:

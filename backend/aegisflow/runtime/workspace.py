@@ -14,13 +14,20 @@ from aegisflow.runtime.tree import export_tree, import_tree
 def prepare_workspace(
     docker: Docker, grant: Grant, tree: SourceTree, base_dir: Path, *, work: SourceTree | None = None
 ) -> tuple[Snapshot, CheckoutReport]:
-    report = checkout(tree, base_dir)
+    report = checkout(tree, base_dir, preserve_links=True)
+    skipped_links = tuple(path for path, reason in report.skipped if reason == "symlink")
     if work is None:
-        return import_tree(docker, base_dir, grant), report
+        snapshot = import_tree(docker, base_dir, grant)
+        return (
+            snapshot.model_copy(update={"skipped_links": skipped_links}) if skipped_links else snapshot
+        ), report
     with tempfile.TemporaryDirectory(prefix="aegisflow-work-") as temporary:
         directory = Path(temporary)
-        checkout(work, directory)
-        return import_tree(docker, directory, grant), report
+        checkout(work, directory, preserve_links=True)
+        snapshot = import_tree(docker, directory, grant)
+        return (
+            snapshot.model_copy(update={"skipped_links": skipped_links}) if skipped_links else snapshot
+        ), report
 
 
 def collect_diff(
@@ -33,5 +40,15 @@ def collect_diff(
 ) -> WorkDiff:
     with tempfile.TemporaryDirectory(prefix="aegisflow-diff-") as temporary:
         target = Path(temporary)
-        export_tree(docker, snapshot, target, max_bytes=2 * 1024**3, max_files=200_000, timeout=timeout)
-        return compute_diff(base_dir, target, allowed_files=allowed_files, ignored=IGNORED)
+        links: dict[str, str] = {}
+        export_tree(
+            docker, snapshot, target, max_bytes=2 * 1024**3, max_files=200_000, timeout=timeout, links=links
+        )
+        return compute_diff(
+            base_dir,
+            target,
+            allowed_files=allowed_files,
+            ignored=IGNORED,
+            links=links,
+            skipped_links=snapshot.skipped_links,
+        )

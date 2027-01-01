@@ -52,6 +52,7 @@ class Grant(Contract):
 class Snapshot(Contract):
     volume: Name
     tree_digest: Sha256
+    skipped_links: tuple[str, ...] = Field(default=(), exclude_if=lambda value: not value)
 
 
 class ContainerSpec(Contract):

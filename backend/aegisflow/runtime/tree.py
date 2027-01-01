@@ -6,7 +6,8 @@ import os
 import shutil
 import stat
 import tarfile
-from collections.abc import Iterator
+from collections import deque
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 from typing import IO, Any, cast
@@ -18,9 +19,50 @@ from aegisflow.runtime.sandbox import Grant, Snapshot, ensure_image
 MAX_DEPTH = 100
 
 
+# Tự ghi header cho mọi loại inode: GNU tar bỏ socket nên không đủ để kiểm cây.
+# Chỉ mở file thường với O_NOFOLLOW; link luôn được gửi dưới dạng metadata.
+_EXPORT_TREE = """
+import os, stat, sys, tarfile
+
+def entries(directory, prefix):
+    with os.scandir(directory) as children:
+        for child in children:
+            yield child.path, prefix + "/" + child.name
+
+pending = [iter((("/workspace", "."),))]
+with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as archive:
+    while pending:
+        try:
+            path, name = next(pending[-1])
+        except StopIteration:
+            pending.pop()
+            continue
+        info = os.lstat(path)
+        member = tarfile.TarInfo(name)
+        member.mode = stat.S_IMODE(info.st_mode)
+        if stat.S_ISDIR(info.st_mode):
+            member.type = tarfile.DIRTYPE
+            archive.addfile(member)
+            pending.append(entries(path, name))
+        elif stat.S_ISREG(info.st_mode):
+            member.size = info.st_size
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(fd, "rb") as content:
+                archive.addfile(member, content)
+        elif stat.S_ISLNK(info.st_mode):
+            member.type = tarfile.SYMTYPE
+            member.linkname = os.readlink(path)
+            archive.addfile(member)
+        else:
+            member.type = b"s"
+            archive.addfile(member)
+"""
+
+
 class TreeRejected(Exception):
-    def __init__(self, code: str):
+    def __init__(self, code: str, path: str | None = None):
         self.code = code
+        self.path = path
         super().__init__(code)
 
 
@@ -42,6 +84,32 @@ def _name(name: str) -> str:
     if len(encoded) > 4096 or len(path.parts) > MAX_DEPTH:
         raise TreeRejected("path")
     return str(path)
+
+
+def validate_links(links: Mapping[str, str | None], *, names: tuple[str, ...] | None = None) -> None:
+    """Phân giải bằng tên thuần; tuyệt đối không hỏi filesystem về đích link."""
+    for name in links if names is None else names:
+        pending = deque(PurePosixPath(name).parts)
+        resolved: list[str] = []
+        hops = 0
+        while pending:
+            part = pending.popleft()
+            if part in ("", "."):
+                continue
+            if part == "..":
+                if not resolved:
+                    raise TreeRejected("link", name)
+                resolved.pop()
+                continue
+            resolved.append(part)
+            key = "/".join(resolved)
+            if key in links:
+                hops += 1
+                value = links[key]
+                if hops > MAX_DEPTH or not value or value.startswith("/") or "\x00" in value:
+                    raise TreeRejected("link", name)
+                resolved.pop()
+                pending.extendleft(reversed(value.split("/")))
 
 
 def _volume(docker: Docker, grant: Grant) -> str:
@@ -185,6 +253,7 @@ def import_tree(
         raise TreeRejected("type")
     records: list[tuple[str, str, int, str]] = []
     volume = _volume(docker, grant)
+    links: dict[str, str] = {}
     try:
         command = ("tar", "--hard-dereference", "-xf", "-", "-C", "/workspace")
         with _helper(
@@ -226,12 +295,8 @@ def import_tree(
                             records.append((name, "file", int(executable), content.digest.hexdigest()))
                         elif stat.S_ISLNK(info.st_mode):
                             target = os.readlink(entry)
-                            try:
-                                inside = entry.resolve().is_relative_to(root)
-                            except (OSError, RuntimeError):
-                                raise TreeRejected("link") from None
-                            if os.path.isabs(target) or not inside:
-                                raise TreeRejected("link")
+                            validate_links({name: target})
+                            links[name] = target
                             member.mode = 0o755
                             member.type = tarfile.SYMTYPE
                             member.linkname = target
@@ -241,6 +306,7 @@ def import_tree(
                             raise TreeRejected("type")
 
                 visit(root)
+                validate_links(links)
             except BaseException:
                 tar_object = cast(Any, tar)
                 if hasattr(tar_object.fileobj, "closed"):
@@ -272,7 +338,7 @@ def copy_snapshot(docker: Docker, snapshot: Snapshot, grant: Grant) -> Snapshot:
         if volume in docker.owned("volume"):
             docker.run("volume", "rm", volume, check=False)
         raise
-    return Snapshot(volume=volume, tree_digest=snapshot.tree_digest)
+    return snapshot.model_copy(update={"volume": volume})
 
 
 def export_tree(
@@ -283,15 +349,17 @@ def export_tree(
     max_bytes: int,
     max_files: int,
     timeout: float = 600,
+    links: dict[str, str] | None = None,
 ) -> str:
-    if not target.is_dir() or any(target.iterdir()):
+    if target.is_symlink() or not target.is_dir() or any(target.iterdir()):
         raise TreeRejected("target")
     records: list[tuple[str, str, int, str]] = []
+    exported_links: dict[str, str] = {}
     explicit: set[str] = set()
     kinds: dict[str, bool] = {}  # tên -> là thư mục; gồm cả thư mục cha suy ra
     total = 0
     try:
-        command = ("tar", "--hard-dereference", "-cf", "-", "-C", "/workspace", ".")
+        command = ("python", "-I", "-c", _EXPORT_TREE)
         with _helper(
             docker,
             ((snapshot.volume, "/workspace", True),),
@@ -304,24 +372,35 @@ def export_tree(
             with tarfile.open(fileobj=pipe, mode="r|") as tar:
                 for member in tar:
                     raw = member.name
+                    if member.mode & (stat.S_ISUID | stat.S_ISGID):
+                        raise TreeRejected("mode", raw)
                     if raw in (".", "./") and member.isdir():
                         continue
-                    name = _name(raw[2:] if raw.startswith("./") else raw.rstrip("/"))
-                    if not (member.isdir() or member.isfile()):
-                        raise TreeRejected("type")
+                    try:
+                        name = _name(raw[2:] if raw.startswith("./") else raw.rstrip("/"))
+                    except TreeRejected as error:
+                        raise TreeRejected(error.code, raw) from None
+                    if not (member.isdir() or member.isfile() or member.issym()):
+                        raise TreeRejected("type", name)
                     parents = [str(parent) for parent in PurePosixPath(name).parents][:-1]
                     if (
                         name in explicit
                         or any(kinds.get(parent) is False for parent in parents)
                         or (name in kinds and not member.isdir())
                     ):
-                        raise TreeRejected("path")
+                        raise TreeRejected("path", name)
                     explicit.add(name)
                     kinds.update(dict.fromkeys(parents, True))
                     kinds[name] = member.isdir()
-                    total += member.size
-                    if total > max_bytes or len(kinds) > max_files:
-                        raise TreeRejected("limit")
+                    total += member.size + (
+                        len(member.linkname.encode("utf-8", "surrogatepass")) if member.issym() else 0
+                    )
+                    if member.size < 0 or total > max_bytes or len(kinds) > max_files:
+                        raise TreeRejected("limit", name)
+                    if member.issym():
+                        exported_links[name] = member.linkname
+                        records.append((name, "link", 0, member.linkname))
+                        continue
                     destination = target / name
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     if member.isdir():
@@ -340,9 +419,17 @@ def export_tree(
                                 digest.update(chunk)
                         destination.chmod(0o755 if executable else 0o644)
                         records.append((name, "file", int(executable), digest.hexdigest()))
+        if links is None:
+            validate_links(exported_links)
+            for name, link in exported_links.items():
+                destination = target / name
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.symlink_to(link)
+        else:
+            links.update(exported_links)
     except BaseException:
         for child in target.iterdir():
-            if child.is_dir() and not child.is_symlink():
+            if not child.is_symlink() and child.is_dir():
                 shutil.rmtree(child)
             else:
                 child.unlink()

@@ -1,3 +1,5 @@
+import pytest
+
 from aegisflow.context.source_tree import SourceTree
 from aegisflow.runtime.checkout import checkout
 from tests.context.conftest import repo as repo
@@ -100,3 +102,68 @@ def test_checkout_skips_links_large_files_and_unsafe_names(repo, tmp_path, monke
     result = checkout(SourceTree(root, git("rev-parse", "HEAD")), target)
     assert set(result.skipped) == {("large", "too_large"), ("link", "symlink"), ("module", "submodule")}
     assert [path.name for path in target.iterdir()] == ["small"]
+
+
+def test_checkout_can_preserve_safe_committed_links(repo, tmp_path):
+    import os
+
+    root, git, commit = repo
+    commit({"small": b"inside"})
+    (root / "link").symlink_to("small")
+    git("add", "link")
+    git("commit", "-qm", "link")
+    target = tmp_path / "exported"
+    target.mkdir()
+    report = checkout(SourceTree(root, git("rev-parse", "HEAD")), target, preserve_links=True)
+    assert report.skipped == ()
+    assert os.readlink(target / "link") == "small"
+
+
+@pytest.mark.parametrize("include_invalid", [False, True])
+def test_checkout_preserves_only_safe_members_of_committed_link_graph(
+    repo, tmp_path, monkeypatch, include_invalid
+):
+    import os
+    from pathlib import Path
+
+    root, git, commit = repo
+    commit({"code": b"old"})
+    targets = {
+        "absolute": "/outside",
+        "escape": "../outside",
+        "loop-a": "loop-b",
+        "loop-b": "loop-a",
+        "through-absolute": "absolute/child",
+        "through-loop": "loop-a",
+        "safe": "code",
+        "safe-chain": "safe",
+    }
+    for path, target in targets.items():
+        (root / path).symlink_to(target)
+    if include_invalid:
+        (root / "through-invalid").symlink_to("invalid-target")
+        os.symlink(bytes([255]), os.fsencode(root / "invalid-target"))
+    git("add", "-A")
+    git("commit", "-qm", "committed links")
+    original = Path.symlink_to
+    created = []
+
+    def create(path, target, *args, **kwargs):
+        created.append(path.name)
+        return original(path, target, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "symlink_to", create)
+    target = tmp_path / "out"
+    target.mkdir()
+    report = checkout(SourceTree(root, git("rev-parse", "HEAD")), target, preserve_links=True)
+    skipped = set(targets) - {"safe", "safe-chain"}
+    if include_invalid:
+        skipped.update(("invalid-target", "through-invalid"))
+    assert set(report.skipped) == {(name, "symlink") for name in skipped}
+    assert set(created) == {"safe", "safe-chain"}
+    assert report.files == 3
+    assert report.bytes == len(b"old") + len(b"code") + len(b"safe")
+    assert os.readlink(target / "safe") == "code"
+    assert os.readlink(target / "safe-chain") == "safe"
+    assert all(not os.path.lexists(target / name) for name in skipped)
+    assert (target / "code").read_bytes() == b"old"

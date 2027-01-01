@@ -329,3 +329,12 @@ def test_exec_environment_is_not_stored_in_container(docker, sandbox_factory):
     assert result.stdout.strip() == value
     inspected = docker.run("inspect", box.container).stdout
     assert value.encode() not in inspected
+
+
+def test_snapshot_skipped_link_metadata_round_trips_without_changing_empty_snapshots():
+    from aegisflow.runtime.sandbox import Snapshot
+
+    snapshot = Snapshot(volume="snapshot", tree_digest="a" * 64)
+    assert snapshot.model_dump() == {"volume": "snapshot", "tree_digest": "a" * 64}
+    snapshot = snapshot.model_copy(update={"skipped_links": ("ignored-link",)})
+    assert Snapshot.model_validate_json(snapshot.model_dump_json()).skipped_links == ("ignored-link",)

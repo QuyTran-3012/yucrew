@@ -1904,3 +1904,23 @@ def test_snapshot_before_k32_loads_and_runs(engine, case, tmp_path, monkeypatch,
     assert lab.run().error_kind is None
     assert seen == ["sample"]
     assert set(lab.options[0]["skills"]) == {"sample"}
+
+
+def test_link_diff_rejection_names_masked_path(engine, case, tmp_path):
+    from aegisflow.context.projection import mask_secrets
+    from aegisflow.runtime.diff import DiffRejected
+
+    item = case()
+    lab = Harness(engine, item, tmp_path)
+    path = "src/" + "sk-" + "x" * 48
+
+    def rejected(*args):
+        raise DiffRejected("symlink", path)
+
+    lab.adapter.diff = rejected
+    result = lab.run()
+    assert result.error_kind == ErrorKind.ARTIFACT_INVALID
+    assert result.cause is not None
+    assert result.cause.code == "diff_symlink"
+    assert result.cause.items == (mask_secrets(path.encode()).decode(),)
+    assert not tuple(item["output"].iterdir())

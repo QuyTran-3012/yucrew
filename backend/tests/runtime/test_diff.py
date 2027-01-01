@@ -166,3 +166,98 @@ def test_protected_is_outside_and_ignored_names_only_cover_directories(tmp_path)
     result = compute_diff(before, after, allowed_files=("**",))
     assert result.changed_files == ("coverage", "id_rsa")
     assert result.outside == ("id_rsa",)
+
+
+def test_inert_environment_links_do_not_lose_regular_changes(tmp_path):
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.mkdir()
+    after.mkdir()
+    (after / "code").write_text("paid work")
+    result = compute_diff(
+        before,
+        after,
+        allowed_files=("**",),
+        links={".venv/python": "/outside", "node_modules/.bin/tool": "../../tool"},
+    )
+    assert result.changed_files == ("code",)
+    assert result.omitted_files == 2
+
+
+def test_unchanged_committed_link_and_replacements(tmp_path):
+    import pytest
+
+    from aegisflow.runtime.diff import DiffRejected
+
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.mkdir()
+    after.mkdir()
+    (before / "link").symlink_to("file")
+    assert not compute_diff(before, after, allowed_files=("**",), links={"link": "file"}).patch
+    for links in ({"link": "other"}, {}):
+        with pytest.raises(DiffRejected) as caught:
+            compute_diff(before, after, allowed_files=("**",), links=links)
+        assert caught.value.path == "link"
+    (after / "link").write_text("replacement")
+    with pytest.raises(DiffRejected, match="symlink"):
+        compute_diff(before, after, allowed_files=("**",))
+
+
+def test_inert_source_link_is_explicitly_rejected(tmp_path):
+    import pytest
+
+    from aegisflow.runtime.diff import DiffRejected
+
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.mkdir()
+    after.mkdir()
+    with pytest.raises(DiffRejected) as caught:
+        compute_diff(before, after, allowed_files=("src/**",), links={"src/link": "file"})
+    assert caught.value.code == "symlink"
+    assert caught.value.path == "src/link"
+
+
+def test_gitignored_link_is_omitted_but_tracked_replacement_is_not(tmp_path):
+    import pytest
+
+    from aegisflow.runtime.diff import DiffRejected
+
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.mkdir()
+    after.mkdir()
+    for root in (before, after):
+        (root / ".gitignore").write_text("generated/\n")
+    (after / "code").write_text("paid work")
+    result = compute_diff(before, after, allowed_files=("**",), links={"generated/tool": "/outside"})
+    assert result.changed_files == ("code",)
+    assert result.omitted_files == 1
+    (before / "generated").mkdir()
+    (before / "generated/tool").write_text("tracked")
+    with pytest.raises(DiffRejected, match="symlink"):
+        compute_diff(before, after, allowed_files=("**",), links={"generated/tool": "/outside"})
+
+
+def test_skipped_committed_link_cannot_be_replaced_even_if_ignored(tmp_path):
+    import pytest
+
+    from aegisflow.runtime.diff import DiffRejected
+
+    before, after = tmp_path / "before", tmp_path / "after"
+    before.mkdir()
+    after.mkdir()
+    for root in (before, after):
+        (root / ".gitignore").write_text("nested/\n")
+    assert not compute_diff(before, after, allowed_files=("**",), skipped_links=("nested/skipped",)).patch
+    (after / "nested").write_text("replacement parent")
+    with pytest.raises(DiffRejected, match="symlink") as caught:
+        compute_diff(before, after, allowed_files=("**",), skipped_links=("nested/skipped",))
+    assert caught.value.path == "nested/skipped"
+    (after / "nested").unlink()
+    with pytest.raises(DiffRejected, match="symlink") as caught:
+        compute_diff(
+            before,
+            after,
+            allowed_files=("**",),
+            skipped_links=("nested/skipped",),
+            links={"nested/skipped/child": "/outside"},
+        )
+    assert caught.value.path == "nested/skipped"
