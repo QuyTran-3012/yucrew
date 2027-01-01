@@ -1,4 +1,5 @@
 "use client";
+import { DesignView } from "@/features/system-design/design-view";
 import { DesignGallery, QaEvidence } from "@/features/approvals/qa-evidence";
 import type { StudioClient } from "@/lib/studio-client";
 import { Sha } from "@/components/sha";
@@ -27,12 +28,14 @@ function tokenText(value: unknown, missing: string): string {
 export function ArtifactContent({
   content,
   artifactKind,
+  artifactId,
   client = null,
   projectId = "",
   requestId = "",
 }: {
   content: ArtifactData;
   artifactKind?: string;
+  artifactId?: string;
   client?: StudioClient | null;
   projectId?: string;
   requestId?: string;
@@ -49,6 +52,18 @@ export function ArtifactContent({
       </p>
     );
   switch (content.kind) {
+    case "intake_facts":
+      return <p>{content.value.reason}</p>;
+    case "system_design":
+      return (
+        <DesignView
+          design={content.value}
+          locale={locale}
+          diagram={client && artifactId ? { client, projectId, artifactId } : undefined}
+        />
+      );
+    case "system_design_review":
+      return <List items={content.value.findings.map((item) => `${item.reason} · ${item.suggestion}`)} />;
     case "text":
       return <pre className="whitespace-pre-wrap break-all">{content.value}</pre>;
     case "plan":

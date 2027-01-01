@@ -34,6 +34,11 @@ it.each(["en", "vi"] as const)("explains source selection in %s", async (locale)
   const { selectionReason } = await import("./messages");
   expect(selectionReason("instruction", locale)).not.toBe("instruction");
   expect(selectionReason("deps_any", locale)).not.toBe("deps_any");
+  expect(selectionReason("over_limit", locale)).toBe(
+    locale === "vi"
+      ? "Bị bỏ vì stage đã đạt giới hạn skill"
+      : "Left out because the stage skill limit was reached",
+  );
   expect(selectionReason("unknown", locale)).not.toBe("unknown");
 });
 it("describes the permission briefly", async () => {

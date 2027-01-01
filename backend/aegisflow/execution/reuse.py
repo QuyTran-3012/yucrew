@@ -136,8 +136,10 @@ def _prepare(engine, store, registry, project_id, run_id, data_dir):
         prepared = prepare_outputs(
             store, artifact_scope, registry.stages[run.stage_id], request.workflow, output
         )
+    from aegisflow.execution.current_state import check_outputs as check_current_state
     from aegisflow.execution.packages import check_outputs
 
+    prepared = check_current_state(engine, store, data, prepared, data_dir)
     prepared = check_outputs(
         engine, store, data, prepared, data_dir, plan=plan, clone=clone, start_sha=source_tree.start_sha
     )

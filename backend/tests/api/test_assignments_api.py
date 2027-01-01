@@ -24,9 +24,14 @@ def rows(client):
     return response.json()
 
 
-def find(client, role="planner", scope="role", level=""):
+def find(client, role="planner", scope="role", level="", item=None):
     return next(
-        r for r in rows(client)["rows"] if r["role"] == role and r["scope"] == scope and r["level"] == level
+        r
+        for r in rows(client)["rows"]
+        if r["role"] == role
+        and r["scope"] == scope
+        and r["level"] == level
+        and (item is None or r["item"] == item)
     )
 
 
@@ -74,7 +79,7 @@ def test_save_replay_stale_delete_zero_revision_and_model_off(client, signed_in,
     with engine.begin() as conn:
         identity = account(conn)
     row = find(client)
-    choices = [{"accountId": identity, "model": "strong"}]
+    choices = [{"accountId": identity, "model": "strong", "effort": "medium"}]
     key = uuid4().hex
     response = save(client, signed_in, row, choices, key)
     assert response.status_code == 200
@@ -82,7 +87,9 @@ def test_save_replay_stale_delete_zero_revision_and_model_off(client, signed_in,
     assert save(client, signed_in, row, choices).status_code == 412
     current = find(client)
     assert current["source"] == "role" and current["choices"][0]["code"] is None
-    assert current["now"]["model"] == "strong" and current["now"]["account"]["id"] == identity
+    assert current["choices"][0]["effort"] == "medium"
+    assert current["now"]["model"] == "strong" and current["now"]["effort"] == "medium"
+    assert current["now"]["account"]["id"] == identity
     stage = find(client, scope="stage")
     assert stage["source"] == "role" and stage["now"] == current["now"]
     result = client.post(
@@ -108,6 +115,46 @@ def test_save_replay_stale_delete_zero_revision_and_model_off(client, signed_in,
             len(conn.execute(select(t.audit_log).where(t.audit_log.c.action == "assignment.change")).all())
             == 2
         )
+
+
+def test_effort_rejects_unknown_values_and_haiku_models(client, signed_in, engine):
+    with engine.begin() as conn:
+        identity = account(conn)
+        conn.execute(
+            t.runtime_account_model.insert().values(
+                account_id=identity,
+                model="claude-haiku-4-test",
+                status="available",
+                allowed=True,
+                source="fake",
+                checked_at=func.clock_timestamp(),
+            )
+        )
+    row = find(client)
+    unknown = save(client, signed_in, row, [{"accountId": identity, "model": "strong", "effort": "extreme"}])
+    assert unknown.status_code == 422
+    haiku = save(
+        client, signed_in, row, [{"accountId": identity, "model": "claude-haiku-4-test", "effort": "low"}]
+    )
+    assert haiku.status_code == 422
+    assert haiku.json()["reasons"] == ["effort_not_supported"]
+
+
+def test_default_effort_keeps_legacy_json_shape(client, signed_in, engine):
+    with engine.begin() as conn:
+        identity = account(conn)
+    row = find(client)
+    response = save(client, signed_in, row, [{"accountId": identity, "model": "strong"}])
+    assert response.status_code == 200
+    with engine.connect() as conn:
+        choices = conn.scalar(
+            select(t.assignment.c.choices).where(
+                t.assignment.c.scope == row["scope"],
+                t.assignment.c.item == row["item"],
+                t.assignment.c.level == row["level"],
+            )
+        )
+    assert choices == [{"account_id": identity, "model": "strong"}]
 
 
 @pytest.mark.parametrize(
@@ -234,13 +281,16 @@ def test_stage_precedence_claim_preview_and_runtime(client, signed_in, engine, a
     profile(engine, "claude")
     _, request_id, run_id = llm_seed()
     with engine.begin() as conn:
+        seeded_stage_id = conn.scalar(select(t.stage_run.c.stage_id).where(t.stage_run.c.id == run_id))
+    assert seeded_stage_id is not None
+    with engine.begin() as conn:
         identity = account(conn)
     row = find(client)
     assert save(client, signed_in, row, [{"accountId": identity, "model": "cheap"}]).status_code == 200
-    stage = find(client, scope="stage")
+    stage = find(client, scope="stage", item=seeded_stage_id)
     assert stage["source"] == "role" and stage["now"]["model"] == "cheap"
     assert save(client, signed_in, stage, [{"accountId": identity, "model": "strong"}]).status_code == 200
-    stage = find(client, scope="stage")
+    stage = find(client, scope="stage", item=seeded_stage_id)
     assert stage["source"] == "stage" and stage["now"]["model"] == "strong"
     with engine.begin() as conn:
         request = conn.execute(select(t.request).where(t.request.c.id == request_id)).one()
@@ -255,7 +305,7 @@ def test_stage_precedence_claim_preview_and_runtime(client, signed_in, engine, a
     role = next(r for r in client.get("/api/v1/runtime").json()["roles"] if r["role"] == "planner")
     assert role["choices"][0]["model"] == "cheap"
     assert save(client, signed_in, stage, []).status_code == 200
-    assert find(client, scope="stage")["now"]["model"] == "cheap"
+    assert find(client, scope="stage", item=seeded_stage_id)["now"]["model"] == "cheap"
 
 
 def test_same_model_and_options(client, signed_in, engine):

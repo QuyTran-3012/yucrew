@@ -14,7 +14,7 @@ from aegisflow.manager.ticket import Ticket
 from aegisflow.orchestration.commit import fail_attempt
 from aegisflow.orchestration.policy import EnginePolicy
 from tests.manager.test_ticket import payload
-from tests.orchestration.conftest import REGISTRY, run_jobs
+from tests.orchestration.conftest import REGISTRY, plan_design_bundle, run_jobs
 
 
 @pytest.fixture
@@ -48,6 +48,7 @@ def action_seed(engine, db, commit_case, owner):
                     target_revision=1,
                     revision=1,
                     digest=plan.digest,
+                    design_bundle=plan_design_bundle(conn, case.p, case.r),
                     blockers=[],
                 )
             )
@@ -61,6 +62,7 @@ def action_seed(engine, db, commit_case, owner):
                     target_id=case.r,
                     revision=1,
                     digest=plan.digest,
+                    design_bundle=plan_design_bundle(conn, case.p, case.r),
                     decision="approved",
                     actor_id=owner,
                     active=True,

@@ -15,7 +15,7 @@ from aegisflow.bootstrap.templates import TemplateError, render_tree
 from aegisflow.bootstrap.wizard import preview
 from aegisflow.context.outputs import OutputFacts, complete_output
 from aegisflow.context.source_tree import SourceRejected, SourceTree
-from aegisflow.contracts.artifacts import Acceptance, Plan
+from aegisflow.contracts.artifacts import Acceptance, Plan, SystemDesign, digest_of
 from aegisflow.contracts.base import Contract, FrozenMap, Sha256, TaskKey
 from aegisflow.db import tables as t
 from aegisflow.execution.adapter import StageInput
@@ -33,6 +33,12 @@ class ScaffoldBlocked(ValueError):
     def __init__(self, code: str):
         self.code = code
         super().__init__(code)
+
+
+class TemplateDesignRejected(ScaffoldBlocked):
+    def __init__(self, items: tuple[str, ...]):
+        self.items = items
+        super().__init__("template_design_unsupported")
 
 
 class Agreement(Contract):
@@ -255,6 +261,8 @@ def task_diff(scaffold: Scaffold, task: ScaffoldTask) -> WorkDiff:
 
 def plan_outputs(scaffold: Scaffold, stage_input: StageInput, config_digest: str) -> dict[str, bytes]:
     draft = _drafts(scaffold, touches_backend=stage_input.touches_backend)
+    if stage_input.workflow == "scaffold-design":
+        return _design_plan_outputs(scaffold, stage_input, config_digest, draft)
     acceptance = complete_output("acceptance", draft["acceptance"], OutputFacts(producers=PRODUCERS))
     facts = OutputFacts(
         base_sha=stage_input.base_sha,
@@ -268,6 +276,109 @@ def plan_outputs(scaffold: Scaffold, stage_input: StageInput, config_digest: str
     return {"acceptance": acceptance} | {
         kind: complete_output(kind, draft[kind], facts) for kind in ("plan", "plan_md", "requirements")
     }
+
+
+def check_template_design(scaffold: Scaffold, design: SystemDesign) -> None:
+    """Chỉ nhận công nghệ và phiên bản thực sự có trong khung đã đồng ý."""
+    package = next(file for task in scaffold.tasks for file in task.files if file.path == "package.json")
+    manifest = json.loads(package.content)
+    versions = manifest["dependencies"] | manifest["devDependencies"]
+    aliases = {"next.js": "next", "nextjs": "next", "reactjs": "react"}
+    unsupported = tuple(
+        item.id
+        for item in design.stack
+        if versions.get(aliases.get(item.name.lower(), item.name.lower())) != item.version
+    )
+    if unsupported:
+        raise TemplateDesignRejected(unsupported[:20])
+
+
+def with_design_decisions(scaffold: Scaffold, design: SystemDesign) -> Scaffold:
+    """Thêm đúng task tài liệu; mọi byte của khung vẫn lấy từ bản xem trước."""
+    check_template_design(scaffold, design)
+    if not design.decisions:
+        return scaffold
+    lines = ["# Quyết định thiết kế đã duyệt", "", f"Digest thiết kế: {digest_of(design)}."]
+    for item in design.decisions:
+        lines += [
+            "",
+            f"## {item.id}",
+            "",
+            f"Lựa chọn: {item.choice}",
+            f"Phương án khác: {item.alternatives}",
+            f"Lý do: {item.reason}",
+        ]
+    content = "\n".join(lines) + "\n"
+    file = TreeFile(
+        path="docs/architecture/design-decisions.md",
+        content=content,
+        size=len(content.encode()),
+        sha256=hashlib.sha256(content.encode()).hexdigest(),
+    )
+    task = ScaffoldTask(
+        key=f"TASK-{len(scaffold.tasks) + 1:03d}",
+        title="Ghi quyết định thiết kế",
+        depends_on=(scaffold.tasks[0].key,),
+        files=(file,),
+        tests=(),
+    )
+    return scaffold.model_copy(update={"tasks": (*scaffold.tasks, task)})
+
+
+def _design_plan_outputs(
+    scaffold: Scaffold, stage_input: StageInput, config_digest: str, draft: dict[str, Any]
+) -> dict[str, bytes]:
+    """Giữ đầu ra intake; chỉ lập kế hoạch khung và tài liệu quyết định trước cửa duyệt."""
+    if not {"requirements", "acceptance", "system_design"} <= stage_input.artifacts.keys():
+        raise ScaffoldBlocked("design_facts_missing")
+    acceptance = Acceptance.model_validate_json(stage_input.artifacts["acceptance"].content)
+    design = SystemDesign.model_validate_json(stage_input.artifacts["system_design"].content)
+    check_template_design(scaffold, design)
+    draft["plan_md"] = (
+        "# Yêu cầu từ intake\n\n"
+        + stage_input.artifacts["requirements"].content.decode("utf-8")
+        + "\n\n"
+        + draft["plan_md"]
+    )
+    plan = draft["plan"]
+    for index, task in enumerate(plan["tasks"]):
+        task["criteria"] = [criterion.id for criterion in acceptance.criteria] if index == 0 else []
+    plan["uncovered"] = [
+        {"id": item.id, "reason": "Phần riêng của ứng dụng được làm ở yêu cầu tính năng sau khi dựng khung."}
+        for item in (*design.data, *design.api)
+    ]
+    if design.decisions:
+        plan["tasks"].append(
+            {
+                "key": f"TASK-{len(scaffold.tasks) + 1:03d}",
+                "title": "Ghi quyết định thiết kế",
+                "goal": "Lưu các quyết định của bản thiết kế đã duyệt vào repository.",
+                "allowed_files": ["docs/architecture/design-decisions.md"],
+                "depends_on": [scaffold.tasks[0].key],
+                "tests": [],
+                "criteria": [],
+                "touches_ui": False,
+                "touches_backend": False,
+                "risk": "low",
+                "design_refs": [item.id for item in design.decisions],
+            }
+        )
+        draft["plan_md"] += (
+            "\n## Ghi quyết định thiết kế\n\n"
+            "Task cuối ghi `docs/architecture/design-decisions.md` từ bản thiết kế đã duyệt.\n"
+        )
+    facts = OutputFacts(
+        base_sha=stage_input.base_sha,
+        workflow=stage_input.workflow,
+        config_digest=config_digest,
+        plan_version=stage_input.plan_version,
+        acceptance=acceptance,
+        task_skills={task["key"]: () for task in plan["tasks"]},
+        missing_skills=(),
+        design=design,
+        design_digest=digest_of(design),
+    )
+    return {kind: complete_output(kind, draft[kind], facts) for kind in ("plan", "plan_md")}
 
 
 def task_outputs(scaffold: Scaffold, plan: Plan, key: str) -> dict[str, bytes]:

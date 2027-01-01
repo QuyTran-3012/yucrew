@@ -169,6 +169,25 @@ it("records current permission evidence on registration without granting deliver
   expect(binding.github_repo_id).not.toBeNull();
 });
 
+it("preserves checked permissions when only the default branch changes", async () => {
+  const h = createHarness();
+  const before = await h.client.getRepositoryView(h.projectId, "repository-1");
+  const result = await h.client.updateRepositoryProfile({
+    projectId: h.projectId,
+    repositoryId: "repository-1",
+    revision: before.data.revision,
+    etag: before.etag,
+    defaultBranch: "release",
+    idempotencyKey: "branch-only-update",
+  });
+  expect(result.kind).toBe("recorded");
+  const after = await h.client.getRepositoryView(h.projectId, "repository-1");
+  expect(after.data.default_branch).toBe("release");
+  expect(after.data.permissions).toEqual(before.data.permissions);
+  expect(after.data.checked_at).toBe(before.data.checked_at);
+  expect(after.data.permission_revision).toBe(before.data.permission_revision);
+});
+
 it("keeps an uncloned project manageable but blocks starting a new request", async () => {
   const h = createHarness({ allProjects: true });
   const input = {
@@ -201,4 +220,46 @@ it("retains a completed operation receipt for disable without changing active re
   expect(operations[0].data.status).toBe("succeeded");
   expect(operations[0].finishedAt).not.toBeNull();
   expect((await h.client.snapshot(h.projectId)).requests).toEqual(before.requests);
+});
+
+it("refuses to rebuild when the code graph is off", async () => {
+  const h = createHarness();
+  let view = await h.client.getRepositoryView(h.projectId, "repository-1");
+  const base = { projectId: h.projectId, repositoryId: "repository-1" };
+  expect(
+    (
+      await h.client.codeMapCommand({
+        ...base,
+        revision: view.data.revision,
+        etag: view.etag,
+        enabled: false,
+        idempotencyKey: "turn-off",
+      })
+    ).kind,
+  ).toBe("recorded");
+  view = await h.client.getRepositoryView(h.projectId, "repository-1");
+  expect(
+    await h.client.codeMapCommand({
+      ...base,
+      revision: view.data.revision,
+      etag: view.etag,
+      idempotencyKey: "rebuild-off",
+    }),
+  ).toEqual({ kind: "blocked", reasons: ["code_map_unavailable"] });
+});
+
+it("denies a non-owner graph write and exposes read-only controls", async () => {
+  const h = createHarness({ libraryOwner: false });
+  const view = await h.client.getRepositoryView(h.projectId, "repository-1");
+  expect(view.canWrite).toBe(false);
+  expect(
+    await h.client.codeMapCommand({
+      projectId: h.projectId,
+      repositoryId: "repository-1",
+      revision: view.data.revision,
+      etag: view.etag,
+      idempotencyKey: "no-write",
+      enabled: false,
+    }),
+  ).toEqual({ kind: "blocked", reasons: ["owner_required"] });
 });

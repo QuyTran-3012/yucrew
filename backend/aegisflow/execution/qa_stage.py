@@ -32,17 +32,25 @@ def _baseline_mode(conn, registry: Registry, stage_input: StageInput) -> str | N
     workflow = registry.workflows[stage_input.workflow]
     if stage_input.touches_ui and workflow.baseline_from_base:
         return "base"
-    baseline = conn.scalar(
-        select(t.request.c.has_approved_baseline).where(
-            t.request.c.project_id == stage_input.project_id, t.request.c.id == stage_input.request_id
-        )
+    row = conn.execute(
+        select(
+            t.request.c.has_approved_baseline,
+            t.request.c.design_choice,
+            t.request.c.design_scope,
+            t.request.c.intake_facts,
+        ).where(t.request.c.project_id == stage_input.project_id, t.request.c.id == stage_input.request_id)
     )
+    row = row.first()
+    baseline = row.has_approved_baseline if row else False
     if stage_input.touches_ui and baseline:
         return "provided"
     flags = RequestFlags(
         touches_ui=stage_input.touches_ui,
         touches_backend=stage_input.touches_backend,
         has_approved_baseline=bool(baseline),
+        design_choice=row.design_choice if row else None,
+        design=row.design_scope if row else None,
+        design_large=bool(row and row.intake_facts and row.intake_facts.get("large")),
     )
     if workflow.design.stages and registry.condition(workflow.design.when, stage_input.workflow, flags):
         return "design"

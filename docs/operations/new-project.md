@@ -21,14 +21,15 @@ plan. Toàn bộ đường này mới được kiểm với GitHub giả; chưa 
 
 | Biến | Đặt ở đâu | Mặc định | Ý nghĩa |
 | --- | --- | --- | --- |
-| `YUCREW_BOOTSTRAP` | `api.env` và `worker.env` | `off` | `off`: vẫn xem trước được, không nhận đồng ý, worker không gọi GitHub |
-| `YUCREW_DEPENDENCIES` | `worker.env` | `off` | `on`: sandbox kiểm tra được cài gói npm theo lockfile; template cần vitest nên phải bật |
-| `YUCREW_GITHUB` | `api.env` và `worker.env` | `simulated` | Phải là `real`: việc tạo repo, clone và PR chỉ chạy ở chế độ này |
-| `YUCREW_EXECUTION` | `worker.env` | `simulated` | Phải là `claude` để sinh mã, kiểm tra, quét và rà soát chạy thật |
+| `YUCREW_BOOTSTRAP` | Giá trị mặc định lúc cài; đổi trong Cài đặt | `off` | `off`: vẫn xem trước được, không nhận đồng ý, worker không gọi GitHub |
+| `YUCREW_DEPENDENCIES` | Giá trị mặc định lúc cài; đổi trong Cài đặt | `off` | `on`: sandbox kiểm tra được cài gói npm theo lockfile; template cần vitest nên phải bật |
+| `YUCREW_GITHUB` | Giá trị mặc định lúc cài; đổi trong Cài đặt | `simulated` | Phải là `real`: việc tạo repo, clone và PR chỉ chạy ở chế độ này |
+| `YUCREW_EXECUTION` | Giá trị mặc định lúc cài; đổi trong Cài đặt | `simulated` | Phải là `claude` để sinh mã, kiểm tra, quét và rà soát chạy thật |
 
 Trước đó cần xong phần Claude, gitleaks, Semgrep và Docker trong
-[first-run.md](first-run.md). Sửa file env xong thì khởi động lại API và worker. Tắt
-`YUCREW_BOOTSTRAP` giữa chừng làm worker ngừng gọi GitHub; ý định giữ nguyên và chạy
+[first-run.md](first-run.md). Đổi các chế độ trên trang Cài đặt; API dùng giá trị mới
+ngay, worker khởi động lại sau khi các stage đang chạy kết thúc. Tắt `YUCREW_BOOTSTRAP`
+giữa chừng làm worker ngừng gọi GitHub; ý định giữ nguyên và chạy
 tiếp khi bật lại.
 
 ## Token
@@ -86,7 +87,7 @@ chỉ nhận ở terminal trong phạm vi này.
 
 | Mã | Nghĩa | Làm gì |
 | --- | --- | --- |
-| `bootstrap_off` | Chức năng tạo repo đang tắt | Đặt `YUCREW_BOOTSTRAP=on`, khởi động lại |
+| `bootstrap_off` | Chức năng tạo repo đang tắt | Bật Bootstrap trong Cài đặt |
 | `consent_changed` | Nội dung khác bản vừa kiểm | Xem trước và **Check** lại |
 | `target_taken` | Đã có ý định còn sống cho đúng owner/tên | Theo dõi ý định đó hoặc đổi tên |
 | `template_not_found`, `template_withdrawn` | Version không còn dùng được | Chọn version đang được mời |
@@ -103,7 +104,7 @@ Request có thể dừng ở trạng thái chặn với các mã sau:
 
 | Mã | Làm gì |
 | --- | --- |
-| `dependencies_disabled` | Đặt `YUCREW_DEPENDENCIES=on`, khởi động lại worker, bấm **Retry** ở task bị lỗi |
+| `dependencies_disabled` | Bật Dependencies trong Cài đặt, rồi bấm **Retry** ở task bị lỗi |
 | `lockfile_missing`, `lockfile_unsupported`, `dependencies_failed`, `dependencies_too_large` | Cây không cài được gói; xem lockfile, kết nối tới registry và dung lượng, rồi **Retry** |
 | `template_changed` | Template đã đổi hoặc bị thu hồi sau khi bạn đồng ý; không sinh gì. Trả lại đúng version cũ |
 | `base_moved` | Có commit khác trên nhánh chính |

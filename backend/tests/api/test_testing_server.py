@@ -5,6 +5,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -96,7 +97,7 @@ def test_production_modules_do_not_import_server():
             assert "aegisflow.testing.server" not in path.read_text()
 
 
-def test_reset_exposes_two_projects_with_pending_plan_gates(live_server, settings):
+def test_reset_exposes_two_projects_with_pending_plan_gates(live_server, settings, engine):
     with _client(live_server) as client:
         data = _reset(client)
         headers = _login(client, data["password"], settings.console_origin)
@@ -106,6 +107,21 @@ def test_reset_exposes_two_projects_with_pending_plan_gates(live_server, setting
         assert {"fixture-workspace", "fixture-reading"} <= {
             item["project"]["id"] for item in items if item["gateRunId"]
         }
+        from aegisflow.db import tables
+
+        # The seeded repository binding points at a real, pinned local clone.
+        with engine.connect() as conn:
+            binding = conn.execute(
+                select(tables.repository_binding).where(
+                    tables.repository_binding.c.project_id == "fixture-workspace"
+                )
+            ).one()
+        clone = Path(binding.clone_path)
+        assert (clone / "src" / "app.py").is_file()
+        head = subprocess.check_output(
+            ["git", "-C", str(clone), "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL
+        ).strip()
+        assert binding.remote_sha == head
 
 
 def test_reset_twice_gives_the_same_state_and_a_working_login(live_server, settings, engine):
@@ -153,6 +169,52 @@ def test_reset_twice_gives_the_same_state_and_a_working_login(live_server, setti
         assert counts[0] == counts[1]
         assert states[0] == states[1]
         assert counts[0][0] > 0 and counts[0][1] > 0 and counts[0][2] == 2
+
+
+def test_restored_fault_uses_the_system_restore_view(live_server, settings):
+    with _client(live_server) as client:
+        data = _reset(client)
+        headers = _login(client, data["password"], settings.console_origin)
+        response = client.post("/__test__/fault", json={"kind": "system_restored"})
+        assert response.status_code == 200
+        view = client.get("/api/v1/system", headers=headers)
+        assert view.status_code == 200
+        assert view.json()["paused"] is True
+        assert view.json()["pauseReason"] == "restored"
+
+
+def test_cli_report_fault_uses_runtime_conformance_shape(live_server, settings):
+    with _client(live_server) as client:
+        data = _reset(client)
+        headers = _login(client, data["password"], settings.console_origin)
+        response = client.post("/__test__/fault", json={"kind": "cli_report_ready"})
+        assert response.status_code == 200
+        runtime = client.get("/api/v1/runtime", headers=headers)
+        assert runtime.status_code == 200
+        codex = next(item for item in runtime.json()["profiles"] if item["id"] == "codex-linux")
+        assert codex["report"]["status"] == "certified"
+        assert codex["installedVersion"] == "0.171.0"
+        assert len(codex["report"]["cases"]) == 14
+        assert codex["report"]["exceptions"][0]["code"] == "codex-mcp-resources"
+
+
+def test_repository_connected_fault_registers_a_ready_binding(live_server, settings):
+    with _client(live_server) as client:
+        data = _reset(client)
+        headers = _login(client, data["password"], settings.console_origin)
+        response = client.post(
+            "/__test__/fault",
+            json={
+                "kind": "repository_connected",
+                "projectId": "fixture-reading",
+                "url": "https://github.com/example/fault-repository",
+            },
+        )
+        assert response.status_code == 200
+        items = client.get("/api/v1/projects/fixture-reading/repositories", headers=headers).json()["items"]
+        binding = next(item for item in items if item["url"].endswith("fault-repository"))
+        assert binding["status"] == "ready"
+        assert binding["permissions"] == {"can_read": True, "can_push": True, "can_open_pr": True}
 
 
 def test_drop_commits_exactly_once(live_server, settings, engine):
@@ -740,3 +802,13 @@ def test_system_report_fault(settings, engine, db):
         with engine.connect() as conn:
             row = conn.execute(select(tables.system_status.c.checked_at, func.clock_timestamp())).one()
             assert (row[1] - row[0]).total_seconds() > 60
+        from aegisflow.ops import store
+
+        with engine.begin() as conn:
+            store.write_backup_status(conn, {"backups": [{"name": "timer-backup"}]}, datetime.now(UTC))
+        assert client.post("/__test__/fault", json={"kind": "system_managed"}).status_code == 200
+        with engine.connect() as conn:
+            row = conn.execute(select(tables.system_status)).mappings().one()
+            assert row["report"]["install"] == {"kind": "compose", "canManage": True}
+            assert row["report"]["backup"] == {"backups": [{"name": "timer-backup"}]}
+            assert (datetime.now(UTC) - row["checked_at"]).total_seconds() < 5

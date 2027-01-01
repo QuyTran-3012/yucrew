@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from aegisflow.api.secret_filter import find_secrets
 from aegisflow.context.config import ConfigError, skill_digest
 from aegisflow.context.source_tree import is_protected
+from aegisflow.contracts.skills import MAX_STAGE_SKILLS
 from aegisflow.runtime.docker import Docker
 from aegisflow.runtime.sandbox import Grant, Snapshot
 from aegisflow.runtime.tree import import_tree
@@ -45,7 +46,7 @@ def _copy(fd: int, destination: Path, size: list[int]) -> None:
 def skills_volume(
     docker: Docker, grant: Grant, skills: Mapping[str, tuple[Path, str]], *, image: str
 ) -> Snapshot:
-    if len(skills) > 6:
+    if len(skills) > MAX_STAGE_SKILLS:
         raise ConfigError("skill_limit", "skill")
     with TemporaryDirectory(prefix="aegisflow-skills-") as temporary:
         root = Path(temporary)

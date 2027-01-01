@@ -85,15 +85,21 @@ if [[ $command == adopt ]]; then
     elif ((again)); then again=0
     fi
     [[ -d $old && ! -L $old && $(stat -c %u "$old") == "$(id -u)" && $(stat -c %a "$old") == 700 ]] || fail adopt_source_invalid
-    for name in secrets data data/clones data/github data/runtime data/tmp login certification backups; do
+    for name in secrets data data/clones data/github data/runtime data/tmp certification backups; do
         [[ -d $old/$name && ! -L $old/$name && $(stat -c %u "$old/$name") == "$(id -u)" && $(stat -c %a "$old/$name") == 700 ]] || fail adopt_source_invalid
     done
     [[ -d $old/data/sha256 && ! -L $old/data/sha256 && $(stat -c %u "$old/data/sha256") == "$(id -u)" ]] || fail adopt_source_invalid
     mode=$(stat -c %a "$old/data/sha256")
     (( (8#$mode & 0026) == 0 )) || fail adopt_source_invalid
-    for name in secrets/aegisflow.env secrets/key secrets/db-password secrets/owner-recovery github-token; do
+    if [[ -e $old/login || -L $old/login ]]; then
+        [[ -d $old/login && ! -L $old/login && $(stat -c %u "$old/login") == "$(id -u)" && $(stat -c %a "$old/login") == 700 ]] || fail adopt_source_invalid
+    fi
+    for name in secrets/aegisflow.env secrets/key secrets/db-password secrets/owner-recovery; do
         [[ -f $old/$name && ! -L $old/$name && $(stat -c %u "$old/$name") == "$(id -u)" && $(stat -c %a "$old/$name") == 600 ]] || fail adopt_source_invalid
     done
+    if [[ -e $old/github-token || -L $old/github-token ]]; then
+        [[ -f $old/github-token && ! -L $old/github-token && $(stat -c %u "$old/github-token") == "$(id -u)" && $(stat -c %a "$old/github-token") == 600 ]] || fail adopt_source_invalid
+    fi
     for pidfile in "$old"/run/*.pid; do
         [[ -f $pidfile && ! -L $pidfile ]] || continue
         pid=$(cat "$pidfile")
@@ -174,9 +180,7 @@ compose() {
     done
     local files=(--file "$home/releases/$revision/compose.home.yaml")
     [[ ! -f $home/tools.json ]] || files+=(--file "$home/tools.json")
-    local profile=()
-    [[ ${YUCREW_EXECUTION:-simulated} == simulated ]] || profile=(--profile preview)
-    docker compose --env-file "$vars" --project-name "$install" "${files[@]}" "${profile[@]}" "$@"
+    docker compose --env-file "$vars" --project-name "$install" "${files[@]}" "$@"
 }
 admin() {
     local tty=(-T) service=timer
@@ -185,7 +189,7 @@ admin() {
     compose run --rm "${tty[@]}" --no-deps --volume "$home:$home" --entrypoint python "$service" /opt/aegisflow/deploy/home-admin.py --admin "$@"
 }
 build() {
-    local kind label tag
+    local kind label tag old_graph=${YUCREW_GRAPH_IMAGE:-unavailable} old_diagram=${YUCREW_DIAGRAM_IMAGE:-unavailable}
     for kind in backend web; do
         tag=aegisflow-$kind:$install-$1
         if label=$(docker image inspect --format '{{ index .Config.Labels "aegisflow.install" }}' "$tag" 2>/dev/null); then
@@ -194,6 +198,54 @@ build() {
         docker build --pull=false --build-arg "INSTALL_ID=$install" --label "aegisflow.install=$install" \
             --tag "aegisflow-$kind:$install-$1" --file "$root/deploy/images/$kind.Dockerfile" "$root" >/dev/null 2>&1 || fail "build_${kind}_failed"
     done
+    export YUCREW_DIAGRAM_IMAGE=unavailable
+    if [[ $old_diagram =~ ^sha256:[a-f0-9]{64}$ ]] && docker image inspect "$old_diagram" >/dev/null 2>&1; then
+        export YUCREW_DIAGRAM_IMAGE=$old_diagram
+    fi
+    tag=aegisflow-diagram:$install-$1
+    if label=$(docker image inspect --format '{{ index .Config.Labels "aegisflow.install" }}' "$tag" 2>/dev/null) && [[ $label != "$install" ]]; then
+        echo 'Design diagrams are not available' >&2
+    elif docker build --pull=false --label "aegisflow.install=$install" --tag "$tag" \
+        --file "$root/deploy/runtime/diagram.Dockerfile" "$root" >/dev/null 2>&1 &&
+        label=$(docker image inspect --format '{{.Id}}' "$tag" 2>/dev/null) &&
+        [[ $label =~ ^sha256:[a-f0-9]{64}$ ]]; then
+        export YUCREW_DIAGRAM_IMAGE=$label
+    else
+        echo 'Design diagrams are not available' >&2
+    fi
+    export YUCREW_GRAPH_IMAGE=unavailable
+    if [[ $old_graph =~ ^sha256:[a-f0-9]{64}$ ]] && docker image inspect "$old_graph" >/dev/null 2>&1; then
+        export YUCREW_GRAPH_IMAGE=$old_graph
+    fi
+    tag=aegisflow-graph:$install-$1
+    if label=$(docker image inspect --format '{{ index .Config.Labels "aegisflow.install" }}' "$tag" 2>/dev/null) && [[ $label != "$install" ]]; then
+        echo 'Code map is not available' >&2
+        return 0
+    fi
+    if docker build --pull=false --label "aegisflow.install=$install" --tag "$tag" \
+        --file "$root/deploy/runtime/graph.Dockerfile" "$root" >/dev/null 2>&1 &&
+        label=$(docker image inspect --format '{{.Id}}' "$tag" 2>/dev/null) &&
+        [[ $label =~ ^sha256:[a-f0-9]{64}$ ]]; then
+        export YUCREW_GRAPH_IMAGE=$label
+    else
+        echo 'Code map is not available' >&2
+    fi
+    export YUCREW_CERTIFY_IMAGE=unavailable
+    tag=aegisflow-certify:$install-$1
+    if label=$(docker image inspect --format '{{ index .Config.Labels "aegisflow.install" }}' "$tag" 2>/dev/null) && [[ $label != "$install" ]]; then
+        echo 'CLI certification is not available' >&2
+        return 0
+    fi
+    if docker build --pull=false --build-arg "INSTALL_ID=$install" --target certify \
+        --build-context "conformance=$root/backend/tests" --label "aegisflow.install=$install" \
+        --tag "$tag" --file "$root/deploy/images/backend.Dockerfile" "$root" >/dev/null 2>&1 &&
+        label=$(docker image inspect --format '{{.Id}}' "$tag" 2>/dev/null) &&
+        [[ $label =~ ^sha256:[a-f0-9]{64}$ ]]; then
+        export YUCREW_CERTIFY_IMAGE=$label
+    else
+        echo 'CLI certification is not available' >&2
+    fi
+    return 0
 }
 compose_supported() {
     local version
@@ -206,7 +258,7 @@ write_vars() {
     {
         printf 'YUCREW_HOME=%s\nYUCREW_INSTALL=%s\n' "$home" "$install"
         printf 'YUCREW_UID=%s\nYUCREW_GID=%s\nYUCREW_DOCKER_GID=%s\n' "$(id -u)" "$(id -g)" "$YUCREW_DOCKER_GID"
-        printf 'YUCREW_BACKEND_IMAGE=%s\nYUCREW_WEB_IMAGE=%s\n' "$YUCREW_BACKEND_IMAGE" "$YUCREW_WEB_IMAGE"
+        printf 'YUCREW_BACKEND_IMAGE=%s\nYUCREW_WEB_IMAGE=%s\nYUCREW_GRAPH_IMAGE=%s\nYUCREW_DIAGRAM_IMAGE=%s\nYUCREW_CERTIFY_IMAGE=%s\n' "$YUCREW_BACKEND_IMAGE" "$YUCREW_WEB_IMAGE" "${YUCREW_GRAPH_IMAGE:-unavailable}" "${YUCREW_DIAGRAM_IMAGE:-unavailable}" "${YUCREW_CERTIFY_IMAGE:-unavailable}"
         local key
         for key in DB API WEB CONSOLE PREVIEW PREVIEW_HTTPS; do
             key=YUCREW_${key}_PORT; printf '%s=%s\n' "$key" "${!key}"
@@ -320,6 +372,18 @@ update() {
     docker image inspect --format '{{.Id}}' "$YUCREW_BACKEND_IMAGE" > "$home/update-old-backend"
     docker image inspect --format '{{.Id}}' "$YUCREW_WEB_IMAGE" > "$home/update-old-web"
     sed -i "s|^YUCREW_BACKEND_IMAGE=.*|YUCREW_BACKEND_IMAGE=$(cat "$home/update-old-backend")|;s|^YUCREW_WEB_IMAGE=.*|YUCREW_WEB_IMAGE=$(cat "$home/update-old-web")|" "$home/update-old-vars"
+    local old_graph_id
+    if [[ ${YUCREW_GRAPH_IMAGE:-unavailable} != unavailable ]] &&
+        old_graph_id=$(docker image inspect --format '{{.Id}}' "$YUCREW_GRAPH_IMAGE" 2>/dev/null) &&
+        [[ $old_graph_id =~ ^sha256:[a-f0-9]{64}$ ]]; then
+        sed -i "s|^YUCREW_GRAPH_IMAGE=.*|YUCREW_GRAPH_IMAGE=$old_graph_id|" "$home/update-old-vars"
+    fi
+    local old_diagram_id
+    if [[ ${YUCREW_DIAGRAM_IMAGE:-unavailable} != unavailable ]] &&
+        old_diagram_id=$(docker image inspect --format '{{.Id}}' "$YUCREW_DIAGRAM_IMAGE" 2>/dev/null) &&
+        [[ $old_diagram_id =~ ^sha256:[a-f0-9]{64}$ ]]; then
+        sed -i "s|^YUCREW_DIAGRAM_IMAGE=.*|YUCREW_DIAGRAM_IMAGE=$old_diagram_id|" "$home/update-old-vars"
+    fi
     rm -f "$home/update-paused"
     mark prepared
     trap 'exit 130' INT TERM
@@ -331,7 +395,8 @@ update() {
     mv "$home/update-backup.tmp" "$home/update-backup"
     admin verify-backup "$(cat "$home/update-backup")" >/dev/null
     mark backed-up
-    git -C "$root" pull --ff-only >/dev/null 2>&1
+    # Mã kéo về đi vào image và được user khác trong container đọc, nên không theo umask 077.
+    (umask 022; git -C "$root" pull --ff-only >/dev/null 2>&1)
     mark pulled
     local next
     next=$(git -C "$root" rev-parse HEAD)
@@ -404,6 +469,8 @@ adopt_run() {
 adopt_finish() {
     printf 'https://console.yucrew.localhost:%s/login\n' "$YUCREW_CONSOLE_PORT"
     printf 'Kiểm tra project, blob, đăng nhập CLI, GitHub và trạng thái tạm dừng trước khi nhận việc.\n'
+    [[ -d $old/login ]] || printf 'Chưa có đăng nhập CLI cũ; thiết lập bằng ./yucrew account-login --cli claude --label TEN.\n'
+    [[ -f $old/github-token ]] || printf 'Chưa có token GitHub cũ; thiết lập bằng ./yucrew github-token-set --project PROJECT --ref TEN.\n'
     printf 'Không chạy hai bản cùng lúc; đăng nhập hoặc làm mới token ở bản mới có thể khiến bản cũ cần đăng nhập lại.\n'
     printf 'Quay lại: YUCREW_HOME=%s ./yucrew stop; sau đó khởi động PostgreSQL, API, worker, web và Caddy cũ.\n' "$home"
 }
@@ -540,9 +607,11 @@ case $command in
             [[ $cli != codex ]] || args=(--accept-exception codex-mcp-resources)
             admin runtime-enable --profile "$cli-linux" --accept-terms "${args[@]}"
         else
-            docker build --pull=false --build-arg "INSTALL_ID=$install" --target certify --build-context "conformance=$root/backend/tests" --label "aegisflow.install=$install" \
-                --tag "aegisflow-certify:$install-$revision" --file "$root/deploy/images/backend.Dockerfile" "$root" >/dev/null
-            YUCREW_BACKEND_IMAGE="aegisflow-certify:$install-$revision" compose run --rm -T --no-deps --volume "$home/config:$home/config:ro" --entrypoint python worker /opt/aegisflow/deploy/home-admin.py --certify "$home" "$cli"
+            [[ ${YUCREW_CERTIFY_IMAGE:-unavailable} != unavailable ]] || fail certify_image_missing
+            YUCREW_BACKEND_IMAGE=$YUCREW_CERTIFY_IMAGE compose run --rm -T --no-deps \
+                --volume "$home/config:$home/config:ro" --entrypoint python worker \
+                /opt/aegisflow/deploy/home-admin.py --certify "$home" "$cli"
+            admin runtime-certify --report "$home/data/certification/$cli/report.json"
         fi ;;
     uninstall)
         if (($#)); then [[ $# == 2 && $1 == --delete-data && $2 == "$install" ]] || fail delete_requires_install_name; fi

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "@/lib/i18n/provider";
 import { useStudio } from "@/lib/studio-provider";
-import type { Action, Cleanup, Logs, ServiceId, SystemService } from "@/lib/system";
+import type { Action, Cleanup, Command, Logs, ServiceId, SystemService } from "@/lib/system";
 import { useSystemRefresh } from "./use-system-refresh";
 import { errorMessage } from "./messages";
 export function useSystem() {
@@ -27,6 +27,15 @@ export function useSystem() {
   const [cleanup, setCleanup] = useState<Cleanup | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [backupMessage, setBackupMessage] = useState("");
+  const [backupAction, setBackupAction] = useState<"backup" | "check">("backup");
+  const [backupRetryAction, setBackupRetryAction] = useState<"backup" | "check" | null>(null);
+  const [restoreChecks, setRestoreChecks] = useState<[boolean, boolean, boolean]>([false, false, false]);
+  const backupKey = useRef(crypto.randomUUID());
+  const backupIntent = useRef<{ action: "backup" | "check"; etag: string } | null>(null);
+  const resumeKey = useRef(crypto.randomUUID());
   const [pending, setPending] = useState<
     Partial<Record<ServiceId, { id: string; action: Exclude<Action, "logs"> }>>
   >({});
@@ -88,8 +97,13 @@ export function useSystem() {
     if (code === "stale_revision") void refresh();
   };
   const watch = useCallback(
-    async (id: string, serviceId?: ServiceId) => {
-      if (!client || watchers.current.has(id) || completed.current.has(id)) return;
+    async (
+      id: string,
+      serviceId?: ServiceId,
+      onSettled?: () => void,
+      onCommand?: (result: Command) => void,
+    ) => {
+      if (!client || watchers.current.has(id) || completed.current.has(id)) return false;
       watchers.current.add(id);
       let failedSince: number | null = null;
       try {
@@ -99,6 +113,7 @@ export function useSystem() {
             if (!mounted.current) return;
             failedSince = null;
             if (["done", "failed", "expired"].includes(result.state)) {
+              onCommand?.(result);
               completed.current.add(id);
               setMessage(
                 result.state === "done"
@@ -112,7 +127,7 @@ export function useSystem() {
                   return next;
                 });
               await refresh();
-              return;
+              return true;
             }
           } catch {
             failedSince ??= Date.now();
@@ -136,8 +151,10 @@ export function useSystem() {
             });
           await refresh();
         }
+        return false;
       } finally {
         watchers.current.delete(id);
+        onSettled?.();
       }
     },
     [client, refresh, t, mounted],
@@ -204,6 +221,72 @@ export function useSystem() {
       setBusy(false);
     }
   };
+  const backup = async (check = false) => {
+    if (!client || !view) return;
+    const requestedAction = check ? "check" : "backup";
+    if (backupIntent.current && backupIntent.current.action !== requestedAction) return;
+    backupIntent.current ??= { action: requestedAction, etag: view.etag };
+    const intent = backupIntent.current;
+    setBackupMessage("");
+    setBackupAction(intent.action);
+    setBackupBusy(true);
+    try {
+      const result =
+        intent.action === "check"
+          ? await client.systemBackupCheck(intent.etag, backupKey.current)
+          : await client.systemBackup(intent.etag, backupKey.current);
+      const settled = await watch(
+        result.commandId,
+        undefined,
+        () => setBackupBusy(false),
+        (command) =>
+          setBackupMessage(
+            command.state === "done"
+              ? check
+                ? t("Kiểm tra bản sao lưu hoàn tất.", "Backup verification completed.")
+                : t("Sao lưu hoàn tất và kiểm đạt.", "Backup completed and verification passed.")
+              : errorMessage(command.code ?? (command.state === "expired" ? "expired" : ""), t),
+          ),
+      );
+      if (settled) {
+        backupIntent.current = null;
+        setBackupRetryAction(null);
+        backupKey.current = crypto.randomUUID();
+      } else setBackupRetryAction(intent.action);
+    } catch (error) {
+      setBackupBusy(false);
+      const code = error instanceof Error ? error.message : "";
+      setBackupMessage(errorMessage(code, t));
+      if (code === "response_lost" || code === "manager_offline") {
+        setBackupRetryAction(intent.action);
+      } else {
+        backupIntent.current = null;
+        setBackupRetryAction(null);
+        backupKey.current = crypto.randomUUID();
+      }
+      if (code === "stale_revision") await refresh();
+    }
+  };
+  const resume = async () => {
+    if (!client || !view || !restoreChecks.every(Boolean)) return;
+    setRestoreBusy(true);
+    try {
+      await client.systemResume(view.etag, resumeKey.current, {
+        dataChecked: restoreChecks[0],
+        githubChecked: restoreChecks[1],
+        accountsChecked: restoreChecks[2],
+      });
+      resumeKey.current = crypto.randomUUID();
+      setRestoreChecks([false, false, false]);
+      setMessage(t("Dịch vụ đã chạy lại.", "Services resumed."));
+      await refresh();
+    } catch (error) {
+      fail(error, "page");
+      if (error instanceof Error && error.message === "stale_revision") await refresh();
+    } finally {
+      setRestoreBusy(false);
+    }
+  };
   return {
     client,
     locale,
@@ -249,5 +332,14 @@ export function useSystem() {
     loadLogs,
     sendAction,
     clean,
+    backup,
+    backupBusy,
+    backupAction,
+    backupRetryAction,
+    backupMessage,
+    restoreChecks,
+    setRestoreChecks,
+    restoreBusy,
+    resume,
   };
 }

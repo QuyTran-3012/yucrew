@@ -45,6 +45,23 @@
       ],
       "title": "Cli"
     },
+    "effort": {
+      "anyOf": [
+        {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Effort"
+    },
     "error_kind": {
       "anyOf": [
         {

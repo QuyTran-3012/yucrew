@@ -13,11 +13,16 @@ from shutil import rmtree
 from uuid import uuid4
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 FILE = ROOT / "deploy/compose.home.yaml"
 HOST = "console.yucrew.localhost"
-SERVICES = {"db", "migrate", "api", "web", "proxy", "worker", "timer", "ops"}
+SERVICES = {"db", "migrate", "api", "web", "proxy", "worker", "timer", "ops", "preview"}
+
+
+def test_compose_service_inventory():
+    assert set(yaml.safe_load(FILE.read_text())["services"]) == SERVICES
 
 
 def docker(*args, timeout=120, check=True):
@@ -55,6 +60,7 @@ class Home:
             "YUCREW_INSTALL": self.name,
             "YUCREW_BACKEND_IMAGE": "aegisflow-backend:" + self.name,
             "YUCREW_WEB_IMAGE": "aegisflow-web:" + self.name,
+            "YUCREW_CERTIFY_IMAGE": "unavailable",
             "YUCREW_UID": os.getuid(),
             "YUCREW_GID": os.getgid(),
             "YUCREW_DOCKER_GID": Path("/var/run/docker.sock").stat().st_gid,
@@ -103,6 +109,28 @@ class Home:
                 str(ROOT),
                 timeout=900,
             )
+        certify = f"aegisflow-certify:{self.name}"
+        docker(
+            "build",
+            "--pull=false",
+            "--build-arg",
+            f"INSTALL_ID={self.name}",
+            "--target",
+            "certify",
+            "--build-context",
+            f"conformance={ROOT / 'backend/tests'}",
+            "--label",
+            f"aegisflow.install={self.name}",
+            "--tag",
+            certify,
+            "--file",
+            str(ROOT / "deploy/images/backend.Dockerfile"),
+            str(ROOT),
+            timeout=900,
+        )
+        image_id = docker("image", "inspect", "--format", "{{.Id}}", certify).strip()
+        assert image_id.startswith("sha256:")
+        self.vars.write_text(self.vars.read_text() + f"YUCREW_CERTIFY_IMAGE={image_id}\n")
 
     def inspect(self):
         identifiers = self.compose("ps", "--all", "--quiet").split()
@@ -173,13 +201,19 @@ def test_services_get_only_what_they_need(home):
         assert not host["Privileged"] and host["PidsLimit"] and host["Memory"], name
         assert row["Config"]["User"] not in ("", "0", "root"), name
         # Quyền Docker ngang quyền root của máy nên chỉ các dịch vụ cần thiết được giữ.
-        assert ("/var/run/docker.sock" in sources) == (name in ("worker", "ops")), name
-        assert (str(home.root / "secrets/key") in sources) == (name in ("worker", "timer")), name
+        assert ("/var/run/docker.sock" in sources) == (name in ("worker", "ops", "preview")), name
+        assert (str(home.root / "secrets/key") in sources) == (name in ("worker", "timer", "preview")), name
         assert str(home.root) not in sources and str(home.root / "secrets") not in sources, name
         text = json.dumps(row)
         assert home.password not in text and home.key not in text, name
     assert {mount["Source"] for mount in rows["web"]["Mounts"]} == set()
     assert not next(m for m in rows["api"]["Mounts"] if m["Destination"].endswith("/data"))["RW"]
+    assert rows["ops"]["Config"]["Env"] and any(
+        value
+        == "YUCREW_CERTIFY_IMAGE="
+        + docker("image", "inspect", "--format", "{{.Id}}", f"aegisflow-certify:{home.name}").strip()
+        for value in rows["ops"]["Config"]["Env"]
+    )
 
 
 def test_nothing_listens_outside_this_machine(home):

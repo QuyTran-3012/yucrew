@@ -44,12 +44,17 @@ def decided(row):
     return SimpleNamespace(connect=lambda: nullcontext(conn))
 
 
-def test_verify_loads_plan_selected_source_and_trusted_commands(tmp_path, monkeypatch):
+@pytest.mark.parametrize("impact_check", [True, False])
+def test_verify_loads_plan_selected_source_and_trusted_commands(tmp_path, monkeypatch, impact_check):
     from aegisflow.execution import system_stages as module
 
-    plan, source, candidate = object(), object(), object()
+    plan, source, candidate = object(), SimpleNamespace(work_sha="a" * 40), SimpleNamespace(head_sha="b" * 40)
     snapshot = (plan, (), (), None)
     calls = []
+    queued = []
+    monkeypatch.setattr(
+        module, "queue_task_graph", lambda engine, data, sha, clone: queued.append(sha), raising=False
+    )
     monkeypatch.setattr(module, "_snapshot", lambda *a: snapshot)
     monkeypatch.setattr(
         module, "load_task_source", lambda *a, **kw: calls.append(("source", kw["snapshot"])) or source
@@ -72,7 +77,7 @@ def test_verify_loads_plan_selected_source_and_trusted_commands(tmp_path, monkey
     stages = make_system(
         engine,
         None,
-        SimpleNamespace(github="simulated", dependencies="off"),
+        SimpleNamespace(github="simulated", dependencies="off", impact_check=impact_check),
         root=tmp_path,
         docker=SimpleNamespace(install_id="install"),
         verify=verify,
@@ -93,17 +98,25 @@ def test_verify_loads_plan_selected_source_and_trusted_commands(tmp_path, monkey
         assert result.head_sha == "c" * 40 and not result.model_called
         assert (tmp_path / "verify.json").read_bytes() == b"report"
     assert calls == [("source", snapshot), ("candidate", snapshot)]
+    assert queued == [source.work_sha, candidate.head_sha]
     assert seen[0]["plan"] is plan and seen[0]["source"] is source and seen[0]["candidate"] is None
     assert seen[1]["plan"] is plan and seen[1]["source"] is None and seen[1]["candidate"] is candidate
     assert not seen[0]["grant"].writable
     assert seen[0]["command_checks"] == commands
+    if impact_check:
+        assert callable(seen[0]["impact"]) and callable(seen[0]["impact_finish"])
+        assert callable(seen[1]["impact"]) and callable(seen[1]["impact_finish"])
+    else:
+        assert "impact" not in seen[0] and "impact_finish" not in seen[0]
+        assert "impact" not in seen[1] and "impact_finish" not in seen[1]
 
 
 def test_refactor_verify_keeps_base_cases(tmp_path, monkeypatch):
     from aegisflow.execution import system_stages as module
 
     monkeypatch.setattr(module, "_snapshot", lambda *a: (object(), (), (), None))
-    monkeypatch.setattr(module, "load_candidate", lambda *a, **k: object())
+    monkeypatch.setattr(module, "load_candidate", lambda *a, **k: SimpleNamespace(head_sha="a" * 40))
+    monkeypatch.setattr(module, "queue_task_graph", lambda *a: None)
     monkeypatch.setattr(module, "load_scripts", lambda root: ())
     monkeypatch.setattr(module, "load_commands", lambda root: ())
     seen = []
@@ -341,7 +354,8 @@ def test_request_verify_loads_each_current_accepted_repro(request, tmp_path, mon
             )
     plan = SimpleNamespace(tasks=(SimpleNamespace(key="TASK-1"), SimpleNamespace(key="TASK-2")))
     monkeypatch.setattr(module, "_snapshot", lambda *a: (plan, (), (), None))
-    monkeypatch.setattr(module, "load_candidate", lambda *a, **k: object())
+    monkeypatch.setattr(module, "load_candidate", lambda *a, **k: SimpleNamespace(head_sha="a" * 40))
+    monkeypatch.setattr(module, "queue_task_graph", lambda *a: None)
     monkeypatch.setattr(module, "load_scripts", lambda *a: ())
     monkeypatch.setattr(module, "load_commands", lambda *a: ())
     seen = []
@@ -393,7 +407,7 @@ def test_bugfix_task_passes_repro_to_verify(tmp_path, monkeypatch):
         failed_before_fix=True,
     )
     monkeypatch.setattr(module, "_snapshot", lambda *a: (object(), (), (), None))
-    monkeypatch.setattr(module, "load_task_source", lambda *a, **kw: object())
+    monkeypatch.setattr(module, "load_task_source", lambda *a, **kw: SimpleNamespace(work_sha="a" * 40))
     monkeypatch.setattr(module, "load_scripts", lambda *a: ())
     monkeypatch.setattr(module, "load_commands", lambda *a: ())
     seen = []
@@ -434,7 +448,7 @@ def test_verify_installs_for_this_attempt_only_when_the_setting_is_on(tmp_path, 
     from aegisflow.execution import system_stages as module
 
     monkeypatch.setattr(module, "_snapshot", lambda *a: (object(), (), (), None))
-    monkeypatch.setattr(module, "load_task_source", lambda *a, **kw: object())
+    monkeypatch.setattr(module, "load_task_source", lambda *a, **kw: SimpleNamespace(work_sha="a" * 40))
     monkeypatch.setattr(module, "load_scripts", lambda *a: ())
     monkeypatch.setattr(module, "load_commands", lambda *a: ())
     installs = []
@@ -484,7 +498,7 @@ def test_no_suite_reason_is_forwarded_to_request(tmp_path, monkeypatch):
     from aegisflow.execution import system_stages as module
 
     monkeypatch.setattr(module, "_snapshot", lambda *a: (object(), (), (), None))
-    monkeypatch.setattr(module, "load_task_source", lambda *a, **kw: object())
+    monkeypatch.setattr(module, "load_task_source", lambda *a, **kw: SimpleNamespace(work_sha="a" * 40))
     monkeypatch.setattr(module, "load_scripts", lambda *a: ())
     monkeypatch.setattr(module, "load_commands", lambda *a: ())
     stages = make_system(
@@ -518,7 +532,7 @@ def test_manager_environment_reaches_verify_installer(tmp_path, monkeypatch, fre
     from aegisflow.execution import system_stages as module
 
     monkeypatch.setattr(module, "_snapshot", lambda *a: (object(), (), (), None))
-    source = object()
+    source = SimpleNamespace(work_sha="a" * 40)
     monkeypatch.setattr(module, "load_task_source", lambda *a, **kw: source)
     monkeypatch.setattr(module, "load_scripts", lambda *a: ())
     monkeypatch.setattr(module, "load_commands", lambda *a: ())
@@ -559,3 +573,23 @@ def test_manager_environment_reaches_verify_installer(tmp_path, monkeypatch, fre
         is None
     )
     assert installs[0].get("fresh", False) is fresh
+
+
+def test_dependent_graphs_wait_for_passing_verify_report():
+    from aegisflow.execution.system_stages import _verify_passed
+
+    failed = b'{"scope":"task","snapshot_id":"snapshot","commands":[],"suites":[],"passed":false}'
+    passed = (
+        b'{"scope":"task","snapshot_id":"snapshot","commands":[{"cmd":"test","exit_code":0,'
+        b'"duration_s":1,"output_tail":""}],"suites":[{"id":"unit","executed":1,"passed":1,'
+        b'"failed":0,"skipped":0,"test_ids":["test_ok"]}],"passed":true}'
+    )
+    assert not _verify_passed(
+        CheckOutcome(outputs={"verify.json": failed}, head_sha=None, error_kind=None, detail=None)
+    )
+    assert _verify_passed(
+        CheckOutcome(outputs={"verify.json": passed}, head_sha=None, error_kind=None, detail=None)
+    )
+    assert not _verify_passed(
+        CheckOutcome(outputs={"verify.json": b"invalid"}, head_sha=None, error_kind=None, detail=None)
+    )

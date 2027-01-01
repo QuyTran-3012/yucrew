@@ -2,6 +2,7 @@
 
 import uuid
 from functools import partial
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -14,12 +15,22 @@ from aegisflow.api.project_lock import lock_project
 from aegisflow.api.security import require_project
 from aegisflow.context import agent_pins
 from aegisflow.context.agent_bundle import Bundle, LoadedVersion
+from aegisflow.context.source_tree import SourceRejected, SourceTree
 from aegisflow.contracts.base import Contract, Flag
 from aegisflow.contracts.entities import RequestStatus
 from aegisflow.db.tables import repository_binding, request
 from aegisflow.events import append_event, enqueue
+from aegisflow.execution.current_state import Ceiling
 from aegisflow.library import bindings
-from aegisflow.orchestration.registry import Registry, RegistryError, RequestFlags
+from aegisflow.orchestration.design_scope import known_has_code, refusal
+from aegisflow.orchestration.registry import (
+    DesignChoice,
+    Registry,
+    RegistryError,
+    RequestFlags,
+    has_system_design,
+)
+from aegisflow.quality.current_state import CurrentStateError, documents
 
 MAX_TITLE = 200
 MAX_DESCRIPTION = 10_000
@@ -37,6 +48,7 @@ class NewRequest(Contract):
     touchesBackend: Flag | None = None
     hasApprovedBaseline: Flag | None = None
     draft: Flag = False
+    designChoice: DesignChoice = "auto"
 
 
 def repository_reason(conn: Connection, project_id: str, draft: bool) -> str | None:
@@ -76,6 +88,8 @@ def insert_request(
     generated: bool = False,
     bundle: Bundle | None = None,
     prepared: LoadedVersion | None = None,
+    data_dir: Path | None = None,
+    current_state: bool = False,
 ) -> Outcome:
     """Phần tạo dùng chung với follow_ups; request nháp không xếp hàng việc nào."""
     agent_pins.verify(conn, bundle, prepared)
@@ -87,6 +101,38 @@ def insert_request(
     reason = repository_reason(conn, ctx.project_id, body.draft)
     if reason:
         return Blocked((reason,))
+    binding = conn.execute(
+        select(
+            repository_binding.c.clone_path,
+            repository_binding.c.remote_sha,
+            repository_binding.c.status,
+            repository_binding.c.permissions,
+        ).where(repository_binding.c.project_id == ctx.project_id, repository_binding.c.archived_at.is_(None))
+    ).first()
+    code_present = (
+        known_has_code(binding.clone_path, binding.remote_sha, data_dir)
+        if binding and binding.status == "ready" and binding.permissions.get("can_read") is True
+        else None
+    )
+    denied = refusal(body.workflow, body.designChoice, code_present, generated=generated)
+    if denied:
+        return Blocked((denied,))
+    ceiling = None
+    if current_state:
+        if binding is None or binding.status != "ready" or not binding.remote_sha or not data_dir:
+            return Blocked(("repository_base_unreadable",))
+        clone = Path(binding.clone_path)
+        if not clone.is_absolute():
+            clone = (data_dir / clone).resolve()
+            if not clone.is_relative_to(data_dir.resolve()):
+                return Blocked(("repository_base_unreadable",))
+        try:
+            targets = documents(tuple(entry.path for entry in SourceTree(clone, binding.remote_sha).paths()))
+            if targets.code:
+                return Blocked((targets.code,))
+            ceiling = Ceiling(base_sha=binding.remote_sha, targets=targets)
+        except (SourceRejected, CurrentStateError, ValueError, OSError):
+            return Blocked(("repository_base_unreadable",))
     title = body.title.strip(BLANK)
     if not title or len(title) > MAX_TITLE or "\x00" in title:
         return Blocked(("invalid_title",))
@@ -97,6 +143,8 @@ def insert_request(
         touches_ui=body.touchesUi,
         touches_backend=not body.touchesUi if body.touchesBackend is None else body.touchesBackend,
         has_approved_baseline=bool(body.hasApprovedBaseline),
+        design_choice=body.designChoice,
+        design=None,
     )
     try:
         registry.resolve(body.workflow, flags)
@@ -118,8 +166,16 @@ def insert_request(
             key=key,
             title=title,
             description=description,
+            current_state_ceiling=ceiling.model_dump(mode="json") if ceiling else None,
+            base_sha=ceiling.base_sha if ceiling else None,
             workflow=body.workflow,
-            **flags.model_dump(),
+            touches_ui=flags.touches_ui,
+            touches_backend=flags.touches_backend,
+            has_approved_baseline=flags.has_approved_baseline,
+            design_choice=flags.design_choice,
+            design_scope=flags.design
+            if has_system_design(registry, body.workflow, flags.design_choice)
+            else None,
             draft=body.draft,
             status=RequestStatus.PLANNING,
             created_at=now,
@@ -148,6 +204,47 @@ def insert_request(
 router = APIRouter()
 
 
+class RecordCurrentState(Contract):
+    pass
+
+
+@router.post("/api/v1/projects/{project_id}/requests/current-state")
+def record_current_state(
+    body: RecordCurrentState,
+    http: Request,
+    ctx: Annotated[CommandContext, Depends(command_context)],
+) -> Response:
+    with ctx.engine.connect() as conn:
+        require_project(ctx.actor, ctx.project_id, conn)
+    bundle = http.app.state.agent_bundle
+    prepared = agent_pins.prepare(http.app.state.engine, bundle)
+    request_body = NewRequest(
+        title="Ghi hiện trạng repository",
+        description=(
+            "Ghi phần tài liệu hiện trạng còn thiếu tại docs/architecture/current-state.md và "
+            "docs/design-system.md. Giữ nguyên tài liệu tương đương đã có và dẫn tới chúng. "
+            "Mỗi nhận định dẫn file và dòng tại commit gốc theo [path:line@commit]. "
+            "Nếu cùng việc có nhiều cách làm, liệt kê các file và đề xuất một cách; không sửa mã. "
+            "Trần ghi do máy chủ đặt; kế hoạch không được nới quyền."
+        ),
+        workflow="small-change",
+        touchesUi=False,
+        touchesBackend=False,
+        designChoice="skip",
+    )
+    handler = partial(
+        insert_request,
+        ctx,
+        http.app.state.registry,
+        request_body,
+        bundle=bundle,
+        prepared=prepared,
+        data_dir=http.app.state.settings.data_dir,
+        current_state=True,
+    )
+    return run_command(ctx, "create", "requests/current-state", body, handler)
+
+
 @router.post("/api/v1/projects/{project_id}/requests")
 def create_request(
     body: NewRequest,
@@ -158,5 +255,13 @@ def create_request(
         require_project(ctx.actor, ctx.project_id, conn)
     bundle = http.app.state.agent_bundle
     prepared = agent_pins.prepare(http.app.state.engine, bundle)
-    handler = partial(insert_request, ctx, http.app.state.registry, body, bundle=bundle, prepared=prepared)
+    handler = partial(
+        insert_request,
+        ctx,
+        http.app.state.registry,
+        body,
+        bundle=bundle,
+        prepared=prepared,
+        data_dir=http.app.state.settings.data_dir,
+    )
     return run_command(ctx, "create", "requests", body, handler)

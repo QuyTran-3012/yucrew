@@ -38,7 +38,17 @@ export const pathMessages = {
     archived: "This connection is archived and cannot be used again. Open the repository page for details.",
     ready: "The repository is connected.",
     repositoryPage: "Open the repository page",
-    promise: "A plan is prepared from the template and nothing is written before you approve it.",
+    promise:
+      "AI designs and reviews the app first. You approve the design and plan, then the server builds the scaffold. Nothing is written before you approve it.",
+    quickPromise:
+      "A plan is prepared from the template. You approve it before the server builds the scaffold.",
+    designChoice: "How to start the app",
+    designFirst: "Design first (recommended)",
+    designHint: "Review the architecture before building the template scaffold.",
+    quick: "Quick trial — skip design",
+    quickHint: "Use the existing template plan without an AI design or design review.",
+    templateLimit:
+      "The scaffold matches the preview you agreed to. App-specific features are built in a later feature request using the approved design.",
     moved:
       "The main branch has changed since the first commit, so the first request cannot start. The template only applies to the untouched first commit.",
     open: "Open the first request",
@@ -83,7 +93,16 @@ export const pathMessages = {
     archived: "Kết nối này đã lưu trữ và không dùng lại được. Mở trang kho để xem chi tiết.",
     ready: "Đã kết nối kho.",
     repositoryPage: "Mở trang kho",
-    promise: "Kế hoạch được dựng từ mẫu và không có gì được ghi trước khi bạn duyệt.",
+    promise:
+      "AI thiết kế và rà app trước. Bạn duyệt thiết kế cùng kế hoạch, rồi máy chủ mới dựng khung. Không có gì được ghi trước khi bạn duyệt.",
+    quickPromise: "Kế hoạch được dựng từ mẫu. Bạn duyệt trước khi máy chủ dựng khung.",
+    designChoice: "Cách bắt đầu app",
+    designFirst: "Thiết kế trước (khuyên dùng)",
+    designHint: "Xem xét kiến trúc trước khi dựng khung từ mẫu.",
+    quick: "Thử nhanh — bỏ qua thiết kế",
+    quickHint: "Dùng kế hoạch từ mẫu hiện có, không qua AI thiết kế hoặc rà thiết kế.",
+    templateLimit:
+      "Khung giữ đúng bản xem trước bạn đã đồng ý. Phần riêng của app được làm bằng yêu cầu tính năng sau, dựa trên thiết kế đã duyệt.",
     moved:
       "Nhánh chính đã thay đổi so với commit đầu tiên nên request đầu tiên không bắt đầu được. Mẫu chỉ áp dụng lên commit đầu tiên còn nguyên.",
     open: "Mở request đầu tiên",
@@ -101,6 +120,11 @@ export const refusalMessages = {
     not_bootstrapped: "This project was not created from a new repository.",
     already_started: "The first request was already opened.",
     repository_not_ready: "The repository is not ready yet. Finish the connection first.",
+    empty_repository_use_feature: "This repository has no code yet. Start with a feature request.",
+    design_skip_requires_code:
+      "Design cannot be skipped on a repository without code unless you use a supported scaffold template.",
+    template_design_unsupported:
+      "The design uses technology or a version that the agreed template does not support. Revise the design to match the template.",
     base_moved: "The main branch has changed, so the first request cannot start.",
     invalid_repository_url: "The repository address is not valid.",
     profile_unavailable: "This access profile does not exist.",
@@ -109,6 +133,8 @@ export const refusalMessages = {
     repository_already_bound: "This repository or project is already connected.",
     repository_disabled: "This repository is disabled or archived.",
     clone_required: "Clone the repository first.",
+    repository_base_unreadable:
+      "The repository base commit cannot be read. Wait for a successful clone or sync, then try again.",
     repository_busy: "The repository is busy. Try again shortly.",
     workflow_not_allowed: "This workflow cannot be started here.",
     invalid_title: "The project name cannot be used as a request title.",
@@ -128,6 +154,8 @@ export const refusalMessages = {
     project_unavailable: "This project is not available.",
   },
   vi: {
+    repository_base_unreadable:
+      "Không đọc được commit gốc của kho mã. Hãy chờ clone hoặc đồng bộ thành công rồi thử lại.",
     general: "Máy chủ từ chối bước này. Hãy kiểm tra lại và liên hệ chủ máy chủ.",
     response_lost: "Không nhận được phản hồi. Bạn có thể nhấn lại an toàn.",
     bootstrap_not_done: "Kho chưa tạo xong.",
@@ -135,6 +163,11 @@ export const refusalMessages = {
     not_bootstrapped: "Dự án này không được tạo từ một kho mới.",
     already_started: "Request đầu tiên đã được mở.",
     repository_not_ready: "Kho chưa sẵn sàng. Hãy hoàn tất kết nối trước.",
+    empty_repository_use_feature: "Kho này chưa có mã. Hãy bắt đầu bằng yêu cầu tính năng.",
+    design_skip_requires_code:
+      "Không thể bỏ qua thiết kế khi kho chưa có mã, trừ khi dùng mẫu dựng khung được hỗ trợ.",
+    template_design_unsupported:
+      "Thiết kế dùng công nghệ hoặc phiên bản mà mẫu đã đồng ý không hỗ trợ. Hãy sửa thiết kế cho khớp với mẫu.",
     base_moved: "Nhánh chính đã thay đổi nên request đầu tiên không bắt đầu được.",
     invalid_repository_url: "Địa chỉ kho không hợp lệ.",
     profile_unavailable: "Hồ sơ truy cập này không tồn tại.",

@@ -1,5 +1,6 @@
 """Dựng mã đầu vào của task từ checkpoint đã nhận."""
 
+import logging
 from contextlib import nullcontext
 from hashlib import sha256
 from pathlib import Path
@@ -17,7 +18,65 @@ from aegisflow.delivery.checkpoints import accepted_diffs, task_start
 from aegisflow.delivery.git import GitFailed, apply_patch, commit_tree, keep, run_git
 from aegisflow.delivery.scope import TaskGrant, compare_trees
 from aegisflow.execution.adapter import StageInput
+from aegisflow.execution.current_state import load as load_ceiling
+from aegisflow.execution.current_state import tree_check as current_state_check
 from aegisflow.manager.plan_approval import Derivation, approved_plan, inherited_versions
+
+log = logging.getLogger(__name__)
+
+
+def _graph_enabled(engine: Engine, project: str) -> bool:
+    with engine.connect() as conn:
+        return bool(
+            conn.scalar(
+                select(t.repository_binding.c.code_map).where(
+                    t.repository_binding.c.project_id == project,
+                    t.repository_binding.c.archived_at.is_(None),
+                )
+            )
+        )
+
+
+def queue_task_graph(engine: Engine, stage_input: StageInput, commit: str, clone: Path) -> None:
+    from aegisflow.orchestration.code_graph import graph_ref_access, queue
+
+    try:
+        if not _graph_enabled(engine, stage_input.project_id):
+            return
+        with graph_ref_access(clone):
+            ref = f"refs/aegisflow/code-graphs/{commit}"
+            tree = tree_sha(clone, commit)
+            keep(clone, ref, commit)
+            with engine.begin() as conn:
+                repository = conn.scalar(
+                    select(t.repository_binding.c.id).where(
+                        t.repository_binding.c.project_id == stage_input.project_id,
+                        t.repository_binding.c.archived_at.is_(None),
+                    )
+                )
+                if repository is not None:
+                    queue(
+                        conn,
+                        stage_input.project_id,
+                        repository,
+                        commit,
+                        "task",
+                        request_id=stage_input.request_id,
+                        tree_sha=tree,
+                    )
+            with engine.connect() as conn:
+                retained = conn.scalar(
+                    select(t.code_graph.c.commit_sha).where(
+                        t.code_graph.c.project_id == stage_input.project_id,
+                        t.code_graph.c.repository_id == repository,
+                        t.code_graph.c.commit_sha == commit,
+                        t.code_graph.c.state.in_(("queued", "building", "ready")),
+                    )
+                )
+            if retained is None:
+                run_git(clone, "update-ref", "-d", ref, commit, timeout=2)
+    except Exception:
+        log.warning("graph_queue_failed")
 
 
 class TaskSource(Contract):
@@ -109,6 +168,73 @@ def _loader(store, rows, diffs):
         return data
 
     return load, digests
+
+
+def queue_dependent_graphs(
+    engine: Engine, store: BlobStore, clone: Path, stage_input: StageInput, snapshot
+) -> None:
+    try:
+        if not _graph_enabled(engine, stage_input.project_id):
+            return
+        plan, diffs, rows, at = snapshot
+        load, _ = _loader(store, rows, diffs)
+        for task in plan.tasks:
+            if stage_input.task_key not in task.depends_on:
+                continue
+            try:
+                start = task_start(
+                    clone,
+                    base_sha=stage_input.base_sha,
+                    plan=plan,
+                    task_key=task.key,
+                    diffs=diffs,
+                    load=load,
+                    keep_as=stage_input.request_id,
+                    at=at,
+                ).start_sha
+            except DeliveryRejected as error:
+                if error.code == "checkpoint_missing":
+                    continue
+                raise
+            if start != stage_input.base_sha:
+                queue_task_graph(engine, stage_input, start, clone)
+    except Exception:
+        log.warning("graph_queue_failed")
+
+
+def queue_snapshot_task_graphs(
+    engine: Engine, store: BlobStore, clone: Path, stage_input: StageInput, snapshot
+) -> None:
+    try:
+        if not _graph_enabled(engine, stage_input.project_id):
+            return
+        plan, diffs, rows, at = snapshot
+        load, _ = _loader(store, rows, diffs)
+        for task in plan.tasks:
+            if task.key not in diffs:
+                continue
+            try:
+                start = task_start(
+                    clone,
+                    base_sha=stage_input.base_sha,
+                    plan=plan,
+                    task_key=task.key,
+                    diffs=diffs,
+                    load=load,
+                    keep_as=stage_input.request_id,
+                    at=at,
+                ).start_sha
+                tree = apply_patch(clone, start, load(diffs[task.key].blob_sha256))
+                work = commit_tree(clone, tree, start, message="AegisFlow task work", at=at)
+            except DeliveryRejected as error:
+                if error.code == "checkpoint_missing":
+                    continue
+                raise
+            if start != stage_input.base_sha:
+                queue_task_graph(engine, stage_input, start, clone)
+            queue_task_graph(engine, stage_input, work, clone)
+    except Exception:
+        log.warning("graph_queue_failed")
 
 
 def _split_seed(engine, stage_input):
@@ -216,6 +342,9 @@ def load_task_source(
         digests.setdefault(item.blob_sha256, set()).add(item.sha256)
 
     handoffs = {dep: load(handoff_rows[dep].blob_sha256) for dep in (() if standalone else task.depends_on)}
+    check = current_state_check(
+        clone, stage_input.base_sha, load_ceiling(engine, stage_input.project_id, request)
+    )
     start = (
         stage_input.base_sha
         if standalone
@@ -228,8 +357,11 @@ def load_task_source(
             load=load,
             keep_as=request,
             at=at,
+            check_tree=check,
         ).start_sha
     )
+    if check is not None:
+        check(tree_sha(clone, start))
     seed = load(own.blob_sha256) if own is not None else None
     work = start
     dropped = False
@@ -249,6 +381,8 @@ def load_task_source(
             if report is not None and (report.outside or report.forbidden):
                 seed, dropped = None, True
             else:
+                if check is not None:
+                    check(tree)
                 work = commit_tree(clone, tree, start, message="AegisFlow task work", at=at)
                 keep(clone, f"refs/aegisflow/{request}/{key}/work", work)
     return TaskSource(start_sha=start, work_sha=work, seed=seed, handoffs=handoffs, seed_dropped=dropped)
@@ -285,6 +419,16 @@ def load_candidate(
         if enforced(plan)
         else None
     )
+    ceiling_check = current_state_check(
+        clone, stage_input.base_sha, load_ceiling(engine, stage_input.project_id, stage_input.request_id)
+    )
+
+    def check_result(tree: str) -> None:
+        if ceiling_check is not None:
+            ceiling_check(tree)
+        if check is not None:
+            check(tree)
+
     candidate = assemble(
         clone,
         stage_input.base_sha,
@@ -292,7 +436,7 @@ def load_candidate(
         required,
         message=f"{stage_input.request_key}: {title}",
         at=at,
-        check_tree=check,
+        check_tree=check_result,
     )
     keep(clone, f"refs/aegisflow/{stage_input.request_id}/candidate", candidate.head_sha)
     return candidate

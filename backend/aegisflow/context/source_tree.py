@@ -3,7 +3,8 @@
 import os
 import re
 import subprocess
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Literal
 
@@ -42,10 +43,20 @@ def is_protected(path: str) -> bool:
 
 
 class SourceTree:
-    def __init__(self, repo: Path, sha: str, *, object_kind: Literal["commit", "tree"] = "commit"):
+    def __init__(
+        self,
+        repo: Path,
+        sha: str,
+        *,
+        object_kind: Literal["commit", "tree"] = "commit",
+        deadline: float | None = None,
+        stop: Callable[[], bool] | None = None,
+    ):
         self.object_kind = object_kind
         self.repo = repo
         self.sha = sha
+        self.deadline = deadline
+        self.stop = stop
         self.ignored = 0
         self._entries: tuple[TreeEntry, ...] | None = None
         self._index: dict[str, TreeEntry] = {}
@@ -64,16 +75,44 @@ class SourceTree:
             }
         )
         try:
-            result = subprocess.run(
-                ["git", "-c", "core.hooksPath=/dev/null", *args],
-                cwd=self.repo,
-                env=env,
-                input=input_data,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=10,
-                check=False,
-            )
+            remaining = self.deadline - time.monotonic() if self.deadline is not None else 10.0
+            if remaining <= 0:
+                raise SourceRejected("git_failed")
+            command = ["git", "-c", "core.hooksPath=/dev/null", *args]
+            if self.stop is None:
+                result = subprocess.run(
+                    command,
+                    cwd=self.repo,
+                    env=env,
+                    input=input_data,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=min(10.0, remaining),
+                    check=False,
+                )
+            else:
+                end = time.monotonic() + min(10.0, remaining)
+                with subprocess.Popen(
+                    command,
+                    cwd=self.repo,
+                    env=env,
+                    stdin=subprocess.PIPE if input_data is not None else subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                ) as process:
+                    pending = input_data
+                    while True:
+                        left = end - time.monotonic()
+                        if left <= 0 or self.stop():
+                            process.kill()
+                            process.communicate()
+                            raise SourceRejected("git_failed")
+                        try:
+                            output, _ = process.communicate(input=pending, timeout=min(0.1, left))
+                            result = subprocess.CompletedProcess(command, process.returncode, output)
+                            break
+                        except subprocess.TimeoutExpired:
+                            pending = None
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise SourceRejected("git_failed") from exc
         if result.returncode:

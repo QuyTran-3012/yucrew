@@ -144,6 +144,7 @@ it("shows initial errors, empty data and unknown codes", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Could not load");
   expect(screen.queryByRole("table", { name: "Projects" })).not.toBeInTheDocument();
   h.client.portfolio = async (since) => ({
+    agentVersionState: "ok",
     projects: [],
     waitingForOwner: { items: [], total: 0 },
     digest: { since, until: since, entries: [{ code: "future_code", count: null, sources: [] }] },

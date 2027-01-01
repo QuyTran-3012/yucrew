@@ -17,8 +17,40 @@ stages:
     model_tier: cheap
     inputs: [request, context_pack]
     outputs: [{name: requirements, class: blob, owner: llm}, {name: acceptance, class: structured, owner: llm}]
+    conditional_outputs:
+      - workflow: scaffold-design
+        outputs: [{name: intake_facts, class: structured, owner: llm}]
+      - workflow: feature
+        outputs: [{name: intake_facts, class: structured, owner: llm}]
+      - workflow: ui-feature
+        outputs: [{name: intake_facts, class: structured, owner: llm}]
+      - workflow: refactor
+        outputs: [{name: intake_facts, class: structured, owner: llm}]
     write_mode: read_only
     budget: {max_tokens: 50000, max_minutes: 10}
+  system_design:
+    label: Thiết kế hệ thống
+    kind: llm
+    scope: request
+    role: planner
+    cli: {default: claude}
+    model_tier: strong
+    inputs: [request, context_pack, requirements, acceptance, repo_base]
+    optional_inputs: [feedback, approved_system_design]
+    outputs: [{name: system_design, class: structured, owner: llm}]
+    write_mode: read_only
+    budget: {max_tokens: 150000, max_minutes: 15}
+  system_design_review:
+    label: Rà thiết kế hệ thống
+    kind: llm
+    scope: request
+    role: reviewer
+    cli: {default: claude}
+    model_tier: strong
+    inputs: [request, requirements, acceptance, context_pack, repo_base, system_design]
+    outputs: [{name: system_design_review, class: structured, owner: llm}]
+    write_mode: read_only
+    budget: {max_tokens: 100000, max_minutes: 15}
   plan:
     label: Lập kế hoạch
     kind: llm
@@ -27,7 +59,7 @@ stages:
     cli: {default: claude}
     model_tier: strong
     inputs: [request, context_pack]
-    optional_inputs: [requirements, acceptance, feedback]
+    optional_inputs: [requirements, acceptance, feedback, system_design]
     outputs: [{name: plan, class: structured, owner: llm}, {name: plan_md, class: blob, owner: llm}]
     conditional_outputs:
       - workflow: small-change
@@ -40,7 +72,11 @@ stages:
     scope: request
     role: worker
     inputs: [request, context_pack, repo_base]
-    outputs: [{name: plan, class: structured, owner: worker}, {name: plan_md, class: blob, owner: worker}, {name: requirements, class: blob, owner: worker}, {name: acceptance, class: structured, owner: worker}]
+    optional_inputs: [requirements, acceptance, system_design]
+    outputs: [{name: plan, class: structured, owner: worker}, {name: plan_md, class: blob, owner: worker}]
+    conditional_outputs:
+      - workflow: scaffold
+        outputs: [{name: requirements, class: blob, owner: worker}, {name: acceptance, class: structured, owner: worker}]
     write_mode: read_only
     budget: {max_minutes: 5}
   gate_plan:
@@ -127,6 +163,7 @@ stages:
     scope: task
     role: worker
     inputs: [plan.task, acceptance, repo_base]
+    optional_inputs: [system_design]
     outputs: [{name: diff, class: blob, owner: worker}, {name: handoff, class: structured, owner: worker}]
     write_mode: isolated_copy
     budget: {max_minutes: 5}

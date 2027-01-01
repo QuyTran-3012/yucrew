@@ -1,10 +1,11 @@
+import { scaffoldPlan } from "./scaffold";
 import type { Acceptance, Plan, PlanTask } from "@/generated/contracts";
 import type { RequestView, StudioSnapshot } from "../../studio-client";
 import { registry } from "../../registry";
 import { digest, requireSha } from "../state";
 import { taskFiles } from "./diffs";
 import { taskTitle } from "./request-details";
-export function acceptance(revision: number): Acceptance {
+export function acceptance(revision: number, currentState?: RequestView["fixtureCurrentState"]): Acceptance {
   const base = {
     check_revision: revision,
     required: true,
@@ -14,6 +15,24 @@ export function acceptance(revision: number): Acceptance {
     metric: null,
     test: null,
   } as const;
+  if (currentState) {
+    const criteria = [
+      "Only the missing documentation files are written",
+      "Equivalent existing documents are preserved and referenced",
+      "Claims cite files and lines at the pinned base commit",
+      "Existing implementation variants are documented without changing source code",
+    ];
+    const criterion = (index: number): Acceptance["criteria"][number] => ({
+      ...base,
+      id: `AC-${index + 1}`,
+      text: criteria[index],
+      expected: criteria[index],
+      how_to_check: "test",
+      evidence_source: "current-state",
+      test: { suite: "unit", test_id: `current-state-${index + 1}` },
+    });
+    return { criteria: [criterion(0), criterion(1), criterion(2), criterion(3)] };
+  }
   return {
     criteria: [
       {
@@ -75,6 +94,8 @@ export function makePlan(
   revision: number,
   feedback: string | null,
 ): Plan {
+  if (request.workflow === "scaffold" || request.workflow === "scaffold-design")
+    return scaffoldPlan(s, request, revision);
   const previous = request.plans.at(-1)?.data;
   const count = request.data.key === "REQ-071" ? (revision % 2 === 1 ? 2 : 3) : (previous?.tasks.length ?? 1);
   const firstKey = previous?.tasks[0].key ?? nextTaskKey(s);
@@ -84,14 +105,16 @@ export function makePlan(
     goal: `${title}. ${feedback ? `Responding to review: ${feedback}` : "Preserve existing note behavior."}`,
     risk: index === 0 ? "med" : "low",
     depends_on: index === 1 ? [firstKey] : [],
-    allowed_files: [
+    allowed_files: request.fixtureCurrentState?.write ?? [
       taskFiles(request, index)[0],
       ...taskFiles(request, index).slice(1),
       ...(request.data.key === "REQ-071" && revision === 1 && index === 0
         ? ["src/notes/note-editor.tsx"]
         : []),
     ],
-    tests: ["npm test -- note-list", "npm run typecheck"],
+    tests: request.fixtureCurrentState
+      ? ["Verify citation paths, lines and base commit; preserve existing documents."]
+      : ["npm test -- note-list", "npm run typecheck"],
     criteria:
       index === 0
         ? count === 1
@@ -124,6 +147,25 @@ export function makePlan(
       : null,
   });
   const first = makeTask(firstKey, taskTitle(request, 0), 0);
+  if (request.fixtureCurrentState) {
+    first.title = request.title;
+    first.goal = request.description ?? request.title;
+    first.skills = [];
+  }
+  if (s.projectId === "fixture-sandbox" && request.flags.design === "full") {
+    first.title = "Build order management and record the design decision";
+    first.goal = "Implement the order page, API and storage, and record the price decision.";
+    first.allowed_files = [...first.allowed_files, "app/**", "docs/architecture/orders.md"];
+    first.design_refs = [
+      "component-orders-page",
+      "component-orders-api",
+      "table-orders",
+      "table-order-items",
+      "endpoint-create-order",
+      "endpoint-list-orders",
+      "decision-price",
+    ];
+  }
   const tasks: Plan["tasks"] = [first];
   let keyNumber = Math.max(Number(firstKey.slice(5)), ...s.tasks.map((t) => Number(t.data.key.slice(5))));
   for (let i = 1; i < count; i++) {
@@ -134,13 +176,22 @@ export function makePlan(
     version: revision,
     acceptance_digest: digest(
       request.workflow === "small-change"
-        ? acceptance(revision)
+        ? acceptance(revision, request.fixtureCurrentState)
         : (s.artifacts.findLast(
             (a) => a.data.request_id === request.data.request_id && a.content.kind === "acceptance",
-          )?.content.value ?? acceptance(revision)),
+          )?.content.value ?? acceptance(revision, request.fixtureCurrentState)),
     ),
     config_digest: digest("notes-config-v1"),
     base_sha: requireSha(request.baseSha),
+    ...(s.artifacts.findLast(
+      (a) => a.data.request_id === request.data.request_id && a.content.kind === "system_design",
+    )
+      ? {
+          design_digest: s.artifacts.findLast(
+            (a) => a.data.request_id === request.data.request_id && a.content.kind === "system_design",
+          )!.data.sha256,
+        }
+      : {}),
     baseline_digest: request.flags.has_approved_baseline ? digest("approved-notes-baseline") : null,
     workflow: request.workflow,
     required_suites: ["unit", "layout-check"],

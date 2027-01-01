@@ -1,0 +1,11 @@
+id: system-design-accept
+version: '1'
+stage: system_design
+scope: request
+evidence_kind: contract
+split: train
+description: Kiểm hợp đồng thiết kế hệ thống.
+category: accept
+fixtures:
+- context.json
+- system_design.json

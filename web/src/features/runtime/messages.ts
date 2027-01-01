@@ -11,6 +11,7 @@ export const reasons = [
   "binary_changed",
   "version_failed",
   "version_changed",
+  "cli_version_unknown",
 ] as const;
 export const en = {
   "runtime.stages": "Stages",
@@ -52,23 +53,29 @@ export const en = {
   "runtime.revokedAt": "Revoked {date}",
   "runtime.unknownReason": "Locked for a reason this page doesn't know. Check the worker log.",
   "runtime.reason.service_paused": "The service is paused. Run ./yucrew admin service-resume on the server.",
-  "runtime.reason.not_supported": "Not supported yet. Nothing to do here; use Claude Code on Linux.",
+  "runtime.reason.not_supported":
+    "This CLI and operating system combination is not supported. Use Claude Code or Codex on Linux.",
   "runtime.reason.not_certified":
-    "Not tested on this machine yet. Run the isolation tests, then ./yucrew certify <cli>.",
-  "runtime.reason.disabled": "You turned this CLI off. Run ./yucrew enable <cli> to turn it on.",
+    "No passed certification report is available. Choose Check on this card to run certification.",
+  "runtime.reason.disabled":
+    "This CLI is off. After a passed check, acknowledge the terms and any exceptions, then choose Enable on this card.",
   "runtime.reason.not_enabled":
-    "Tested but not turned on. Read the provider's terms, then run ./yucrew enable <cli>.",
-  "runtime.reason.probe_stale": "The last check is over 30 minutes old. Make sure the worker is running.",
+    "This CLI is not enabled. After a passed check, acknowledge the terms and any exceptions, then choose Enable on this card.",
+  "runtime.reason.probe_stale":
+    "No worker check is available from the last 30 minutes. Make sure the worker is running.",
   "runtime.reason.not_configured":
-    "The worker doesn't know where the CLI is. Set YUCREW_CLAUDE_PATH and restart the worker.",
-  "runtime.reason.not_found": "No file at YUCREW_CLAUDE_PATH. Install the CLI or correct the path.",
+    "The worker doesn't know where the CLI is. Set YUCREW_CLAUDE_PATH for Claude Code or YUCREW_CODEX_PATH for Codex on the server, then restart the worker.",
+  "runtime.reason.not_found":
+    "The configured CLI file was not found. Install the CLI or correct its path on the server.",
   "runtime.reason.binary_unsafe": "Other users can change the CLI file. Correct its owner and permissions.",
   "runtime.reason.binary_changed":
-    "The CLI file is not the one that was tested, often after an update. Test and certify it again.",
+    "The CLI file differs from the certified file. Choose Check on this card to certify it again.",
   "runtime.reason.version_failed":
     "The CLI didn't report its version. Run it with --version on the server to see the error.",
   "runtime.reason.version_changed":
-    "The installed version is not the one that was tested. Test and certify it again.",
+    "The installed version differs from the certified version. Choose Check on this card to certify it again.",
+  "runtime.reason.cli_version_unknown":
+    "This CLI version is not in the supported list. Check it with scripts/check-cli-version.py on the server, then choose Check on this card.",
   "runtime.state.active": "Active",
   "runtime.state.enabled": "Enabled",
   "runtime.state.certified": "Certified",
@@ -118,22 +125,28 @@ export const vi: { [K in keyof typeof en]: string } = {
   "runtime.unknownReason": "Đang bị khóa vì lý do trang này chưa biết. Xem log của worker.",
   "runtime.reason.service_paused":
     "Dịch vụ đang tạm dừng. Chạy ./yucrew admin service-resume trên máy chủ để chạy tiếp.",
-  "runtime.reason.not_supported": "Chưa hỗ trợ. Không cần làm gì, hãy dùng Claude Code trên Linux.",
+  "runtime.reason.not_supported":
+    "Tổ hợp CLI và hệ điều hành này chưa được hỗ trợ. Dùng Claude Code hoặc Codex trên Linux.",
   "runtime.reason.not_certified":
-    "Chưa kiểm tra an toàn trên máy này. Chạy bộ kiểm tra cách ly rồi ./yucrew certify <cli>.",
-  "runtime.reason.disabled": "CLI đã bị tắt. Chạy ./yucrew enable <cli> để bật lại.",
+    "Chưa có báo cáo chứng nhận đạt. Chọn Kiểm trên thẻ này để chạy chứng nhận.",
+  "runtime.reason.disabled":
+    "CLI đang tắt. Sau khi kiểm đạt, xác nhận điều khoản và các ngoại lệ nếu có, rồi chọn Bật trên thẻ này.",
   "runtime.reason.not_enabled":
-    "Đã kiểm tra nhưng chưa bật. Đọc điều khoản của nhà cung cấp rồi chạy ./yucrew enable <cli>.",
-  "runtime.reason.probe_stale": "Lần kiểm tra cuối đã quá 30 phút. Xem lại worker có đang chạy không.",
+    "CLI chưa được bật. Sau khi kiểm đạt, xác nhận điều khoản và các ngoại lệ nếu có, rồi chọn Bật trên thẻ này.",
+  "runtime.reason.probe_stale":
+    "Chưa có kết quả kiểm tra từ worker trong 30 phút gần đây. Xem lại worker có đang chạy không.",
   "runtime.reason.not_configured":
-    "Worker chưa biết CLI nằm ở đâu. Đặt YUCREW_CLAUDE_PATH rồi khởi động lại worker.",
-  "runtime.reason.not_found": "Không có file ở YUCREW_CLAUDE_PATH. Cài CLI hoặc sửa lại đường dẫn.",
+    "Worker chưa biết CLI nằm ở đâu. Đặt YUCREW_CLAUDE_PATH cho Claude Code hoặc YUCREW_CODEX_PATH cho Codex trên máy chủ, rồi khởi động lại worker.",
+  "runtime.reason.not_found": "Không tìm thấy file CLI đã cấu hình. Cài CLI hoặc sửa đường dẫn trên máy chủ.",
   "runtime.reason.binary_unsafe": "Người dùng khác sửa được file CLI. Sửa lại chủ sở hữu và quyền của file.",
   "runtime.reason.binary_changed":
-    "File CLI khác bản đã kiểm tra, thường do vừa cập nhật. Kiểm tra và chứng nhận lại.",
+    "File CLI khác bản đã chứng nhận. Chọn Kiểm trên thẻ này để chứng nhận lại.",
   "runtime.reason.version_failed":
     "CLI không trả lời phiên bản. Chạy nó với --version trên máy chủ để xem lỗi.",
-  "runtime.reason.version_changed": "Phiên bản đang cài khác bản đã kiểm tra. Kiểm tra và chứng nhận lại.",
+  "runtime.reason.version_changed":
+    "Phiên bản đang cài khác bản đã chứng nhận. Chọn Kiểm trên thẻ này để chứng nhận lại.",
+  "runtime.reason.cli_version_unknown":
+    "Phiên bản CLI này chưa có trong danh sách hỗ trợ. Kiểm tra bằng scripts/check-cli-version.py trên máy chủ, rồi chọn Kiểm trên thẻ này.",
   "runtime.state.active": "Đang hoạt động",
   "runtime.state.enabled": "Đã bật",
   "runtime.state.certified": "Đã chứng nhận",

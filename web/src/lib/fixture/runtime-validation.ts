@@ -91,6 +91,20 @@ export const runtimeFixtureSchema = z
           certifiedAt: nullable,
           enabledAt: nullable,
           checkedAt: nullable,
+          etag: text,
+          revision: z.number().int().nonnegative(),
+          recheckNeeded: z.boolean(),
+          runningStages: z.number().int().nonnegative(),
+          report: z
+            .object({
+              status: text,
+              time: text,
+              version: nullable,
+              cases: z.array(z.object({ name: text, result: text, reasonCode: nullable }).strict()),
+              exceptions: z.array(z.object({ code: text, text }).strict()),
+            })
+            .strict()
+            .nullable(),
         })
         .strict(),
     ),

@@ -57,6 +57,13 @@ export function finishStage(s: StudioSnapshot, r: RequestView, ctx: Context, fee
       });
       reconcileTasks(s, r, content.value);
     }
+    if (content.kind === "system_design_review")
+      r.designReview = {
+        state: "reviewed",
+        findings: content.value.findings.map((finding) => ({ ...finding })),
+        sameCli: content.value.same_cli,
+        leftAfterRepair: false,
+      };
     if (output.name === "design_spec")
       r.designs.push({
         revision: (r.designs.at(-1)?.revision ?? 0) + 1,

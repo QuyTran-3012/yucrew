@@ -1,4 +1,6 @@
 "use client";
+import { useEffect, useState } from "react";
+import { AgentVersionNotice } from "@/components/agent-version-notice";
 import { buttonVariants } from "@/components/ui/button";
 import Link from "next/link";
 import { AsyncState } from "@/components/async-state";
@@ -41,7 +43,23 @@ function Dashboard({ snapshot }: { snapshot: StudioSnapshot }) {
   );
 }
 export function Overview() {
-  const { snapshot, status, refresh, lastSyncedAt } = useStudio();
+  const { client, snapshot, status, refresh, lastSyncedAt } = useStudio();
+  const [agentState, setAgentState] = useState<string | null>(null);
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    void client.portfolio(new Date(Date.now() - 86400000).toISOString()).then(
+      (data) => {
+        if (live) setAgentState(data.agentVersionState);
+      },
+      () => {
+        if (live) setAgentState(null);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [client]);
   const t = useT();
   const active = snapshot?.requests.filter((r) => r.data.status === "running").length ?? 0;
   const gates = snapshot ? pendingGates(snapshot).length : 0;
@@ -56,6 +74,7 @@ export function Overview() {
           </Link>
         }
       />
+      <AgentVersionNotice state={agentState} />
       <AsyncState
         status={status === "empty" ? "ready" : status}
         onRetry={refresh}

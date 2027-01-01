@@ -72,3 +72,23 @@ def test_report_verdict(kind, content, expected):
     from aegisflow.orchestration.outputs import verdict
 
     assert verdict({kind: content}) == expected
+
+
+def test_intake_facts_are_required_only_for_new_design_workflows():
+    from tests.orchestration.conftest import REGISTRY
+
+    stage = REGISTRY.stages["intake"]
+    for workflow in ("feature", "ui-feature", "refactor"):
+        assert "intake_facts" in adapter_outputs(stage, workflow, "auto")
+        assert "intake_facts" not in adapter_outputs(stage, workflow, None)
+    for workflow in ("bugfix", "small-change", "scaffold"):
+        assert "intake_facts" not in adapter_outputs(stage, workflow, "auto")
+
+
+def test_intake_instruction_is_only_added_when_facts_are_required():
+    from aegisflow.execution.stage_context import _intake_facts_instruction
+
+    assert _intake_facts_instruction(frozenset({"requirements", "acceptance"})) == ""
+    instruction = _intake_facts_instruction(frozenset({"intake_facts"}))
+    for term in ("changes_data", "changes_api", "large", "text change on a page", "reason"):
+        assert term in instruction

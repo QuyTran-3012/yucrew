@@ -303,6 +303,9 @@ class MergeCycle(PullWatch):
             head_sha=row.head_sha,
         )
         with self.engine.begin() as conn:
+            from aegisflow.delivery.merge_state import lock_scaffold_repository
+
+            lock_scaffold_repository(conn, row.project_id, row.request_id)
             request = self.locked_request(conn, row)
             conn.execute(
                 update(t.external_operation)

@@ -1,5 +1,6 @@
 """Kiểm tra dung lượng dành cho runtime."""
 
+import json
 import logging
 import shutil
 from collections.abc import Callable
@@ -74,6 +75,40 @@ def marked_runs(data_dir: Path) -> set[str]:
 _marked_runs = marked_runs
 
 
+def _sweep_role_only(docker: Docker, now: datetime, deadline: float) -> None:
+    """Hộp phụ không thuộc yêu cầu hay lượt nào: đã dừng quá một giờ thì không còn ai dùng."""
+    identifiers = (
+        docker.run(
+            "ps",
+            "-a",
+            "--no-trunc",
+            "--filter",
+            f"label=aegisflow.install={docker.install_id}",
+            "--format",
+            '{{.ID}}\t{{.Label "aegisflow.role"}}\t'
+            '{{.Label "aegisflow.request"}}\t{{.Label "aegisflow.attempt"}}',
+        )
+        .stdout.decode()
+        .splitlines()
+    )
+    for line in identifiers:
+        if monotonic() >= deadline:
+            return
+        fields = line.split("\t")
+        if len(fields) != 4:
+            continue
+        identifier, role, request, attempt = fields
+        if not role or request or attempt:
+            continue
+        try:
+            item = json.loads(docker.run("inspect", identifier).stdout)[0]
+            created = datetime.fromisoformat(item["Created"].replace("Z", "+00:00"))
+            if item["State"]["Status"] in ("created", "exited") and created <= now - timedelta(hours=1):
+                docker.run("rm", "-f", "-v", identifier)
+        except (DockerError, KeyError, IndexError, TypeError, ValueError, UnicodeError):
+            continue
+
+
 def sweep_runtime(
     engine: Engine,
     docker: Docker | None,
@@ -91,6 +126,9 @@ def sweep_runtime(
         return 0
     deadline = monotonic() + budget_s
     objects, directories = _objects(docker), _directories(data_dir / "runtime")
+    with engine.connect() as conn:
+        at = _time(conn, now)
+    _sweep_role_only(docker, at, deadline)
     if not objects and not directories:
         return 0
     attempt, runtime = t.attempt, t.runtime_attempt
@@ -111,7 +149,6 @@ def sweep_runtime(
         runtime, (runtime.c.project_id == attempt.c.project_id) & (runtime.c.attempt_id == attempt.c.id)
     )
     with engine.connect() as conn:
-        at = _time(conn, now)
         due = conn.scalars(
             select(t.request.c.id).where(
                 t.request.c.id.in_({item[2] for item in objects if item[2]})

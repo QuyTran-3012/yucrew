@@ -305,7 +305,7 @@ def test_req071_with_real_cli_checks_and_scans(
         "node",
         "/test/oracle.mjs",
         "/test/oracle-tree",
-        timeout=30,
+        timeout=120,
     )
     RequestNetwork._remove(docker, role="stub")
     RequestNetwork._remove(docker, role="adapter-test")

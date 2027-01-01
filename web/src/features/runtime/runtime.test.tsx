@@ -6,6 +6,43 @@ import { createHarness } from "@/lib/fixture/test-harness";
 import { Runtime } from "./runtime";
 import { en, vi, reasons } from "./messages";
 
+it.each(["en", "vi"] as const)("offers the card actions for supported Linux CLIs in %s", async (locale) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const h = createHarness();
+  const sample = await h.client.runtime();
+  const codex = sample.profiles.find((profile) => profile.cli === "codex")!;
+  expect(codex.lockReasons).toEqual(["not_certified", "probe_stale"]);
+  expect(codex.status).toBe("blocked");
+  expect(codex.report).toBeNull();
+  const claude = sample.profiles.find((profile) => profile.cli === "claude")!;
+  expect(claude.lockReasons).toEqual(["not_certified", "not_enabled", "probe_stale"]);
+  expect(claude.certifiedAt).toBeNull();
+  h.client.runtime = async () => ({
+    ...sample,
+    profiles: [{ ...claude, lockReasons: ["not_certified", "disabled", "not_enabled"] }],
+  });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <Runtime />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling|CLI và điều phối/ }));
+  const messages = locale === "en" ? en : vi;
+  for (const reason of ["not_certified", "disabled", "not_enabled"] as const) {
+    const sentence = screen.getByText(messages[`runtime.reason.${reason}`]);
+    expect(sentence).not.toHaveTextContent(/\.\/yucrew (enable|certify)/);
+    expect(sentence).toHaveTextContent(locale === "en" ? /Check|Enable/ : /Kiểm|Bật/);
+  }
+  expect(messages["runtime.reason.not_supported"]).toContain(
+    locale === "en" ? "Codex on Linux" : "Codex trên Linux",
+  );
+  expect(messages["runtime.reason.service_paused"]).toContain("./yucrew admin service-resume");
+  localStorage.clear();
+});
+
 it("translates every lock reason in both languages", () => {
   for (const reason of reasons) {
     expect(en[`runtime.reason.${reason}`]).toBeTruthy();
@@ -26,16 +63,8 @@ it("shows sections in order and opens the add menu", async () => {
   const running = await screen.findByRole("heading", { name: "Running now" });
   const routes = screen.getByRole("link", { name: "Assignments" });
   expect(routes).toHaveAttribute("href", "/workspace/assignments");
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling|CLI và điều phối/ }));
   const tools = screen.getByRole("heading", { name: "Command line tools" });
-  const region = screen.getByRole("region", { name: "Command line tools" });
-  const headers = within(region)
-    .getAllByRole("columnheader")
-    .slice(1)
-    .map((h) => h.textContent);
-  for (const row of within(region).getAllByRole("row").slice(1))
-    expect(
-      Array.from(row.querySelectorAll("td[data-label]"), (cell) => cell.getAttribute("data-label")),
-    ).toEqual(headers);
   const sandbox = screen.getByRole("heading", { name: "Sandbox" });
   expect(routes.compareDocumentPosition(running) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(running.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -46,6 +75,140 @@ it("shows sections in order and opens the add menu", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await new Promise((resolve) => requestAnimationFrame(resolve));
   expect(add).toHaveFocus();
+  localStorage.clear();
+});
+
+it("shows the CLI certification cards, case report, terms gate and enable switch", async () => {
+  localStorage.setItem("aegisflow.locale", "en");
+  const h = createHarness();
+  const { fireEvent } = await import("@testing-library/react");
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <Runtime />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling/ }));
+  expect(await screen.findByRole("heading", { name: "Claude Code · Linux" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Codex · Linux" })).toBeInTheDocument();
+  expect(screen.getAllByText("Certification report")).toHaveLength(2);
+  expect(screen.getAllByRole("button", { name: "Check" })).toHaveLength(2);
+  expect(
+    screen
+      .getAllByRole("checkbox", { name: /read the current terms/i })
+      .every((input) => (input as HTMLInputElement).disabled),
+  ).toBe(true);
+  expect(screen.getByRole("button", { name: "Enable Claude Code" })).toBeDisabled();
+  localStorage.clear();
+});
+
+it.each(["en", "vi"] as const)("distinguishes CLI cards by operating system in %s", async (locale) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const h = createHarness();
+  const original = await h.client.runtime();
+  h.client.runtime = async () => ({
+    ...original,
+    profiles: [
+      { ...original.profiles[0], id: "claude-linux", os: "linux" },
+      { ...original.profiles[0], id: "claude-windows", os: "windows" },
+      { ...original.profiles[0], id: "claude-wsl2", os: "wsl2" },
+      { ...original.profiles[0], id: "agy-linux", cli: "agy", os: "linux" },
+    ],
+  });
+  const { fireEvent } = await import("@testing-library/react");
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <Runtime />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling|CLI và điều phối/ }));
+  for (const system of ["Linux", "Windows", "WSL2"]) {
+    expect(await screen.findByRole("heading", { name: `Claude Code · ${system}` })).toBeInTheDocument();
+  }
+  // Antigravity is not Codex: a third CLI must carry its own name.
+  expect(screen.queryByRole("heading", { name: "Codex · Linux" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Antigravity · Linux" })).toBeInTheDocument();
+  localStorage.clear();
+});
+
+it("confirms CLI disable, preserves running stages, and returns focus after close", async () => {
+  localStorage.setItem("aegisflow.locale", "en");
+  const h = createHarness();
+  const original = await h.client.runtime();
+  h.client.runtime = async () => ({
+    ...original,
+    profiles: [{ ...original.profiles[0], status: "enabled", runningStages: 2 }],
+  });
+  const action = vitest.fn(async () => {});
+  h.client.runtimeProfile = action;
+  const { fireEvent } = await import("@testing-library/react");
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <Runtime />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling/ }));
+  const disable = await screen.findByRole("button", { name: "Turn off Claude Code" });
+  fireEvent.click(disable);
+  const dialog = screen.getByRole("dialog", { name: "Disable CLI?" });
+  expect(
+    within(dialog).getByText("Running stages continue; new stages wait until you enable the CLI again."),
+  ).toBeVisible();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+  await waitFor(() => expect(action).toHaveBeenCalledOnce());
+  await waitFor(() => expect(disable).toHaveFocus());
+  localStorage.clear();
+});
+
+it.each([
+  "profile_not_found",
+  "profile_not_certified",
+  "version_changed",
+  "terms_not_accepted",
+  "exceptions_not_accepted",
+  "idempotency_conflict",
+  "stale",
+  "precondition_required",
+  "response_lost",
+  "offline",
+  "not_allowed",
+  "docker_error",
+  "certify_image_missing",
+  "cleanup_changed",
+  "not_supported",
+  "already_running",
+  "expired",
+  "not_found",
+])("shows an actionable sentence for CLI command code %s", async (code) => {
+  localStorage.setItem("aegisflow.locale", "en");
+  const h = createHarness();
+  const original = await h.client.runtime();
+  h.client.runtime = async () => ({
+    ...original,
+    profiles: [{ ...original.profiles[0], status: "enabled", runningStages: 0 }],
+  });
+  h.client.runtimeProfile = async () => {
+    throw new Error(code);
+  };
+  const { fireEvent } = await import("@testing-library/react");
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <Runtime />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "Turn off Claude Code" }));
+  fireEvent.click(screen.getByRole("dialog", { name: "Disable CLI?" }).querySelector("button")!);
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBeTruthy();
+  expect(alert.textContent).not.toMatch(/^[a-z_]+$/);
   localStorage.clear();
 });
 
@@ -65,9 +228,13 @@ it.each(["en", "vi"] as const)("renders every reason and a neutral unknown in %s
     </LocaleProvider>,
   );
   const messages = locale === "en" ? en : vi;
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling|CLI và điều phối/ }));
   for (const reason of reasons)
     expect(await screen.findByText(messages[`runtime.reason.${reason}`])).toBeInTheDocument();
-  expect(screen.getByText(messages["runtime.unknownReason"])).toBeInTheDocument();
+  expect(
+    screen.getByText(locale === "en" ? "Locked for an unknown reason." : "Đang bị khóa vì lý do chưa biết."),
+  ).toBeInTheDocument();
   expect(screen.queryByText("future_reason")).not.toBeInTheDocument();
   localStorage.clear();
 });
@@ -91,6 +258,8 @@ it("shows empty sections and no worker", async () => {
       </StudioProvider>
     </LocaleProvider>,
   );
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling|CLI và điều phối/ }));
   expect(await screen.findByText(en["runtime.emptyProfiles"])).toBeInTheDocument();
   expect(screen.getByText("Nothing is running")).toBeInTheDocument();
   expect(screen.getByText(en["runtime.noWorker"])).toBeInTheDocument();
@@ -143,7 +312,8 @@ it("retries a failed runtime read", async () => {
   );
   const { fireEvent } = await import("@testing-library/react");
   fireEvent.click(await screen.findByRole("button", { name: /try again/i }));
-  expect(await screen.findByText("Claude Code on Linux")).toBeInTheDocument();
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling/ }));
+  expect(await screen.findByRole("heading", { name: "Claude Code · Linux" })).toBeInTheDocument();
 });
 it.each(["en", "vi"] as const)("shows managed accounts and choices in %s", async (locale) => {
   localStorage.setItem("aegisflow.locale", locale);
@@ -172,7 +342,9 @@ it("retains data when offline", async () => {
       </StudioProvider>
     </LocaleProvider>,
   );
-  expect(await screen.findByText("Claude Code on Linux")).toBeInTheDocument();
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling/ }));
+  expect(await screen.findByRole("heading", { name: "Claude Code · Linux" })).toBeInTheDocument();
   window.dispatchEvent(new Event("offline"));
   expect(await screen.findByText(/offline/i)).toBeInTheDocument();
 });
@@ -205,9 +377,9 @@ it.each(["en", "vi"] as const)("shows stale data in %s", async (locale) => {
   expect(
     await screen.findByText(locale === "en" ? "Syncing updated data" : "Đang đồng bộ dữ liệu mới"),
   ).toBeInTheDocument();
-  expect(
-    await screen.findByText(locale === "en" ? "Claude Code on Linux" : "Claude Code trên Linux"),
-  ).toBeInTheDocument();
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling|CLI và điều phối/ }));
+  expect(await screen.findByRole("heading", { name: "Claude Code · Linux" })).toBeInTheDocument();
   localStorage.clear();
 });
 it("shows certification report date and versions", async () => {
@@ -232,8 +404,10 @@ it("shows certification report date and versions", async () => {
       </StudioProvider>
     </LocaleProvider>,
   );
-  expect(await screen.findByText("Certified: 1.0")).toBeInTheDocument();
-  expect(screen.getByText("Installed: 1.1")).toBeInTheDocument();
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling/ }));
+  expect(await screen.findByText(/Checked: 1\.0/)).toBeInTheDocument();
+  expect(screen.getByText(/Installed: 1\.1/)).toBeInTheDocument();
   expect(screen.getByText(/Jan 2, 2025/)).toBeInTheDocument();
 });
 it.each(["en", "vi"] as const)("shows empty accounts and profiles in %s", async (locale) => {
@@ -296,8 +470,9 @@ it("says an enabled CLI without locks is ready", async () => {
       </StudioProvider>
     </LocaleProvider>,
   );
-  const tools = await screen.findByRole("region", { name: "Command line tools" });
-  expect(within(tools).getByText("Ready to use.")).toBeInTheDocument();
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling/ }));
+  expect(await screen.findByText("Ready to use.")).toBeInTheDocument();
 });
 
 it("shows running attempts, link, and remaining count", async () => {
@@ -349,12 +524,14 @@ it("reloads account data on a new stream sequence and keeps stale data after a f
       </StudioProvider>
     </LocaleProvider>,
   );
-  expect(await screen.findByText("Claude Code on Linux")).toBeInTheDocument();
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.click(await screen.findByRole("tab", { name: /CLI and scheduling/ }));
+  expect(await screen.findByRole("heading", { name: "Claude Code · Linux" })).toBeInTheDocument();
   const before = read.mock.calls.length;
   read.mockRejectedValue(Error());
   await h.createStreamGap();
   await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(before));
-  expect(screen.getByText("Claude Code on Linux")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Claude Code · Linux" })).toBeInTheDocument();
   expect(await screen.findByText(/syncing updated data/i)).toBeInTheDocument();
 });
 

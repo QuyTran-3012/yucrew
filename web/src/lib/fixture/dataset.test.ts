@@ -134,3 +134,51 @@ it("accepts a refined plan in saved sample data", () => {
   };
   expect(validateSnapshot(data), validationErrors()).toBe(true);
 });
+
+it("offers a plan gate with a system design and its matching review", () => {
+  const s = projects[1];
+  const gate = s.gates.find((g) => g.gate === "plan" && g.state === "pending")!;
+  const design = s.artifacts.find(
+    (a) => a.data.request_id === gate.requestId && a.content.kind === "system_design",
+  )!;
+  const review = s.artifacts.find(
+    (a) => a.data.request_id === gate.requestId && a.content.kind === "system_design_review",
+  )!;
+  expect(review.content.kind).toBe("system_design_review");
+  if (review.content.kind === "system_design_review")
+    expect(review.content.value.design_digest).toBe(design.data.sha256);
+  const plan = s.requests.find((r) => r.data.request_id === gate.requestId)?.plans.at(-1)?.data;
+  expect(plan?.design_digest).toBe(design.data.sha256);
+  expect(plan?.tasks.some((task) => task.allowed_files.includes("docs/architecture/orders.md"))).toBe(true);
+});
+
+it.each(["design", "plan"] as const)("returns the sample plan to %s", (revise) => {
+  const s = projects[1];
+  const gate = s.gates.find((g) => g.gate === "plan" && g.state === "pending")!;
+  const before = s.artifacts.filter(
+    (a) => a.data.request_id === gate.requestId && a.content.kind === "system_design",
+  ).length;
+  const result = reduce(s, requestChanges(gate.gateRunId, { revise }, s));
+  expect(result.result.kind).toBe("recorded");
+  const after = result.next.artifacts.filter(
+    (a) => a.data.request_id === gate.requestId && a.content.kind === "system_design",
+  ).length;
+  expect(after).toBe(before + (revise === "design" ? 1 : 0));
+  expect(
+    result.next.gates.some(
+      (g) => g.requestId === gate.requestId && g.gate === "plan" && g.state === "pending",
+    ),
+  ).toBe(true);
+  expect(validateSnapshot(result.next), validationErrors()).toBe(true);
+});
+
+it("provides a dropped skill in the sample design attempt", async () => {
+  const { createHarness } = await import("./test-harness");
+  const h = createHarness({ allProjects: true });
+  const snapshot = await h.client.snapshot(h.foreignProjectId);
+  const design = snapshot.artifacts.find((a) => a.content.kind === "system_design")!;
+  const trace = await h.client.context(h.foreignProjectId, design.data.stage_run_id);
+  expect(
+    trace.attempts.some((a) => a.skipped.some((s) => s.kind === "skill" && s.reason === "over_limit")),
+  ).toBe(true);
+});

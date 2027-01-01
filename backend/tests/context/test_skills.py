@@ -580,3 +580,292 @@ def test_request_plan_changes_folder_only_and_task_files_default_still_applies()
     task = select_skills("x", config, stack, ("apps/web/a",), frozenset(), repo)
     assert {item.id for item in task.chosen} == {"custom", "conditional"}
     assert next(item for item in task.chosen if item.id == "custom").folder == "apps/web"
+
+
+def test_equal_rank_is_stable():
+    from aegisflow.context.config import ContextConfig, Skill, SkillSource
+    from aegisflow.context.skills import select_skills
+
+    def make(name, rank):
+        return Skill(
+            id=name,
+            function=name,
+            stages=("x",),
+            when={},
+            requires=(),
+            source=SkillSource(root="builtin", path=name),
+            sha256="a" * 64,
+            summary=name,
+            available=True,
+            order={"x": rank},
+        )
+
+    config = ContextConfig(
+        profiles={}, skills=(make("z", 1), make("a", 1)), scripts={}, prompts={}, digest="a" * 64
+    )
+    stack = Stack(lang=(), framework=(), ui=(), db=(), test=(), signals=())
+    result = select_skills("x", config, stack, None, frozenset(), ())
+    assert tuple(item.id for item in result.chosen) == ("a", "z")
+
+
+def test_a_group_that_does_not_fit_is_dropped_whole():
+    from aegisflow.context.config import ContextConfig, Skill, SkillSource
+    from aegisflow.context.skills import select_skills
+
+    def make(name, requires=(), stages=("x",)):
+        return Skill(
+            id=name,
+            function=name,
+            stages=stages,
+            when={},
+            requires=requires,
+            source=SkillSource(root="builtin", path=name),
+            sha256="a" * 64,
+            summary=name,
+            available=True,
+        )
+
+    items = tuple(make(f"a{i}") for i in range(9)) + (make("z", ("dep",)), make("dep", stages=()))
+    config = ContextConfig(profiles={}, skills=items, scripts={}, prompts={}, digest="a" * 64)
+    stack = Stack(lang=(), framework=(), ui=(), db=(), test=(), signals=())
+    result = select_skills("x", config, stack, None, frozenset(), ())
+    assert len(result.chosen) == 9
+    assert {(item.id, item.reason) for item in result.skipped} == {("dep", "over_limit"), ("z", "over_limit")}
+
+
+def test_a_shared_requirement_counts_once():
+    from aegisflow.context.config import ContextConfig, Skill, SkillSource
+    from aegisflow.context.skills import select_skills
+
+    def make(name, dependencies=(), stages=("x",)):
+        return Skill(
+            id=name,
+            function=name,
+            stages=stages,
+            when={},
+            requires=dependencies,
+            source=SkillSource(root="builtin", path=name),
+            sha256="a" * 64,
+            summary=name,
+            available=True,
+        )
+
+    items = (make("a", ("dep",)), make("b", ("dep",)), make("dep", stages=()))
+    config = ContextConfig(profiles={}, skills=items, scripts={}, prompts={}, digest="a" * 64)
+    stack = Stack(lang=(), framework=(), ui=(), db=(), test=(), signals=())
+    result = select_skills("x", config, stack, None, frozenset(), ())
+    assert tuple(item.id for item in result.chosen) == ("dep", "a", "b")
+
+
+def test_repo_replacement_keeps_the_rank():
+    from aegisflow.context.config import ContextConfig, Skill, SkillSource
+    from aegisflow.context.skills import RepoSkill, select_skills
+
+    def make(name, rank):
+        return Skill(
+            id=name,
+            function=name,
+            stages=("x",),
+            when={},
+            requires=(),
+            order={"x": rank},
+            source=SkillSource(root="builtin", path=name),
+            sha256="a" * 64,
+            summary=name,
+            available=True,
+        )
+
+    config = ContextConfig(
+        profiles={}, skills=(make("a", 2), make("z", 1)), scripts={}, prompts={}, digest="a" * 64
+    )
+    stack = Stack(lang=(), framework=(), ui=(), db=(), test=(), signals=())
+    repo = (RepoSkill(id="z", sha256="b" * 64, summary="Repo"),)
+    result = select_skills("x", config, stack, None, frozenset(), repo)
+    assert tuple((item.id, item.source) for item in result.chosen) == (("z", "repository"), ("a", "builtin"))
+
+
+def test_preview_and_run_agree():
+    import random
+
+    from aegisflow.context.config import ContextConfig, Skill, SkillSource
+    from aegisflow.context.skills import most_skills, select_skills
+    from aegisflow.contracts.skills import MAX_STAGE_SKILLS
+    from aegisflow.skills_import.preview import preview
+
+    rng = random.Random(321)
+    stack = Stack(lang=(), framework=(), ui=(), db=(), test=(), signals=())
+
+    def group_for(skill_id: str, group: list[str], chosen: list[str], by_id: dict[str, Skill]) -> None:
+        if skill_id in chosen or skill_id in group:
+            return
+        for dependency in sorted(by_id[skill_id].requires):
+            group_for(dependency, group, chosen, by_id)
+        group.append(skill_id)
+
+    for count in range(1, 31):
+        items = []
+        for index in range(count):
+            name = f"s{index:02}"
+            dependencies = tuple(f"s{n:02}" for n in range(index) if rng.randrange(9) == 0)
+            items.append(
+                Skill(
+                    id=name,
+                    function=name,
+                    stages=("x",),
+                    when={},
+                    requires=dependencies,
+                    order={"x": rng.randrange(1, 5)} if rng.randrange(2) else {},
+                    source=SkillSource(root="builtin", path=name),
+                    sha256="a" * 64,
+                    summary=name,
+                    available=True,
+                )
+            )
+        config = ContextConfig(profiles={}, skills=tuple(items), scripts={}, prompts={}, digest="a" * 64)
+        selection = select_skills("x", config, stack, None, frozenset(), (), project_id="p")
+        expected: list[str] = []
+        omitted: set[str] = set()
+        by_id = {item.id: item for item in items}
+
+        for item in sorted(
+            items, key=lambda value: (value.order.get("x") is None, value.order.get("x", 0), value.id)
+        ):
+            group: list[str] = []
+            group_for(item.id, group, expected, by_id)
+            if len(expected) + len(group) <= MAX_STAGE_SKILLS:
+                expected.extend(group)
+                omitted.difference_update(group)
+            else:
+                omitted.update(group)
+        assert [item.id for item in selection.chosen] == expected
+        assert {item.id for item in selection.skipped if item.reason == "over_limit"} == omitted
+        assert len(selection.chosen) <= MAX_STAGE_SKILLS
+        predicted = preview(config, items[-1], ("x",), ("p",), kind="skill", extras=())
+        assert predicted.perStage[0].now == most_skills("x", config, "p")
+        assert predicted.perStage[0].now == len(selection.chosen) + sum(
+            item.reason == "over_limit" for item in selection.skipped
+        )
+
+
+def test_no_rank_keeps_prompt_and_digest():
+    from aegisflow.context.compiler import compile_prompt
+    from aegisflow.context.config import ContextConfig, Skill, SkillSource
+    from aegisflow.context.skills import select_skills
+    from aegisflow.contracts.base import digest_of
+    from tests.context.test_compiler import full_input
+
+    items = tuple(
+        Skill(
+            id=name,
+            function=name,
+            stages=("implement",),
+            when={},
+            requires=(),
+            source=SkillSource(root="builtin", path=name),
+            sha256="a" * 64,
+            summary=name,
+            available=True,
+        )
+        for name in ("a", "b", "c")
+    )
+    assert all("order" not in item.model_dump(mode="json") for item in items)
+    config = ContextConfig(profiles={}, skills=items, scripts={}, prompts={}, digest="a" * 64)
+    stack = Stack(lang=(), framework=(), ui=(), db=(), test=(), signals=())
+    first = select_skills("implement", config, stack, None, frozenset(), ())
+    other = config.model_copy(
+        update={"skills": tuple(item.model_copy(update={"order": {}}) for item in items)}
+    )
+    second = select_skills("implement", other, stack, None, frozenset(), ())
+    assert first == second and digest_of(first) == digest_of(second)
+    assert digest_of(first) == "6c00154a91a63f220728847139167e74f16388a03a7e0d22cd7f26634dc703f8"
+    _, manifest, sources, inputs = full_input()
+    left = compile_prompt(
+        manifest.model_copy(update={"skills": first.chosen}), sources, inputs, window_tokens=100_000
+    )
+    right = compile_prompt(
+        manifest.model_copy(update={"skills": second.chosen}), sources, inputs, window_tokens=100_000
+    )
+    assert (left.text, left.digest) == (right.text, right.digest)
+
+
+def test_rank_must_be_positive_and_match_a_stage(tmp_path):
+    from typing import cast
+
+    import pytest
+    import yaml
+    from pydantic import ValidationError
+
+    from aegisflow.context.config import ConfigError, Skill, load_context_config
+    from tests.context.test_config import copied_config
+    from tests.context.test_resolver import _config_and_registry
+
+    registry, config = _config_and_registry()
+    original = Skill.model_validate(config.skills[0].model_dump(exclude={"order"}))
+    with pytest.raises(ValidationError):
+        Skill.model_validate(original.model_dump() | {"order": {original.stages[0]: 0}})
+    assert not original.order
+    with pytest.raises(TypeError):
+        cast(dict, original.order)[original.stages[0]] = 1
+    root = copied_config(tmp_path / "product")
+    path = root / "config/skills.yaml"
+    data = yaml.safe_load(path.read_text())
+    data["skills"][0]["order"] = {"not-a-stage": 1}
+    path.write_text(yaml.safe_dump(data))
+    with pytest.raises(ConfigError, match="unknown_stage"):
+        load_context_config(root, registry, {})
+
+
+def test_over_limit_unavailable_skill_does_not_block():
+    from aegisflow.context.config import ContextConfig, Skill, SkillSource
+    from aegisflow.context.skills import select_skills
+    from aegisflow.contracts.skills import MAX_STAGE_SKILLS
+
+    items = tuple(
+        Skill(
+            id=f"s{index:02}",
+            function=f"s{index:02}",
+            stages=("x",),
+            when={},
+            requires=(),
+            source=SkillSource(root="builtin", path=f"s{index:02}"),
+            sha256="a" * 64,
+            summary="Skill",
+            available=index < MAX_STAGE_SKILLS,
+        )
+        for index in range(MAX_STAGE_SKILLS + 1)
+    )
+    config = ContextConfig(profiles={}, skills=items, scripts={}, prompts={}, digest="a" * 64)
+    stack = Stack(lang=(), framework=(), ui=(), db=(), test=(), signals=())
+    selected = select_skills("x", config, stack, None, frozenset(), ())
+    assert len(selected.chosen) == MAX_STAGE_SKILLS
+    assert [(item.id, item.reason) for item in selected.skipped] == [(items[-1].id, "over_limit")]
+
+
+def test_requirement_dropped_with_group_is_removed_from_skips_when_chosen_later():
+    from aegisflow.context.config import ContextConfig, Skill, SkillSource
+    from aegisflow.context.skills import select_skills
+    from aegisflow.contracts.skills import MAX_STAGE_SKILLS
+
+    def skill(name, rank, requires=()):
+        return Skill(
+            id=name,
+            function=name,
+            stages=("x",),
+            when={},
+            requires=requires,
+            order={"x": rank},
+            source=SkillSource(root="builtin", path=name),
+            sha256="a" * 64,
+            summary=name,
+            available=True,
+        )
+
+    items = tuple(skill(f"a{index}", 1) for index in range(MAX_STAGE_SKILLS - 1)) + (
+        skill("parent", 2, ("shared",)),
+        skill("shared", 3),
+    )
+    config = ContextConfig(profiles={}, skills=items, scripts={}, prompts={}, digest="a" * 64)
+    stack = Stack(lang=(), framework=(), ui=(), db=(), test=(), signals=())
+    result = select_skills("x", config, stack, None, frozenset(), ())
+    assert result.chosen[-1].id == "shared"
+    assert [(item.id, item.reason) for item in result.skipped] == [("parent", "over_limit")]

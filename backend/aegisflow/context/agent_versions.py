@@ -37,6 +37,7 @@ _cache: OrderedDict[str, tuple[str, LoadedVersion]] = OrderedDict()
 _cache_lock = RLock()
 # Bản lưu không đổi được, nên bản mã này không nạp nổi thì lần sau cũng vậy; dựng lại mỗi lần mất cả giây.
 _unloadable: set[tuple[str, str]] = set()
+_state_cache: OrderedDict[tuple[str, str, str], str] = OrderedDict()
 
 
 def installed_bundle(root: Path, settings: Settings) -> Bundle:
@@ -160,6 +161,7 @@ def clear_cache() -> None:
     with _cache_lock:
         _cache.clear()
         _unloadable.clear()
+        _state_cache.clear()
 
 
 def load(conn_or_row: Any, version: str | None = None) -> LoadedVersion:
@@ -192,6 +194,20 @@ def load(conn_or_row: Any, version: str | None = None) -> LoadedVersion:
         raise AgentVersionError("snapshot_invalid") from None
 
 
+def load_installed(bundle: Bundle) -> LoadedVersion:
+    digest = content_digest(bundle.model_dump(mode="json"))
+    with _cache_lock:
+        entry = _cache.get(bundle.version)
+        if entry is not None and entry[0] == digest:
+            _cache.move_to_end(bundle.version)
+            return entry[1]
+        loaded = materialize(bundle)
+        _cache[bundle.version] = (digest, loaded)
+        while len(_cache) > _CACHE_SIZE:
+            _cache.popitem(last=False)
+        return loaded
+
+
 def load_for_display(row: Any) -> LoadedVersion | None:
     """Như load nhưng trả None và nhớ lại bản không nạp được. Đường chạy việc vẫn phải gọi load."""
     key = (row.version, row.content_digest)
@@ -213,6 +229,36 @@ def cached(version: str) -> LoadedVersion | None:
 
 def effective(conn: Connection, installed: Bundle) -> str:
     return active_version(conn) or installed.version
+
+
+AgentVersionState = Literal[
+    "ok", "snapshot_incompatible", "snapshot_missing", "snapshot_corrupt", "snapshot_invalid"
+]
+
+
+def version_state(conn: Connection, installed: Bundle | None) -> AgentVersionState | None:
+    version = active_version(conn)
+    if version is None:
+        return "ok" if installed is not None else None
+    digest = conn.scalar(select(agent_snapshot.c.content_digest).where(agent_snapshot.c.version == version))
+    if digest is None:
+        return "snapshot_missing"
+    compiler = installed.subject.compiler if installed else ""
+    key = (version, digest, compiler)
+    with _cache_lock:
+        state = _state_cache.get(key)
+        if state is None:
+            try:
+                load(conn, version)
+                state = "ok"
+            except AgentVersionError as error:
+                state = error.code
+            _state_cache[key] = state
+            while len(_state_cache) > _CACHE_SIZE:
+                _state_cache.popitem(last=False)
+        else:
+            _state_cache.move_to_end(key)
+        return state  # type: ignore[return-value]
 
 
 def base_changed(conn: Connection, installed: Bundle) -> bool:

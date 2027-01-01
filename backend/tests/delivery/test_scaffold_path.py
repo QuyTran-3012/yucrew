@@ -296,7 +296,9 @@ def test_switched_off_previews_but_sends_nothing(path):
     assert refused.status_code == 422 and refused.json()["reasons"] == ["bootstrap_off"]
     assert counts(path.engine) == (0, 0)
     path.operator("github-bootstrap-token-set", secret="github" + "_pat_" + "b" * 40)
-    assert not path.cycle(bootstrap="off")()
+    cycle = path.cycle(bootstrap="off")
+    # Vòng đầu chỉ xếp hàng bản đồ mã của repository đang nối, không gọi GitHub.
+    assert any(not cycle() for _ in range(3))
     assert path.github.calls == []
 
 

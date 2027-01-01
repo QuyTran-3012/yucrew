@@ -333,6 +333,7 @@ function render(files: Change[]): string {
     .join("");
 }
 export function taskFiles(request: RequestView, index: number): string[] {
+  if (request.fixtureCurrentState) return index === 0 ? [...request.fixtureCurrentState.write] : [];
   return (changes[Number(request.data.key.slice(4))] ?? changes[72])
     .filter((file) => file.task === index)
     .map((file) => file.path);
@@ -340,6 +341,24 @@ export function taskFiles(request: RequestView, index: number): string[] {
 export function diffForTask(request: RequestView, taskKey?: string): { files: string[]; text: string } {
   const tasks = request.plans.at(-1)!.data.tasks;
   const slots = new Set(tasks.flatMap((task, index) => (!taskKey || task.key === taskKey ? [index] : [])));
+  if (request.fixtureCurrentState) {
+    const files = slots.has(0) ? request.fixtureCurrentState.write : [];
+    const text = files
+      .map((path) => {
+        const lines = [
+          "# Hiện trạng (mô phỏng)",
+          "",
+          `## Commit ${request.fixtureCurrentState!.baseSha}`,
+          "",
+          "## Đề xuất",
+          "",
+          "Đọc các file nguồn tại commit gốc và dẫn file, dòng trước khi duyệt tài liệu.",
+        ];
+        return `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}\n`;
+      })
+      .join("");
+    return { files: [...files], text };
+  }
   const files = (changes[Number(request.data.key.slice(4))] ?? changes[72]).filter((file) =>
     slots.has(file.task),
   );

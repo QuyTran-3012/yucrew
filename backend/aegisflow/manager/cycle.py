@@ -62,6 +62,8 @@ class CaseCycle:
         pick=provider.pick,
         call=provider.call,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        code_map_install: str | None = None,
+        code_map_query=None,
     ):
         self.engine = engine
         self.worker_id = worker_id
@@ -73,6 +75,8 @@ class CaseCycle:
         self.call = call
         self.clock = clock
         self.reserve_tokens = 16000
+        self.code_map_install = code_map_install
+        self.code_map_query = code_map_query
 
     def _key(self, case):
         return (t.manager_case.c.project_id == case.project_id, t.manager_case.c.id == case.id)
@@ -501,7 +505,18 @@ class CaseCycle:
     def propose_split(self, case, plan, task_key, task_states, still_mine):
         """Câu hỏi riêng dưới nhịp gia hạn của case; chưa ghi hay thực thi đề xuất."""
         from aegisflow.ask_manager.payload import Message
-        from aegisflow.manager.refine import propose
+        from aegisflow.manager.design_bundle import current_design
+        from aegisflow.manager.plan_approval import approved_plan
+        from aegisflow.manager.refine import Refused, propose
+
+        with self.engine.connect() as conn:
+            if approved_plan(conn, case.project_id, case.request_id, version=plan.version) is None:
+                return Refused(code="approval_required")
+            design = (
+                current_design(conn, case.project_id, case.request_id)
+                if plan.design_digest is not None
+                else None
+            )
 
         def ask(system, messages):
             if not still_mine():
@@ -517,7 +532,7 @@ class CaseCycle:
             )
             return self._send(case, account, call_id, inputs, still_mine)
 
-        return propose(plan, task_key, task_states, ask)
+        return propose(plan, task_key, task_states, ask, design)
 
     def run(self, stop: Callable[[], bool] = lambda: False) -> bool:
         if stop():
@@ -577,6 +592,24 @@ class CaseCycle:
                 )
             if data is None:
                 raise Halt("evidence_missing")
+
+            from aegisflow.manager.code_map import bounded_map
+
+            options = {"query": self.code_map_query} if self.code_map_query is not None else {}
+            extra = bounded_map(
+                self.engine,
+                data,
+                project=case.project_id,
+                request=case.request_id,
+                run=case.stage_run_id,
+                registry=self.registry,
+                data_dir=self.store.root,
+                install=self.code_map_install,
+                read_artifact=self._read,
+                stop=lambda: not still_mine(),
+                **options,
+            )
+            data = evidence.add_code_map(data, extra)
 
             with self.engine.connect() as conn:
                 failure_code = conn.scalar(

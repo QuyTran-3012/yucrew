@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useLocale } from "@/lib/i18n/provider";
 import { useStudio } from "@/lib/studio-provider";
 import type { TestReportView } from "@/lib/studio-client";
+import { ImpactReport } from "./impact-report";
 
 const reasons: Record<string, [string, string]> = {
   stale_head: [
@@ -58,11 +59,19 @@ export function TestReport({
   revision,
   status,
   onAttention,
+  question,
+  questionTaskKey,
+  questionAnswered,
+  onQuestionInImpact,
 }: {
   requestId: string;
   revision: number;
   status?: string;
   onAttention?: (failed: boolean) => void;
+  question?: ReactNode;
+  questionTaskKey?: string | null;
+  questionAnswered?: boolean;
+  onQuestionInImpact?: (shown: boolean) => void;
 }) {
   const { client, projectId } = useStudio();
   const { locale } = useLocale();
@@ -103,6 +112,16 @@ export function TestReport({
       ),
     );
   }, [loading, error, report, onAttention]);
+  const questionInImpact =
+    !!question &&
+    !!report?.impacts.some(
+      (impact) =>
+        impact.taskKey === questionTaskKey &&
+        impact.current.places.some((place) => place.state === "broken" && place.action === "ask_owner"),
+    );
+  useEffect(() => {
+    onQuestionInImpact?.(questionInImpact);
+  }, [questionInImpact, onQuestionInImpact]);
   const more = vi ? "Xem thêm" : "Show more";
   const noData = vi ? "Chưa có số liệu" : "No data";
   return (
@@ -156,6 +175,14 @@ export function TestReport({
               ))}
             />
           )}
+          <ImpactReport
+            impacts={report.impacts}
+            truncated={report.impactsTruncated}
+            locale={locale}
+            question={question}
+            questionTaskKey={questionTaskKey}
+            questionAnswered={questionAnswered}
+          />
           <h3 className="font-semibold">{vi ? "Tiêu chí" : "Criteria"}</h3>
           {report.criteria.length ? (
             <List

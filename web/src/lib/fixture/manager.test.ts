@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createHarness } from "./test-harness";
 
 describe("manager fixture", () => {
-  it("offers fixing, asking, and done with project-scoped question listing", async () => {
+  it("offers fixing, asking, and done with both project-scoped sample questions", async () => {
     const h = createHarness();
     const snapshot = await h.client.snapshot(h.projectId);
     const request = (key: string) => snapshot.requests.find((r) => r.data.key === key)!.data.request_id;
@@ -13,8 +13,10 @@ describe("manager fixture", () => {
     expect(asking?.question?.answered).toBeNull();
     expect(done?.fixes[0].state).toBe("resolved");
     const list = await h.client.managerQuestions();
-    expect(list?.items).toHaveLength(1);
-    expect(list?.items[0].requestId).toBe(request("REQ-072"));
+    expect(list?.items).toHaveLength(2);
+    expect(list?.items.map((item) => item.requestId)).toEqual(
+      expect.arrayContaining([request("REQ-072"), request("REQ-078")]),
+    );
     await expect(
       h.client.managerWork({ projectId: h.foreignProjectId, requestId: request("REQ-072") }),
     ).rejects.toThrow();
@@ -39,7 +41,7 @@ describe("manager fixture", () => {
       for (const key of work.question?.stillRunning ?? []) expect(tasks).toContain(key);
     }
   });
-  it("records once, updates both reads and fences a second answer", async () => {
+  it("records once, keeps the other sample question open and fences a second answer", async () => {
     const h = createHarness();
     const snapshot = await h.client.snapshot(h.projectId);
     const requestId = snapshot.requests.find((r) => r.data.key === "REQ-072")!.data.request_id;
@@ -64,7 +66,7 @@ describe("manager fixture", () => {
     expect(
       (await h.client.managerWork({ projectId: h.projectId, requestId }))?.question?.answered?.optionId,
     ).toBe(q.options[0].id);
-    expect((await h.client.managerQuestions())?.items).toHaveLength(0);
+    expect((await h.client.managerQuestions())?.items.map((item) => item.requestKey)).toEqual(["REQ-078"]);
   });
 });
 

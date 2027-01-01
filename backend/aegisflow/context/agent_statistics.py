@@ -221,14 +221,23 @@ def candidates(
     return tuple(valid)
 
 
+class StatisticsVersionError(AgentVersionError):
+    def __init__(self, code: str, version: str) -> None:
+        super().__init__(code)
+        self.version = version
+
+
 def refresh(engine: Engine, installed_version: str, now: datetime | None = None) -> int:
     """Lưu đề xuất thống kê khi mẫu có đủ bằng chứng mới."""
     with engine.connect() as conn:
         version = pointer.active_version(conn) or installed_version
         snapshot = conn.execute(select(t.agent_snapshot).where(t.agent_snapshot.c.version == version)).first()
-    if snapshot is None:
-        raise AgentVersionError("snapshot_missing")
-    loaded = agent_versions.load(snapshot)
+    try:
+        if snapshot is None:
+            raise AgentVersionError("snapshot_missing")
+        loaded = agent_versions.load(snapshot)
+    except AgentVersionError as error:
+        raise StatisticsVersionError(error.code, version) from None
     bundle = Bundle.model_validate(snapshot.content)
     with engine.begin() as conn:
         active = pointer.lock_latest(conn)

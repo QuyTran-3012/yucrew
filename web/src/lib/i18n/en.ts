@@ -8,6 +8,9 @@ import { en as runs } from "@/features/runs/messages";
 import { en as repositories } from "@/features/repositories/messages";
 import { en as session } from "@/features/session/messages";
 export const common = {
+  "agentVersion.unavailable":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+  "agentVersion.review": "Review agent version",
   "assignments.title": "Assignments",
   "evaluation.title": "Evaluation",
   "raise.minutes": "minutes",

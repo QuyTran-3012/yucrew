@@ -37,6 +37,7 @@ from aegisflow.api import (
     bootstrap,
     bootstrap_intents,
     bootstrap_link,
+    bootstrap_token,
     budget_commands,
     budget_policy,
     commands,
@@ -47,10 +48,12 @@ from aegisflow.api import (
     decisions,
     delivery_views,
     design_threads,
+    diagnostics,
     evaluation_office,
     evaluation_release,
     evaluation_versions,
     evaluations,
+    first_run,
     fleet,
     follow_ups,
     guardrails,
@@ -64,6 +67,7 @@ from aegisflow.api import (
     pause_all,
     portfolio,
     previews,
+    projects,
     quality_views,
     repositories,
     request_dependencies,
@@ -154,6 +158,8 @@ def login(body: LoginBody, request: Request, response: Response) -> SessionView 
 _FORWARDED_HEADERS = (
     "x-forwarded-for",
     "x-forwarded-host",
+    "x-forwarded-proto",
+    "x-forwarded-port",
     "x-real-ip",
     "forwarded",
     "cf-connecting-ip",
@@ -206,8 +212,10 @@ def local_session(request: Request, response: Response) -> SessionView:
         result = None
     if result is None:
         raise ApiError(403, "password_required", "Password required")
-    token, actor = result
-    remaining = request.app.state.sessions.max_age - (request.app.state.sessions.clock() - started)
+    token, actor, expires_at = result
+    now = request.app.state.sessions.clock()
+    request_remaining = request.app.state.sessions.max_age - (now - started)
+    remaining = min(expires_at - now, request_remaining)
     response.set_cookie(COOKIE, token, max_age=max(0, int(remaining.total_seconds())), **_COOKIE_FLAGS)
     return _session_view(request, actor, token)
 
@@ -346,6 +354,7 @@ def create_app(
         bootstrap.router,
         bootstrap_intents.router,
         bootstrap_link.router,
+        bootstrap_token.router,
         commands.router,
         budget_commands.router,
         budget_policy.router,
@@ -358,6 +367,7 @@ def create_app(
         delivery_views.router,
         pause_all.router,
         portfolio.router,
+        projects.router,
         conflicts.router,
         lists.router,
         audit.router,
@@ -393,6 +403,8 @@ def create_app(
         skill_searches.router,
         stream.router,
         system_health.router,
+        diagnostics.router,
+        first_run.router,
         usage_views.router,
         usage_calls.router,
     ):

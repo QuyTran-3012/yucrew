@@ -1,6 +1,7 @@
 """Chuẩn bị ngữ cảnh cho một lượt stage."""
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
@@ -33,6 +34,7 @@ from aegisflow.context.skills import repo_skills
 from aegisflow.context.slicing import slice_pack
 from aegisflow.context.source_tree import SourceRejected, SourceTree
 from aegisflow.context.sources import SourceBundle, collect
+from aegisflow.context.stack import detect_stack
 from aegisflow.contracts.artifacts import (
     Acceptance,
     ArtifactError,
@@ -46,7 +48,8 @@ from aegisflow.contracts.base import canonical_json
 from aegisflow.db import tables as t
 from aegisflow.design.retest import summarize_retest
 from aegisflow.execution.adapter import StageInput
-from aegisflow.execution.output_facts import request_tags
+from aegisflow.execution.code_map_context import make_map, stage_kind
+from aegisflow.execution.output_facts import request_tags, selection_facts
 from aegisflow.execution.review_source import ReviewSource
 from aegisflow.execution.task_source import TaskSource
 from aegisflow.knowledge.serve import compile_with_knowledge, query_text
@@ -54,6 +57,7 @@ from aegisflow.library.serve import StageLibrary, compile_with_library
 from aegisflow.orchestration.claim import Lease
 from aegisflow.orchestration.outputs import adapter_outputs, file_name
 from aegisflow.orchestration.registry import Registry
+from aegisflow.runtime.code_graph import QueryResult, query_many
 
 
 def lease_of(stage_input: StageInput) -> Lease:
@@ -119,6 +123,7 @@ class StageContext:
     submit: frozenset[str]
     computed: frozenset[str]
     library: tuple[LibraryManifestReference, ...] = ()
+    code_map: Callable | None = field(default=None, repr=False)
 
 
 def _compile(
@@ -140,6 +145,18 @@ def _writable_lines(files: tuple[str, ...]) -> tuple[str, ...]:
     )
 
 
+def _intake_facts_instruction(outputs: frozenset[str]) -> str:
+    if "intake_facts" not in outputs:
+        return ""
+    return (
+        "\nSubmit intake_facts with changes_data true for data model, storage or migration changes; "
+        "changes_api true for changes to public or internal API contracts; large true for broad "
+        "cross-component or architectural changes. A text change on a page alone is none of these. "
+        "Set each flag false when it does not apply and give a concise reason based on the request. "
+        "State assumptions instead of asking questions.\n"
+    )
+
+
 def prepare_stage(
     engine: Engine,
     *,
@@ -156,10 +173,26 @@ def prepare_stage(
     library: StageLibrary | None = None,
     writable_files: tuple[str, ...] = (),
     notes: tuple[str, ...] = (),
+    code_map_prompt: bool = False,
+    code_map_budget: int = 1500,
+    code_map_data_dir: Path | None = None,
+    code_map_install: str | None = None,
+    code_map_stop: Callable[[], bool] = lambda: False,
+    code_map_query: Callable[..., tuple[QueryResult, ...]] = query_many,
 ) -> StageContext:
     stage = registry.stages[stage_input.stage_id]
-    computed = adapter_outputs(stage, stage_input.workflow) & frozenset({"diff", "patch"})
-    submit = adapter_outputs(stage, stage_input.workflow) - computed
+    if stage_input.stage_id == "system_design":
+        if stage_input.design_scope not in ("delta", "full"):
+            raise StageBlocked("design_scope_missing")
+        scope_note = f"This run's required system design scope is {stage_input.design_scope}. " + (
+            "Cover the complete architecture for this repository."
+            if stage_input.design_scope == "full"
+            else "Describe only the changes needed for this request, preserving existing architecture."
+        )
+        notes = (*notes, scope_note)
+    outputs = adapter_outputs(stage, stage_input.workflow, stage_input.design_choice)
+    computed = outputs & frozenset({"diff", "patch"})
+    submit = outputs - computed
     tree = SourceTree(clone, stage_input.base_sha)
     pack = None
     manifest = None
@@ -170,6 +203,8 @@ def prepare_stage(
     task: PlanTask | None = None
     acceptance = None
     error = None
+    map_reason = None
+    map_callbacks: list[Callable] = []
     try:
         artifacts = {
             name: InputArtifact(sha256=value.sha256, content=value.content)
@@ -217,7 +252,33 @@ def prepare_stage(
             if isinstance(plan, Plan)
             else None
         )
-        sources = collect(tree, task.allowed_files if task else (), stage_input.stage_id)
+        from aegisflow.context.agent_bundle import (
+            CURRENT_STATE_REQUIRED_COMPILERS,
+            REVISION_644A6DFF_COMPILERS,
+        )
+
+        # Danh tính compiler thuộc snapshot bất biến của request, không suy từ cấu hình đang cài.
+        with engine.connect() as conn:
+            compiler_revision = conn.scalar(
+                select(t.agent_snapshot.c.subject["compiler"].as_string())
+                .join(t.request, t.request.c.agent_version == t.agent_snapshot.c.version)
+                .where(
+                    t.request.c.project_id == stage_input.project_id, t.request.c.id == stage_input.request_id
+                )
+            )
+        required_current_state = compiler_revision in CURRENT_STATE_REQUIRED_COMPILERS
+        sources = collect(
+            tree,
+            task.allowed_files if task else (),
+            stage_input.stage_id,
+            current_state=required_current_state
+            or (
+                stage_input.design_choice is not None and compiler_revision not in REVISION_644A6DFF_COMPILERS
+            ),
+            current_state_required=required_current_state,
+        )
+        selection_files = review.changed_files if review else task.allowed_files if task else None
+        selection_tree = SourceTree(clone, review.head_sha) if review else tree
         manifest = resolve(
             stage_input.stage_id,
             registry,
@@ -226,6 +287,11 @@ def prepare_stage(
             sources,
             task,
             request_tags=request_tags(stage_input),
+            selection_files=selection_files,
+            selection_stack=detect_stack(selection_tree, selection_files) if selection_files else None,
+            facts=selection_facts(
+                stage_input, selection_tree, selection_files, task_ui=task.touches_ui if task else None
+            ),
             repo_skills=repo_skills(tree),
             project_id=stage_input.project_id,
             plan_files=tuple(path for item in plan.tasks for path in item.allowed_files)
@@ -260,6 +326,29 @@ def prepare_stage(
         )
         feedback = stage_input.feedback
         reports = {}
+        if any(output.name == "review" for output in stage.outputs):
+            with engine.connect() as conn:
+                row = conn.execute(
+                    select(t.request.c.outside_stack_choice).where(
+                        t.request.c.project_id == stage_input.project_id,
+                        t.request.c.id == stage_input.request_id,
+                    )
+                ).first()
+            choice = row.outside_stack_choice if row else None
+            if (
+                choice
+                and choice.get("choice") == "continue"
+                and isinstance(plan, Plan)
+                and choice.get("digest") == plan.digest
+            ):
+                reports["outside_library_stacks"] = mask_secrets(
+                    canonical_json(
+                        {
+                            "notice": "These design parts have no Library rules; review them explicitly.",
+                            "stacks": choice["stacks"],
+                        }
+                    )
+                )
         for name, value in feedback.items():
             if name in ("diff", "patch", "screenshots"):
                 continue
@@ -306,6 +395,8 @@ def prepare_stage(
             else None
         )
         inputs = PromptInputs(
+            compiler_revision=compiler_revision,
+            design_choice=stage_input.design_choice,
             base_sha=stage_input.base_sha,
             carried_bases=stage_input.carried_bases,
             workflow=stage_input.workflow,
@@ -313,6 +404,14 @@ def prepare_stage(
             title=stage_input.title,
             description=stage_input.description,
             stage_prompt=config.prompts[stage_input.stage_id]
+            + _intake_facts_instruction(submit)
+            + (
+                "\nUse the supplied system design as data. Reference its data, API and decisions "
+                "in task design_refs; explain uncovered data or API items in uncovered. "
+                "Assign each decision to exactly one task. Do not write the design digest.\n"
+                if "plan" in submit and "system_design" in artifacts
+                else ""
+            )
             + "".join(f"{line}\n" for line in (*_writable_lines(writable_files), *notes)),
             outputs=tuple(sorted(submit)),
             artifacts=artifacts,
@@ -328,6 +427,28 @@ def prepare_stage(
             declared_inputs=stage.inputs,
             optional_inputs=stage.optional_inputs,
         )
+        kind = stage_kind(adapter_outputs(stage, stage_input.workflow))
+        if kind is not None:
+            code_map = make_map(
+                engine,
+                clone=clone,
+                data_dir=code_map_data_dir or clone,
+                install=code_map_install,
+                stage_input=stage_input,
+                kind=kind,
+                commit=review.head_sha if review else source.start_sha if source else stage_input.base_sha,
+                pack=work_pack,
+                task=task,
+                changed_files=review.changed_files if review else (),
+                enabled=code_map_prompt,
+                budget=code_map_budget,
+                stop=code_map_stop,
+                query=code_map_query,
+                on_ready=map_callbacks.append,
+            )
+            # Tắt thì bản ghi giống từng byte bản chưa có bản đồ mã.
+            map_reason = code_map.reason if code_map_prompt else None
+            inputs = inputs.model_copy(update={"code_map": code_map})
         limits = config.knowledge.get(stage_input.stage_id) if knowledge else None
 
         def compile_packet(selected):
@@ -386,6 +507,7 @@ def prepare_stage(
     metadata = metadata.model_copy(
         update={
             "blocked_items": items,
+            "code_map_reason": map_reason,
             "knowledge": references,
             "library": library_references,
             "library_omitted": library_omissions,
@@ -424,4 +546,5 @@ def prepare_stage(
         submit,
         computed,
         library_references,
+        map_callbacks[0] if map_callbacks else None,
     )

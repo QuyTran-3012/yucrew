@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -10,16 +10,23 @@ from typing import Any, Literal
 
 from pydantic import ValidationError
 
-from aegisflow.context.output_schema import BLOBS, WORKER_FIELDS, draft_schema
+from aegisflow.context.output_schema import BLOBS, OUTPUT_MODELS, WORKER_FIELDS, draft_schema
 from aegisflow.contracts.artifacts import (
     ARTIFACT_KINDS,
     Acceptance,
     ArtifactError,
+    DesignReview,
+    DesignScope,
     MissingSkill,
+    Plan,
     Skill,
+    SystemDesign,
     digest_of,
     parse_artifact,
     read_artifact_json,
+    validate_design_review,
+    validate_plan_design,
+    validate_system_design,
 )
 
 __all__ = [
@@ -47,6 +54,15 @@ class OutputRejected(ValueError):
 
 @dataclass(frozen=True)
 class OutputFacts:
+    design_scope: DesignScope | None = None
+    designer: str | None = None
+    design_library: Mapping[str, Mapping[str, str]] | None = None
+    current_stack: Mapping[str, str] | None = None
+    commit_files: tuple[str, ...] | None = None
+    previous_design: SystemDesign | None = None
+    design: SystemDesign | None = None
+    design_digest: str | None = None
+    same_cli: bool | None = None
     package_policy: Literal["declared-v1"] | None = None
     base_sha: str | None = None
     workflow: str | None = None
@@ -78,7 +94,7 @@ _RULES = {
 
 @lru_cache
 def _field_names(kind: str) -> frozenset[str]:
-    schema = ARTIFACT_KINDS[kind].model_json_schema()
+    schema = OUTPUT_MODELS[kind].model_json_schema()
     names: set[str] = set()
 
     def collect(node: Any) -> None:
@@ -128,7 +144,21 @@ def _worker_locations(data: Any, path: str) -> list[str]:
 
 def _fill(kind: str, data: dict, facts: OutputFacts | None) -> None:
     zero = "0" * 64
-    if kind == "acceptance":
+    if kind == "system_design":
+        if facts is not None and (facts.design_scope is None or facts.designer is None):
+            raise ValueError("missing design facts")
+        data.update(
+            scope="delta" if facts is None else facts.design_scope,
+            designer="worker" if facts is None else facts.designer,
+        )
+    elif kind == "system_design_review":
+        if facts is not None and (facts.design_digest is None or facts.same_cli is None):
+            raise ValueError("missing design review facts")
+        data.update(
+            design_digest=zero if facts is None else facts.design_digest,
+            same_cli=False if facts is None else facts.same_cli,
+        )
+    elif kind == "acceptance":
         for index, item in enumerate(data["criteria"] if isinstance(data.get("criteria"), list) else ()):
             if isinstance(item, dict):
                 if facts is not None and facts.producers is None:
@@ -171,6 +201,8 @@ def _fill(kind: str, data: dict, facts: OutputFacts | None) -> None:
             if facts is None
             else [x.model_dump(mode="json") for x in facts.missing_skills or ()],
         )
+        if facts is not None and facts.design_digest is not None:
+            data["design_digest"] = facts.design_digest
         for task in data.get("tasks", []) if isinstance(data.get("tasks"), list) else []:
             if isinstance(task, dict):
                 if facts is not None and task.get("key") not in (facts.task_skills or {}):
@@ -200,7 +232,7 @@ def _fill(kind: str, data: dict, facts: OutputFacts | None) -> None:
         )
 
 
-def check_draft(kind: str, content: str) -> object:
+def check_draft(kind: str, content: str, facts: OutputFacts | None = None) -> object:
     if kind not in WORKER_FIELDS and kind not in BLOBS:
         raise ValueError("unknown output kind")
     raw = None
@@ -228,12 +260,30 @@ def check_draft(kind: str, content: str) -> object:
         raise OutputRejected((Problem("", "object_type"),))
     for path in WORKER_FIELDS[kind]:
         problems.extend(Problem(loc, "worker_field") for loc in _worker_locations(data, path))
+    if problems and kind in ("system_design", "system_design_review"):
+        raise OutputRejected(tuple(problems))
     candidate = deepcopy(data)
-    _fill(kind, candidate, None)
+    _fill(kind, candidate, facts if kind in ("system_design", "system_design_review") else None)
+    if kind == "plan" and facts is not None and facts.design_digest is not None:
+        candidate["design_digest"] = facts.design_digest
     try:
-        ARTIFACT_KINDS[kind].model_validate(candidate)
+        model = OUTPUT_MODELS[kind].model_validate(candidate)
+        if kind == "system_design" and facts is not None:
+            assert isinstance(model, SystemDesign)
+            _check_design_facts(model, facts)
+        if kind == "system_design_review" and facts is not None:
+            design = facts.design
+            if design is None:
+                raise ValueError("missing review design")
+            assert isinstance(model, DesignReview)
+            _check_design_link(lambda: validate_design_review(model, design))
+        if kind == "plan" and facts is not None:
+            assert isinstance(model, Plan)
+            _check_design_link(lambda: validate_plan_design(model, facts.design))
+    except OutputRejected as error:
+        problems.extend(error.problems)
     except ValidationError as error:
-        items = error.errors(include_url=False, include_context=False, include_input=False)
+        items = error.errors(include_url=False, include_context=True, include_input=False)
         parents = {item["loc"][:size] for item in items for size in range(len(item["loc"]))}
         for item in items:
             loc = item["loc"]
@@ -251,7 +301,10 @@ def check_draft(kind: str, content: str) -> object:
                 typ, "invalid_type" if typ.endswith("_type") or typ.endswith("_parsing") else "invalid_value"
             )
             code = _RULES.get(item["msg"].removeprefix("Value error, "), code)
-            problems.append(Problem(_path(loc, kind), code))
+            if typ.startswith("design_"):
+                code = typ
+            entry = item.get("ctx", {}).get("entry") if typ.startswith("design_") else None
+            problems.append(Problem(entry if isinstance(entry, str) else _path(loc, kind), code))
     except RecursionError:
         problems.append(Problem("", "invalid_artifact"))
     if problems:
@@ -266,6 +319,10 @@ def complete_output(kind: str, draft: object, facts: OutputFacts) -> bytes:
         return draft.encode("utf-8")
     if kind not in WORKER_FIELDS or not isinstance(draft, dict):
         raise ValueError("invalid draft")
+    if kind == "plan" and "design_digest" in draft:
+        raise OutputRejected((Problem("design_digest", "worker_field"),))
+    if kind in ("system_design", "system_design_review", "plan"):
+        check_draft(kind, json.dumps(draft, ensure_ascii=False), facts)
     data = deepcopy(draft)
     _fill(kind, data, facts)
     problems = []
@@ -299,6 +356,36 @@ def complete_output(kind: str, draft: object, facts: OutputFacts) -> bytes:
     if kind in ("plan", "tokens"):
         data = refresh_digest(kind, data)
     return serialize_completed_output(kind, data)
+
+
+def _check_design_link(check: Callable[[], None]) -> None:
+    try:
+        check()
+    except ArtifactError as error:
+        code, _, entry = error.code.partition(":")
+        raise OutputRejected((Problem(entry or "design", code),)) from None
+
+
+def _check_design_facts(design: SystemDesign, facts: OutputFacts) -> None:
+    if any(
+        value is None
+        for value in (facts.design_scope, facts.design_library, facts.current_stack, facts.commit_files)
+    ):
+        raise ValueError("missing design validation facts")
+    assert facts.design_scope is not None and facts.design_library is not None
+    assert facts.current_stack is not None and facts.commit_files is not None
+    try:
+        validate_system_design(
+            design,
+            scope=facts.design_scope,
+            library=facts.design_library,
+            current_stack=facts.current_stack,
+            commit_files=facts.commit_files,
+            previous=facts.previous_design,
+        )
+    except ArtifactError as error:
+        code, _, entry = error.code.partition(":")
+        raise OutputRejected((Problem(entry or "design", code),)) from None
 
 
 def serialize_completed_output(kind: str, data: dict[str, Any]) -> bytes:

@@ -52,7 +52,9 @@ test("owner manages the stored report and sees a lost connection", async ({ page
   await second.close();
   await fault("system_stale");
   await page.reload();
-  await expect(page.getByText(/The Docker manager is not responding/)).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: /The Docker manager is not responding/ }),
+  ).toBeVisible();
   await expect(worker.getByRole("button", { name: "Restart" })).toBeDisabled();
   await expect(worker.getByRole("button", { name: "Log" })).toBeDisabled();
   await page.setViewportSize({ width: 375, height: 900 });
@@ -63,6 +65,8 @@ test("a server without a report explains the host installation", async ({ page, 
   await signIn(page, password);
   await page.goto("/admin/system");
   await expect(
-    page.getByText("This installation runs on the host and cannot be managed here."),
+    page
+      .getByRole("status")
+      .filter({ hasText: "This installation runs on the host and cannot be managed here." }),
   ).toBeVisible();
 });

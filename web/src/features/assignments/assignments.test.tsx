@@ -53,6 +53,53 @@ it("saves an ordered list, shows what runs next and goes back to automatic", asy
   await waitFor(() => expect(within(planner()).getByText("Automatic")).toBeInTheDocument());
 });
 
+it("saves and reopens per choice reasoning effort while keeping it with reordered rows", async () => {
+  const user = userEvent.setup();
+  const { client } = createHarness();
+  show(client);
+  await user.click(await screen.findByRole("button", { name: "Change: Planner" }));
+  await user.selectOptions(screen.getByLabelText("Choice 1"), "Claude · sample-strong");
+  await user.selectOptions(screen.getByLabelText("Reasoning effort 1"), "high");
+  await user.click(screen.getByRole("button", { name: "Add a choice" }));
+  await user.selectOptions(screen.getByLabelText("Choice 2"), "Codex · sample-strong");
+  await user.selectOptions(screen.getByLabelText("Reasoning effort 2"), "medium");
+  await user.click(screen.getByRole("button", { name: "Move up 2" }));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  const row = (await client.assignments()).rows.find((r) => r.item === "planner")!;
+  expect(row.choices.map(({ accountId, model, effort }) => [accountId, model, effort])).toEqual([
+    ["codex-1", "sample-strong", "medium"],
+    ["claude-1", "sample-strong", "high"],
+  ]);
+  expect(within(planner()).getByText("sample-strong · Medium")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Change: Planner" }));
+  expect(screen.getByLabelText("Reasoning effort 1")).toHaveValue("medium");
+  expect(screen.getByLabelText("Reasoning effort 2")).toHaveValue("high");
+});
+
+it("sends the CLI default without an effort field and clears effort when changing to Haiku", async () => {
+  const user = userEvent.setup();
+  const { client } = createHarness();
+  const sends: unknown[] = [];
+  const real = client.setAssignment;
+  client.setAssignment = async (body, key) => {
+    sends.push(body.choices);
+    return real(body, key);
+  };
+  show(client);
+  await user.click(await screen.findByRole("button", { name: "Change: Planner" }));
+  await user.selectOptions(screen.getByLabelText("Choice 1"), "Claude · sample-strong");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(sends[0]).toEqual([{ accountId: "claude-1", model: "sample-strong" }]);
+
+  await user.click(screen.getByRole("button", { name: "Change: Planner" }));
+  await user.selectOptions(screen.getByLabelText("Reasoning effort 1"), "high");
+  await user.selectOptions(screen.getByLabelText("Choice 1"), "Claude · claude-haiku-4");
+  expect(screen.getByLabelText("Reasoning effort 1")).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(sends[1]).toEqual([{ accountId: "claude-1", model: "claude-haiku-4" }]);
+});
+
 it("cannot pick the same account and model twice", async () => {
   const user = userEvent.setup();
   const { client } = createHarness();
@@ -283,4 +330,18 @@ it("keeps the page title when assignments cannot load", async () => {
   show(client);
   expect(await screen.findByRole("button", { name: /try again/i })).toBeVisible();
   expect(screen.getByRole("heading", { name: "Assignments" })).toBeVisible();
+});
+
+it.each([
+  ["en", "The agent version in use was made by an older release", "Agent Registry."],
+  ["vi", "Phiên bản agent đang dùng được tạo bởi bản phát hành cũ", "Kho agent."],
+])("explains an unreadable agent version in %s", async (locale, sentence, link) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const client = createHarness().client;
+  client.assignments = async () => {
+    throw apiError("roles_unavailable");
+  };
+  show(client);
+  expect(await screen.findByText(new RegExp(sentence))).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: link })).toHaveAttribute("href", "/workspace/agents");
 });

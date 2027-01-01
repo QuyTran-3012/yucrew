@@ -9,6 +9,7 @@ from aegisflow.contracts.artifacts import Plan
 from aegisflow.contracts.entities import TaskStatus
 from aegisflow.db import tables as t
 from aegisflow.events import append_event
+from aegisflow.manager.design_bundle import current_design
 from aegisflow.manager.plan_approval import _replay, approved_plan, persist_refinement
 from aegisflow.manager.refine import Refused, TaskState, TaskStates
 from aegisflow.orchestration.attempts import unconfirmed_runtime
@@ -30,7 +31,12 @@ def snapshot(conn, case):
         )
         .order_by(t.plan.c.version)
     ).all()
-    _, depths = _replay(plans, accepted.plan)
+    design = (
+        current_design(conn, case.project_id, case.request_id)
+        if accepted.plan.payload.get("design_digest")
+        else None
+    )
+    _, depths = _replay(plans, accepted.plan, design)
     tasks = conn.execute(
         select(t.task)
         .where(

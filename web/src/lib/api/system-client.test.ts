@@ -35,6 +35,51 @@ it("sends command preconditions and idempotency key", async () => {
   });
 });
 
+it("sends backup commands with the current revision and stable idempotency key", async () => {
+  const { systemApi } = await import("./system-client");
+  const request = vi.fn(async () => Response.json({ commandId: "backup-command" }));
+  const client = systemApi({ request, token: async () => "csrf" });
+  await client.systemBackup('"revision"', "backup-key");
+  await client.systemBackupCheck('"revision"', "check-key");
+  expect(request).toHaveBeenNthCalledWith(1, "/api/v1/system/backups", {
+    method: "POST",
+    headers: {
+      "Idempotency-Key": "backup-key",
+      "X-CSRF-Token": "csrf",
+      "If-Match": '"revision"',
+    },
+  });
+  expect(request).toHaveBeenNthCalledWith(2, "/api/v1/system/backups/check", {
+    method: "POST",
+    headers: {
+      "Idempotency-Key": "check-key",
+      "X-CSRF-Token": "csrf",
+      "If-Match": '"revision"',
+    },
+  });
+});
+
+it("sends all restore confirmations with the current revision and key", async () => {
+  const { systemApi } = await import("./system-client");
+  const request = vi.fn(async () => Response.json({ resumed: true }));
+  const client = systemApi({ request, token: async () => "csrf" });
+  await client.systemResume('"revision"', "resume-key", {
+    dataChecked: true,
+    githubChecked: true,
+    accountsChecked: true,
+  });
+  expect(request).toHaveBeenCalledWith("/api/v1/system/resume", {
+    method: "POST",
+    headers: {
+      "Idempotency-Key": "resume-key",
+      "X-CSRF-Token": "csrf",
+      "Content-Type": "application/json",
+      "If-Match": '"revision"',
+    },
+    body: JSON.stringify({ dataChecked: true, githubChecked: true, accountsChecked: true }),
+  });
+});
+
 it("preserves server errors from system reads", async () => {
   const { systemApi } = await import("./system-client");
   const request = vi.fn(async () => Response.json({ code: "manager_offline" }, { status: 503 }));

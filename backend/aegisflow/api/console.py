@@ -1,6 +1,7 @@
 """Tải snapshot bất biến của console và danh sách project."""
 
 from collections import defaultdict
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -22,6 +23,8 @@ from aegisflow.contracts.entities import (
 )
 from aegisflow.db import tables
 from aegisflow.db.engine import etag_of
+from aegisflow.effective_settings import effective
+from aegisflow.orchestration.design_scope import known_has_code
 from aegisflow.orchestration.health import readiness
 from aegisflow.orchestration.policy import EnginePolicy
 from aegisflow.orchestration.registry import Registry
@@ -42,6 +45,18 @@ def _tokens(attempts: list[Any], usage_by: dict[str, list[Any]]) -> int | None:
             return None
         total += sum((left or 0) + (right or 0) for left, right in counts)
     return total
+
+
+def repository_has_code(conn: Connection, project_id: str, data_dir: Path) -> bool | None:
+    binding = conn.execute(
+        select(tables.repository_binding).where(
+            tables.repository_binding.c.project_id == project_id,
+            tables.repository_binding.c.archived_at.is_(None),
+        )
+    ).first()
+    if not binding or binding.status != "ready" or binding.permissions.get("can_read") is not True:
+        return None
+    return known_has_code(binding.clone_path, binding.remote_sha, data_dir)
 
 
 def load_console(
@@ -197,6 +212,7 @@ def load_console(
     return ConsoleSnapshot(
         projectId=project_id,
         projectName=project.name,
+        repositoryHasCode=repository_has_code(conn, project_id, settings.data_dir),
         streamSeq=counter.last_seq,
         simulated=simulated,
         requests=loaded["requests"],
@@ -240,12 +256,13 @@ def snapshot(
         with conn.begin():
             conn.exec_driver_sql("SET TRANSACTION READ ONLY")
             require_project(actor, project_id, conn)
+            settings = effective(conn, http.app.state.settings)
             result = load_console(
                 conn,
                 http.app.state.registry,
-                BlobStore(http.app.state.settings.data_dir),
+                BlobStore(settings.data_dir),
                 project_id,
-                http.app.state.settings,
+                settings,
             )
             response.headers["ETag"] = etag_of(project_id, result.stream_seq)
     return result

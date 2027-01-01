@@ -89,6 +89,7 @@ def test_context_trace_exposes_only_metadata(client, signed_in, member_project, 
                 window_tokens=100,
                 manifest={
                     "blocked_items": ["rule.md"],
+                    "code_map_reason": "not_ready",
                     "rules": [
                         {"path": "rules.md", "start": 1, "end": 2, "reason": "required", "required": True}
                     ],
@@ -126,6 +127,7 @@ def test_context_trace_exposes_only_metadata(client, signed_in, member_project, 
     assert entry["dropped"] == ["optional"]
     assert entry["outputs"] == [{"sha256": c * 64, "size": 2} for c in ("c", "d")]
     assert entry["status"] == "blocked"
+    assert entry["codeMapReason"] == "not_ready"
     assert entry["blockedItems"] == ["rule.md"]
     assert entry["inputTokens"] is None and entry["outputTokens"] is None
     assert entry["knowledge"] == []

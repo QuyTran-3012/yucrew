@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from aegisflow.api.blobs import BlobStore
 from aegisflow.api.decisions import approval_blockers_from_rows, request_flags
+from aegisflow.api.outside_stacks import can_import, for_requests
 from aegisflow.api.request_views import group, load_requests, rows_of, versioned
 from aegisflow.api.runtime_views import real_route
 from aegisflow.api.views import ArtifactView, AttemptRoute, AttemptView, GateView, RouteSkipped, TaskView
@@ -119,6 +120,18 @@ def load_request_views(
 ) -> dict[str, Any]:
     registries = agent_pins.registries(conn, chosen, registry)
     requests_view, plan_digests, approval_rows = load_requests(conn, registry, project_id, chosen, registries)
+    requests_view = tuple(
+        view.model_copy(
+            update={
+                "outside_stack_choice": row.outside_stack_choice
+                if row.outside_stack_choice
+                and row.outside_stack_choice.get("digest") == plan_digests.get(row.id)
+                else None,
+                "can_import_library": can_import(settings),
+            }
+        )
+        for view, row in zip(requests_view, chosen, strict=True)
+    )
     request_map = {r.id: r for r in chosen}
     request_ids = set(request_map)
 
@@ -130,6 +143,17 @@ def load_request_views(
     gate_rows = rows(tables.gate)
     attempt_rows = rows(tables.attempt, "stage_run_id", values={s.id for s in run_rows})
     attempt_ids = {a.id for a in attempt_rows}
+    effort_by_attempt = {}
+    if attempt_ids:
+        for decision in conn.execute(
+            select(tables.manager_decision.c.attempt_id, tables.manager_decision.c.after).where(
+                tables.manager_decision.c.attempt_id.in_(attempt_ids),
+                tables.manager_decision.c.code == "route_chosen",
+            )
+        ):
+            effort = decision.after.get("effort") if isinstance(decision.after, dict) else None
+            if effort == "low" or effort == "medium" or effort == "high":
+                effort_by_attempt[decision.attempt_id] = effort
     switch_refused_by_attempt = {
         event.payload["attemptId"]: event.payload["switchRefused"]
         for event in conn.execute(
@@ -255,6 +279,7 @@ def load_request_views(
         accounts = conn.execute(select(tables.runtime_account)).all()
         facts = load_facts(conn, read_at)
         enabled = frozenset(enabled_clis(conn))
+    outside = for_requests(conn, chosen)
     gates: list[GateView] = []
     for g in sorted(gate_rows, key=lambda x: (request_position[x.request_id], x.opened_at, x.gate_run_id)):
         a = approvals.get(g.gate_run_id)
@@ -286,6 +311,10 @@ def load_request_views(
             "closedAt": g.closed_at,
             "closedReason": g.closed_reason,
             "blockers": blockers,
+            "outsideStacks": tuple(item.model_dump(mode="json") for item in outside.get(g.request_id, ()))
+            if g.kind == "plan"
+            else (),
+            "canImportLibrary": can_import(settings),
             "state": state,
         }
         if g.kind == "plan" and g.scope_digest is not None:
@@ -394,6 +423,7 @@ def load_request_views(
             lease_expires_at=a.lease_expires_at,
             cli=a.cli,
             model=a.model,
+            effort=effort_by_attempt.get(a.id),
             error_kind=a.error_kind,
         )
         attempts.append(

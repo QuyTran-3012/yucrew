@@ -165,6 +165,19 @@ def intend_merge(
     return conn.execute(select(op).where(same)).first()
 
 
+def lock_scaffold_repository(conn: Connection, project_id: str, request_id: str) -> None:
+    conn.execute(
+        select(t.repository_binding.c.id)
+        .join(t.bootstrap_link, t.bootstrap_link.c.project_id == t.repository_binding.c.project_id)
+        .where(
+            t.bootstrap_link.c.project_id == project_id,
+            t.bootstrap_link.c.request_id == request_id,
+            t.repository_binding.c.archived_at.is_(None),
+        )
+        .with_for_update(of=t.repository_binding)
+    ).first()
+
+
 def record_merged(
     conn: Connection,
     request_row: Row[Any],
@@ -257,6 +270,23 @@ def record_merged(
         .where(t.request.c.project_id == project_id, t.request.c.id == request_id)
         .values(merge=state.to_row(), status=status, updated_at=at, revision=t.request.c.revision + 1)
     )
+    scaffold_repo = conn.scalar(
+        select(t.repository_binding.c.id)
+        .join(t.bootstrap_link, t.bootstrap_link.c.project_id == t.repository_binding.c.project_id)
+        .join(t.bootstrap_operation, t.bootstrap_operation.c.intent_id == t.bootstrap_link.c.intent_id)
+        .where(
+            t.bootstrap_link.c.project_id == project_id,
+            t.bootstrap_link.c.request_id == request_id,
+            t.repository_binding.c.archived_at.is_(None),
+            t.bootstrap_operation.c.kind == "create_seed",
+            t.bootstrap_operation.c.status == "confirmed",
+            t.bootstrap_operation.c.receipt["commit_sha"].astext == t.repository_binding.c.remote_sha,
+        )
+    )
+    if scaffold_repo is not None:
+        from aegisflow.orchestration.code_graph import queue
+
+        queue(conn, project_id, scaffold_repo, sha, "base_moved", observed_default=True)
     wake_dependents(conn, project_id, request_id, "merged")
     append_event(
         conn,

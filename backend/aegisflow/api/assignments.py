@@ -47,12 +47,14 @@ class AssignmentChoice(Contract):
     accountLabel: str | None
     cli: Cli | None
     model: str
+    effort: Literal["low", "medium", "high"] | None
     code: RouteCode | None
 
 
 class AssignmentNow(Contract):
     cli: Cli | None
     model: str | None
+    effort: Literal["low", "medium", "high"] | None
     account: ChoiceAccount | None
     reason: RouteCode
     nextTryAt: datetime | None
@@ -100,6 +102,7 @@ class AssignmentsView(Contract):
 class AssignmentInputChoice(Contract):
     accountId: str
     model: str
+    effort: Literal["low", "medium", "high"] | None = None
 
 
 class AssignmentBody(Contract):
@@ -225,6 +228,7 @@ def now_view(choice, labels, facts):
     return AssignmentNow(
         cli=choice.cli if not isinstance(choice, Refused) else None,
         model=choice.model if isinstance(choice, Chosen) else None,
+        effort=choice.effort if isinstance(choice, Chosen) else None,
         account=ChoiceAccount(id=identity, label=selected)
         if identity is not None and selected is not None
         else None,
@@ -293,13 +297,17 @@ def assignments(http: Request, response: Response, actor: Owner):
                 inherited_level = ("hard" if risk == "high" else "normal") if rule.tier == "risk" else ""
                 effective = own or stored.get(("role", stage.role, inherited_level))
                 choices = []
-                for account_id, model in effective.choices if effective else ():
+                for choice_index, (account_id, model) in enumerate(effective.choices) if effective else ():
                     assert effective is not None
+                    effort = (
+                        effective.efforts[choice_index] if choice_index < len(effective.efforts) else None
+                    )
                     pair = Assignment(
                         scope="stage",
                         item=identifier,
                         level="",
                         choices=((account_id, model),),
+                        efforts=(effort,) if effort is not None else (),
                         revision=effective.revision,
                     )
                     single = route_choice(
@@ -319,6 +327,7 @@ def assignments(http: Request, response: Response, actor: Owner):
                             accountLabel=labels.get(account_id),
                             cli=account.cli if account else None,
                             model=model,
+                            effort=effort,
                             code=choice_code(single, account_id),
                         )
                     )
@@ -350,10 +359,20 @@ def assignments(http: Request, response: Response, actor: Owner):
             )
             ready = isinstance(selected, provider.Picked)
             single_codes = {}
-            for identity, model in own.choices if own else ():
+            for choice_index, (identity, model) in enumerate(own.choices) if own else ():
                 assert own is not None
+                effort = own.efforts[choice_index] if choice_index < len(own.efforts) else None
                 single_facts = facts.model_copy(
-                    update={"assignments": (own.model_copy(update={"choices": ((identity, model),)}),)}
+                    update={
+                        "assignments": (
+                            own.model_copy(
+                                update={
+                                    "choices": ((identity, model),),
+                                    "efforts": (effort,) if effort else (),
+                                }
+                            ),
+                        )
+                    }
                 )
                 single = provider.pick(
                     conn, defaults=defaults, now=now, work=item, facts=single_facts, waiting=waiting
@@ -377,15 +396,17 @@ def assignments(http: Request, response: Response, actor: Owner):
                             accountLabel=labels.get(identity),
                             cli=account_by_id[identity].cli if identity in account_by_id else None,
                             model=model,
+                            effort=(own.efforts[index] if index < len(own.efforts) else None),
                             code=single_codes[identity, model],
                         )
-                        for identity, model in own.choices
+                        for index, (identity, model) in enumerate(own.choices)
                     )
                     if own
                     else (),
                     now=AssignmentNow(
                         cli=selected.cli if ready else None,
                         model=selected.model if ready else None,
+                        effort=None,
                         account=ChoiceAccount(id=selected.id, label=labels[selected.id]) if ready else None,
                         reason="rule_order" if ready else selected.code,
                         nextTryAt=None if ready else selected.returns_at,
@@ -640,6 +661,8 @@ def set_assignment(scope: str, item: str, body: AssignmentBody, http: Request, a
                 or dict(account.models).get(choice.model) != "available"
             ):
                 return Blocked(("model_not_allowed",)), {}
+            if choice.effort is not None and choice.model.startswith("claude-haiku"):
+                return Blocked(("effort_not_supported",)), {}
             if any(
                 (account.cli, "edit" if stage.write_mode == "isolated_copy" else "read")
                 not in claude_build.CERTIFIED
@@ -653,7 +676,11 @@ def set_assignment(scope: str, item: str, body: AssignmentBody, http: Request, a
                 t.assignment,
                 keys,
                 dict(
-                    choices=[dict(account_id=c.accountId, model=c.model) for c in body.choices],
+                    choices=[
+                        dict(account_id=c.accountId, model=c.model)
+                        | ({"effort": c.effort} if c.effort is not None else {})
+                        for c in body.choices
+                    ],
                     revision=generation + 1,
                     changed_by=actor.id,
                     changed_at=func.clock_timestamp(),

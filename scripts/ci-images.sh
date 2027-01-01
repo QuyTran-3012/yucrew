@@ -15,3 +15,11 @@ from aegisflow.runtime.sandbox import ensure_image
 for name in ("sandbox", "checks", "node"):
     print(name, ensure_image(Docker("ci-images"), name + ".Dockerfile"))
 PY
+
+graph_base=$(sed -nE 's/^FROM ([^ ]+@sha256:[0-9a-f]{64}).*$/\1/p' deploy/runtime/graph.Dockerfile)
+docker image inspect "$graph_base" >/dev/null
+if graph_label=$(docker image inspect --format '{{ index .Config.Labels "aegisflow.install" }}' aegisflow-graph:ci-images 2>/dev/null); then
+  [[ "$graph_label" == ci-images ]] || exit 1
+fi
+docker build --pull=false --label aegisflow.install=ci-images --tag aegisflow-graph:ci-images \
+  --file deploy/runtime/graph.Dockerfile .

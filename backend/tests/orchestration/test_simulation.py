@@ -13,7 +13,17 @@ from tests.orchestration.conftest import REGISTRY, run_jobs
 
 
 def simulate_to_pr(
-    client, signed_in, member_project, bind_repository, engine, tmp_path, workflow, ui, adapter=None
+    client,
+    signed_in,
+    member_project,
+    bind_repository,
+    engine,
+    tmp_path,
+    workflow,
+    ui,
+    adapter=None,
+    *,
+    legacy_design_choice=False,
 ):
     project = member_project("simulation-" + uuid.uuid4().hex)
     bind_repository(project)
@@ -21,6 +31,9 @@ def simulate_to_pr(
     request = create_and_drain(
         client, signed_in, engine, store, project, workflow=workflow, touches_ui=ui, drain=False
     )
+    if legacy_design_choice:
+        with engine.begin() as conn:
+            conn.execute(t.request.update().where(t.request.c.id == request.id).values(design_choice=None))
     for _ in range(5):
         run_jobs(engine, store, adapter)
         with engine.connect() as conn:
@@ -123,6 +136,8 @@ def test_workflows_reach_pr(
         ("feature", False): [
             ("context_pack", None),
             ("intake", None),
+            ("system_design", None),
+            ("system_design_review", None),
             ("plan", None),
             ("gate_plan", None),
             ("implement", "TASK-001"),
@@ -137,6 +152,8 @@ def test_workflows_reach_pr(
         ("feature", True): [
             ("context_pack", None),
             ("intake", None),
+            ("system_design", None),
+            ("system_design_review", None),
             ("plan", None),
             ("gate_plan", None),
             ("ui_design", None),
@@ -193,6 +210,8 @@ def test_workflows_reach_pr(
         ("refactor", False): [
             ("context_pack", None),
             ("intake", None),
+            ("system_design", None),
+            ("system_design_review", None),
             ("plan", None),
             ("gate_plan", None),
             ("implement", "TASK-001"),
@@ -207,6 +226,8 @@ def test_workflows_reach_pr(
         ("refactor", True): [
             ("context_pack", None),
             ("intake", None),
+            ("system_design", None),
+            ("system_design_review", None),
             ("plan", None),
             ("gate_plan", None),
             ("implement", "TASK-001"),
@@ -221,6 +242,8 @@ def test_workflows_reach_pr(
         ("ui-feature", True): [
             ("context_pack", None),
             ("intake", None),
+            ("system_design", None),
+            ("system_design_review", None),
             ("plan", None),
             ("gate_plan", None),
             ("ui_design", None),
@@ -239,6 +262,11 @@ def test_workflows_reach_pr(
     }
     expected = expected_by_case[(workflow, ui)]
     assert [(s.stage_id, s.task_key) for s in trace.steps] == expected
+    if workflow in {"feature", "refactor", "ui-feature"}:
+        design_step = next(s for s in trace.steps if s.stage_id == "system_design")
+        assert design_step.status == "skipped"
+        review_step = next(s for s in trace.steps if s.stage_id == "system_design_review")
+        assert review_step.status == "skipped"
     assert next(s for s in trace.steps if s.stage_id == "browser_qa").status == (
         "succeeded" if ui else "skipped"
     )
@@ -258,6 +286,36 @@ def test_workflows_reach_pr(
             assert evidence.criteria and all(row.result == "pass" for row in evidence.criteria)
             assert all(len(row.artifact_ids) >= 2 for row in evidence.criteria)
     assert len({(s.stage_id, s.scope, s.task_key, s.run_no) for s in trace.steps}) == len(trace.steps)
+
+
+def test_legacy_request_keeps_pre_design_stage_list(
+    client, signed_in, member_project, bind_repository, engine, tmp_path
+):
+    trace = simulate_to_pr(
+        client,
+        signed_in,
+        member_project,
+        bind_repository,
+        engine,
+        tmp_path,
+        "feature",
+        False,
+        legacy_design_choice=True,
+    )
+    assert [step.stage_id for step in trace.steps] == [
+        "context_pack",
+        "intake",
+        "plan",
+        "gate_plan",
+        "implement",
+        "verify",
+        "verify",
+        "browser_qa",
+        "security",
+        "review",
+        "open_pr",
+        "gate_pr",
+    ]
 
 
 def test_small_change_order_and_input_provenance(

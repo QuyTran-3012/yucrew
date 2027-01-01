@@ -22,11 +22,13 @@ it("groups every stage and navigates with the URL", async () => {
   const list = await screen.findByRole("navigation", { name: "Stages" });
   for (const stage of stages)
     expect(
-      within(list).getByRole("button", { name: new RegExp(stageLabel(stage.id, "en")) }),
+      within(list).getByRole("button", { name: new RegExp(`${stageLabel(stage.id, "en")}(?! review)`) }),
     ).toBeInTheDocument();
   expect(within(list).getAllByRole("button")).toHaveLength(stages.length);
   for (const stage of stages) {
-    const button = within(list).getByRole("button", { name: new RegExp(stageLabel(stage.id, "en")) });
+    const button = within(list).getByRole("button", {
+      name: new RegExp(`${stageLabel(stage.id, "en")}(?! review)`),
+    });
     const group = button.closest("section")!;
     const expected =
       stage.kind === "llm"
@@ -38,7 +40,9 @@ it("groups every stage and navigates with the URL", async () => {
   }
   expect(await screen.findByText("What you can change")).toBeVisible();
   const code = stages.find((stage) => stage.kind === "deterministic")!;
-  fireEvent.click(within(list).getByRole("button", { name: new RegExp(stageLabel(code.id, "en")) }));
+  fireEvent.click(
+    within(list).getByRole("button", { name: new RegExp(`${stageLabel(code.id, "en")}(?! review)`) }),
+  );
   expect(location.search).toContain(`stage=${code.id}`);
   expect(location.search).toContain("other=yes");
   expect(screen.getByText("This step changes only with a YuCrew release.")).toBeVisible();
@@ -358,4 +362,43 @@ it("checks and approves with early confirmation while retaining the reason and r
   expect(screen.getByText(new RegExp(`Version ${version} in use`))).toBeVisible();
   expect(prompt).toHaveValue(updated);
   expect(screen.getByRole("button", { name: "Save draft" })).toBeDisabled();
+});
+
+it("shows an unavailable agent version and a link to review it", async () => {
+  const h = createHarness({ agentVersionState: "snapshot_incompatible" });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <Agents />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(
+    await screen.findByText(
+      "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByText("snapshot_incompatible")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Review agent version" })).toHaveAttribute(
+    "href",
+    "/workspace/agents",
+  );
+});
+
+it("shows the version notice in Vietnamese", async () => {
+  localStorage.setItem("aegisflow.locale", "vi");
+  const h = createHarness({ agentVersionState: "snapshot_incompatible" });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <Agents />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(
+    await screen.findByText(
+      "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("link", { name: "Xem phiên bản agent" })).toBeVisible();
 });

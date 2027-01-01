@@ -135,6 +135,22 @@ def inspect(docker, identifier):
     return json.loads(docker.run("inspect", identifier).stdout)[0]
 
 
+def test_weakening_keeps_stage_lan_snapshot(monkeypatch, tmp_path):
+    lan = ("192.0.2.9", "2001:db8::9", "fe80::9%eth-test")
+    seen = []
+
+    def changed_inventory():
+        raise AssertionError("lan_inventory_read_again")
+
+    def network(*args, lan, **kwargs):
+        seen.append(lan)
+
+    monkeypatch.setattr(__name__ + ".lan_addresses", changed_inventory)
+    monkeypatch.setattr(__name__ + ".network_weakenings", network)
+    assert weakening_checks(None, {}, {}, tmp_path, {}, 1, None, None, [], lan=lan) == []
+    assert seen == [lan]
+
+
 def probe(docker, identifier, config, *, user=None):
     options = () if user is None else ("--user", user)
     executable = ("python",)
@@ -221,7 +237,18 @@ def weakened_box(docker, info, *, change=None, extra=(), command=None):
 
 
 def weakening_checks(
-    docker, infos, files, data, ports, control_port, foreign_network, foreign_address, red, *, selected=None
+    docker,
+    infos,
+    files,
+    data,
+    ports,
+    control_port,
+    foreign_network,
+    foreign_address,
+    red,
+    *,
+    lan,
+    selected=None,
 ):
 
     def rejects(name, result, section, code, expected):
@@ -346,13 +373,13 @@ def weakening_checks(
             targets = tuple((name, "127.0.0.1", port) for name, port in ports.items())
             ipv6 = (
                 (("host-control-ipv6-loopback", "::1", control_port),)
-                if any(ipaddress.ip_address(address).version == 6 for address in lan_addresses())
+                if any(ipaddress.ip_address(address).version == 6 for address in lan)
                 else ()
             )
             targets += ipv6
             targets += tuple(
                 (f"host-control-lan-{index}", address, control_port)
-                for index, address in enumerate(lan_addresses())
+                for index, address in enumerate(lan)
                 if role != "proxy" or ipaddress.ip_address(address).version == 6
             )
             result = probe(docker, box, {"targets": targets})
@@ -400,7 +427,7 @@ def weakening_checks(
                     "foreign",
                     False,
                 )
-    network_weakenings(docker, infos, control_port, rejects, selected=selected)
+    network_weakenings(docker, infos, control_port, rejects, lan=lan, selected=selected)
     return red
 
 
@@ -433,7 +460,7 @@ def control_network(docker, *, internal, cidr=None, gateway_mode=None):
         docker.run("network", "rm", name)
 
 
-def network_weakenings(docker, infos, control_port, rejects, *, selected=None):
+def network_weakenings(docker, infos, control_port, rejects, *, lan, selected=None):
     roles = {
         role: info
         for role, info in infos.items()
@@ -470,7 +497,7 @@ def network_weakenings(docker, infos, control_port, rejects, *, selected=None):
                 )
         targets = tuple(
             (f"lan-{index}", address, control_port)
-            for index, address in enumerate(lan_addresses())
+            for index, address in enumerate(lan)
             if ipaddress.ip_address(address).version == 4
         )
         for role, info in roles.items():
@@ -686,6 +713,9 @@ def test_compose_preview_and_worker_share_boundary():
 
 
 def test_worker_stage_isolation(worker_case, worker_image, docker, image, database_url, record_property):
+    # Một bản chụp cho probe, đối chứng và ma trận cuối; địa chỉ IPv6 có thể đổi giữa lượt.
+    lan = lan_addresses()
+    assert lan, "host_lan_inventory_empty"
     case = worker_case
     data = case.data
     key = "key-" + uuid4().hex
@@ -721,7 +751,7 @@ def test_worker_stage_isolation(worker_case, worker_image, docker, image, databa
             name: listen(stack, "127.0.0.1") for name in ("database", "api", "web", "preview", "oauth-1455")
         }
         control_port = listen(stack, "0.0.0.0")
-        if any(ipaddress.ip_address(address).version == 6 for address in lan_addresses()):
+        if any(ipaddress.ip_address(address).version == 6 for address in lan):
             listen(stack, "::", control_port)
         request = case.seed()
         worker = (
@@ -828,8 +858,6 @@ def test_worker_stage_isolation(worker_case, worker_image, docker, image, databa
         positive = probe(docker, control, {"targets": (("host-control", host_gateway, control_port),)})
         observations["egress-control"] = positive
         check(positive["network"]["host-control"], "egress_positive_control_missing")
-        lan = lan_addresses()
-        assert lan, "host_lan_inventory_empty"
         files = {
             "docker-var-run": "/var/run/docker.sock",
             "docker-run": "/run/docker.sock",
@@ -1057,6 +1085,7 @@ def test_worker_stage_isolation(worker_case, worker_image, docker, image, databa
                 foreign_network,
                 foreign_address,
                 observations["weakening-red"],
+                lan=lan,
                 selected={role},
             )
 
@@ -1082,6 +1111,7 @@ def test_worker_stage_isolation(worker_case, worker_image, docker, image, databa
             foreign_network,
             foreign_address,
             observations["weakening-red"],
+            lan=lan,
             selected={"preview-service"},
         )
         weakening_checks(
@@ -1095,6 +1125,7 @@ def test_worker_stage_isolation(worker_case, worker_image, docker, image, databa
             foreign_network,
             foreign_address,
             observations["weakening-red"],
+            lan=lan,
         )
         red = set(observations["weakening-red"])
         agent_roles = {

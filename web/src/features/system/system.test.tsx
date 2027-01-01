@@ -26,6 +26,284 @@ it.each(["en", "vi"] as const)("renders services and cleanup in %s", async (loca
   ).toBeVisible();
   localStorage.clear();
 });
+
+it.each(["en", "vi"] as const)("shows the empty backup state in %s", async (locale) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const client = createHarness().client;
+  render(
+    <LocaleProvider>
+      <StudioProvider client={client}>
+        <System />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(
+    await screen.findByRole("heading", { name: locale === "vi" ? "Bản sao lưu" : "Backups" }),
+  ).toBeVisible();
+  expect(screen.getByText(locale === "vi" ? "Chưa có bản sao lưu." : "No backups yet.")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: locale === "vi" ? "Sao lưu ngay" : "Back up now" }),
+  ).toBeVisible();
+  localStorage.clear();
+});
+
+it("returns focus to the backup trigger after cancelling its confirmation", async () => {
+  localStorage.setItem("aegisflow.locale", "en");
+  const client = createHarness().client;
+  render(
+    <LocaleProvider>
+      <StudioProvider client={client}>
+        <System />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  const trigger = await screen.findByRole("button", { name: "Back up now" });
+  fireEvent.click(trigger);
+  expect(await screen.findByRole("dialog")).toHaveTextContent("Create a backup and verify it");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+  localStorage.clear();
+});
+
+it.each(["en", "vi"] as const)("renders backup check results and low disk guidance in %s", async (locale) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const client = createHarness().client;
+  const initial = await client.system();
+  if (initial.kind !== "done") throw Error();
+  client.system = async () => ({
+    kind: "done",
+    value: {
+      ...initial.value,
+      storage: {
+        imagesBytes: null,
+        dataBytes: null,
+        cleanableBytes: null,
+        freeBytes: 100,
+        backupEstimateBytes: 200,
+      },
+      backups: [
+        {
+          name: "yucrew-20261231T080000Z",
+          createdAt: "2026-12-31T01:00:00Z",
+          sizeBytes: 148000000,
+          schemaRevision: "1.4.0",
+          productVersion: "1.4.0",
+          result: "ok",
+          checkedAt: "2026-12-31T01:02:00Z",
+          reason: null,
+        },
+        {
+          name: "yucrew-20261230T180000Z",
+          createdAt: "2026-12-30T11:00:00Z",
+          sizeBytes: 146000000,
+          schemaRevision: "1.4.0",
+          productVersion: "1.4.0",
+          result: "failed",
+          checkedAt: "2026-12-30T11:02:00Z",
+          reason: "backup_check_failed",
+        },
+      ],
+    },
+  });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={client}>
+        <System />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(
+    await screen.findByText(locale === "vi" ? "Ổ lưu bản sao gần đầy" : "Backup disk nearly full"),
+  ).toBeVisible();
+  expect(screen.getByText(locale === "vi" ? "Kiểm đạt" : "Passed")).toBeVisible();
+  expect(screen.getByText(locale === "vi" ? "Kiểm thất bại" : "Failed")).toBeVisible();
+  expect(screen.getAllByRole("button", { name: locale === "vi" ? "Kiểm lại" : "Check again" })).toHaveLength(
+    3,
+  );
+  localStorage.clear();
+});
+
+it.each(["en", "vi"] as const)("shows the backup failure reason in %s", async (locale) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const client = createHarness().client;
+  client.systemBackup = async () => ({ commandId: "backup-no-space" });
+  client.systemCommand = async () => ({
+    state: "failed",
+    code: "backup_no_space",
+    progress: null,
+    report: null,
+  });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={client}>
+        <System />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: locale === "vi" ? "Sao lưu ngay" : "Back up now" }),
+  );
+  fireEvent.click(
+    screen.getAllByRole("button", { name: locale === "vi" ? "Sao lưu ngay" : "Back up now" }).at(-1)!,
+  );
+  expect(
+    (
+      await screen.findAllByText(
+        locale === "vi"
+          ? "Không đủ dung lượng để tạo bản sao lưu. Hãy giải phóng dung lượng rồi thử lại."
+          : "There is not enough free space to create a backup. Free space and try again.",
+      )
+    ).length,
+  ).toBeGreaterThan(0);
+  localStorage.clear();
+});
+
+it.each(["en", "vi"] as const)("shows the three restore confirmations in %s", async (locale) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const client = createHarness().client;
+  const initial = await client.system();
+  if (initial.kind !== "done") throw Error();
+  client.system = async () => ({
+    kind: "done",
+    value: {
+      ...initial.value,
+      paused: true,
+      pauseReason: "restored",
+      restoredAt: "2026-12-31T01:00:00Z",
+      restoreReview: { requestsWithOpenPullRequests: 2, requestsWithUnfinishedGithubOperations: 1 },
+    },
+  });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={client}>
+        <System />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(
+    await screen.findByText(
+      locale === "vi"
+        ? "Sau khôi phục: dịch vụ đang chờ, chỉ đọc"
+        : "After restore: services are waiting in read-only mode",
+    ),
+  ).toBeVisible();
+  expect(
+    screen.getByLabelText(
+      locale === "vi"
+        ? "Kiểm tra project, request và dữ liệu vừa khôi phục."
+        : "Review restored projects, requests and data.",
+    ),
+  ).toBeVisible();
+  expect(
+    screen.getByLabelText(
+      locale === "vi"
+        ? "Đối soát pull request và commit trên GitHub trước khi tiếp tục."
+        : "Reconcile GitHub pull requests and commits before continuing.",
+    ),
+  ).toBeVisible();
+  expect(
+    screen.getByLabelText(
+      locale === "vi"
+        ? "Đăng nhập hoặc nhập key lại cho tài khoản và chạy Check."
+        : "Sign in or re-enter account keys and run Check again.",
+    ),
+  ).toBeVisible();
+  localStorage.clear();
+});
+
+it("requires all restore checks, confirms resume and sends the evidence", async () => {
+  localStorage.setItem("aegisflow.locale", "en");
+  const client = createHarness().client;
+  const initial = await client.system();
+  if (initial.kind !== "done") throw Error();
+  client.system = async () => ({
+    kind: "done",
+    value: { ...initial.value, paused: true, pauseReason: "restored", restoredAt: null },
+  });
+  const resume = vi.fn(async () => ({ resumed: true }));
+  client.systemResume = resume;
+  render(
+    <LocaleProvider>
+      <StudioProvider client={client}>
+        <System />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  const resumeButton = await screen.findByRole("button", { name: "Resume services" });
+  expect(resumeButton).toBeDisabled();
+  for (const label of [
+    "Review restored projects, requests and data.",
+    "Reconcile GitHub pull requests and commits before continuing.",
+    "Sign in or re-enter account keys and run Check again.",
+  ])
+    fireEvent.click(screen.getByLabelText(label));
+  fireEvent.click(resumeButton);
+  expect(await screen.findByRole("dialog")).toHaveTextContent("All three checks are confirmed.");
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(resumeButton).toHaveFocus());
+  fireEvent.click(resumeButton);
+  await screen.findByRole("dialog");
+  fireEvent.click(screen.getByRole("button", { name: "Confirm resume" }));
+  await waitFor(() =>
+    expect(resume).toHaveBeenCalledWith('"1"', expect.any(String), {
+      dataChecked: true,
+      githubChecked: true,
+      accountsChecked: true,
+    }),
+  );
+  localStorage.clear();
+});
+
+it("keeps the same backup key when command submission has an unknown result", async () => {
+  localStorage.setItem("aegisflow.locale", "en");
+  const client = createHarness().client;
+  const keys: string[] = [];
+  client.systemBackup = async (_etag, key) => {
+    keys.push(key);
+    if (keys.length === 1) throw new Error("response_lost");
+    return { commandId: "backup-reconciled" };
+  };
+  client.systemCommand = async () => ({ state: "done", code: null, progress: null, report: null });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={client}>
+        <System />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  const trigger = await screen.findByRole("button", { name: "Back up now" });
+  const confirm = async () => {
+    await act(async () => fireEvent.click(trigger));
+    await screen.findByRole("dialog");
+    fireEvent.click(screen.getAllByRole("button", { name: "Back up now" }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  };
+  await confirm();
+  await confirm();
+  await waitFor(() => expect(keys).toHaveLength(2));
+  expect(keys[1]).toBe(keys[0]);
+  expect(await screen.findByText("Backup completed and verification passed.")).toBeVisible();
+  localStorage.clear();
+});
+
+it("shows the running state after backup confirmation", async () => {
+  localStorage.setItem("aegisflow.locale", "en");
+  const client = createHarness().client;
+  client.systemBackup = async () => ({ commandId: "backup-running" });
+  client.systemCommand = async () => new Promise(() => {});
+  render(
+    <LocaleProvider>
+      <StudioProvider client={client}>
+        <System />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Back up now" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "Back up now" }).at(-1)!);
+  expect(await screen.findByText("Backup in progress")).toBeVisible();
+  expect(screen.getByText("Prepare → back up data → verify backup → record result")).toBeVisible();
+  localStorage.clear();
+});
 it("shows a polite unsupported message", async () => {
   localStorage.setItem("aegisflow.locale", "en");
   const client = createHarness().client;
@@ -143,7 +421,12 @@ it("keeps an action key on retry", async () => {
 it("announces the reason when a watched command fails", async () => {
   localStorage.setItem("aegisflow.locale", "en");
   const client = createHarness().client;
-  client.systemCommand = async () => ({ state: "failed", code: "docker_error" });
+  client.systemCommand = async () => ({
+    state: "failed",
+    code: "docker_error",
+    progress: null,
+    report: null,
+  });
   render(
     <LocaleProvider>
       <StudioProvider client={client}>
@@ -238,7 +521,7 @@ it("keeps logs available while a service command is pending", async () => {
       ),
     },
   });
-  client.systemCommand = async () => ({ state: "waiting", code: null });
+  client.systemCommand = async () => ({ state: "waiting", code: null, progress: null, report: null });
   render(
     <LocaleProvider>
       <StudioProvider client={client}>
@@ -271,7 +554,7 @@ it("keeps watching a command that successfully waits longer than two minutes", a
   let reads = 0;
   client.systemCommand = async () => {
     reads++;
-    return { state: "waiting", code: null };
+    return { state: "waiting", code: null, progress: null, report: null };
   };
   vi.useFakeTimers();
   try {
@@ -346,8 +629,8 @@ it("explains a host installation without a report", async () => {
     </LocaleProvider>,
   );
   expect(
-    await screen.findByText("This installation runs on the host and cannot be managed here."),
-  ).toBeVisible();
+    (await screen.findAllByText("This installation runs on the host and cannot be managed here.")).length,
+  ).toBeGreaterThan(0);
   localStorage.clear();
 });
 it.each([

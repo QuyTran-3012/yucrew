@@ -25,6 +25,8 @@ profiles:
 stages:
   context_pack: none
   intake: read
+  system_design: read
+  system_design_review: read
   plan: read
   scaffold_plan: none
   gate_plan: none

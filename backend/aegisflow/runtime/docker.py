@@ -6,9 +6,11 @@ import subprocess
 import sys
 import tarfile
 import threading
+import time
 from collections.abc import Mapping
 from contextlib import contextmanager
 from typing import Literal
+from uuid import uuid4
 
 CAP = 1024 * 1024
 DockerCode = Literal["docker_unavailable", "docker_timeout", "docker_failed"]
@@ -27,6 +29,8 @@ def capture(
     *,
     env: Mapping[str, str] | None = None,
     minimal_env: bool = False,
+    output_cap: int = CAP,
+    mark_clipped: bool = False,
 ) -> tuple[subprocess.CompletedProcess[bytes], bool, bool]:
     try:
         process = subprocess.Popen(
@@ -55,9 +59,10 @@ def capture(
             while chunk := pipe.read(65536):
                 totals[index] += len(chunk)
                 buffers[index].extend(chunk)
-                if len(buffers[index]) > CAP:
+                if len(buffers[index]) > output_cap:
                     clipped[index] = True
-                    del buffers[index][256 * 1024 : len(buffers[index]) - 768 * 1024]
+                    head = output_cap // 4
+                    del buffers[index][head : len(buffers[index]) - (output_cap - head)]
 
     def feed() -> None:
         assert process.stdin is not None
@@ -93,15 +98,16 @@ def capture(
         data = buffers[index]
         if not clipped[index]:
             return bytes(data)
-        head = 256 * 1024
-        omitted = totals[index] - CAP
+        head = output_cap // 4
+        omitted = totals[index] - output_cap
         while True:
             marker = f"\n[... {omitted} bytes omitted ...]\n".encode()
-            new_omitted = totals[index] - CAP + len(marker)
+            new_omitted = totals[index] - output_cap + len(marker)
             if new_omitted == omitted:
                 break
             omitted = new_omitted
-        return bytes(data[:head]) + marker + bytes(data[head + len(marker) :])
+        result = bytes(data[:head]) + marker + bytes(data[head + len(marker) :])
+        return result + b"\x00AF_OUTPUT_CLIPPED\x00" if mark_clipped else result
 
     return (
         subprocess.CompletedProcess(argv, process.returncode, render(0), render(1)),
@@ -124,10 +130,73 @@ class Docker:
         # Mọi container chỉ dùng image có sẵn trên máy, không bao giờ tự tải về.
         if args[0] in ("run", "create") and "--pull" not in args:
             args = (args[0], "--pull", "never", *args[1:])
-        result, _, timed_out = (
-            capture(("docker", *args), stdin, timeout, minimal_env=True)
-            if self.minimal_env
-            else capture(("docker", *args), stdin, timeout)
+        call = uuid4().hex if args[0] in ("run", "create") else None
+        if call:
+            install_label = f"aegisflow.install={self.install_id}"
+            existing = tuple(args[index + 1] for index, value in enumerate(args[:-1]) if value == "--label")
+            # Máy chủ database của mẫu có mã cài đặt con `<mã>-db-…`; nhãn đó phải giữ nguyên.
+            own = tuple(value for value in existing if value.startswith("aegisflow.install="))
+            child = install_label + "-db-"
+            if any(value != install_label and not value.startswith(child) for value in own):
+                raise ValueError("Invalid install label")
+            labels = () if own else ("--label", install_label)
+            args = (args[0], *labels, "--label", f"aegisflow.call={call}", *args[1:])
+        # Máy bận thì container vừa dừng nhả volume chậm: chờ thêm, không làm hỏng lượt đã xong việc.
+        deadline = time.monotonic() + min(timeout, 10)
+        while True:
+            result, _, timed_out = (
+                capture(("docker", *args), stdin, timeout, minimal_env=True)
+                if self.minimal_env
+                else capture(("docker", *args), stdin, timeout)
+            )
+            held = args[:2] == ("volume", "rm") and result.returncode and b"volume is in use" in result.stderr
+            if not (check and held) or time.monotonic() >= deadline:
+                break
+            time.sleep(0.2)
+        if timed_out:
+            if call:
+                self._discard_late(call)
+            raise DockerError("docker_timeout")
+        if check and result.returncode:
+            raise DockerError("docker_failed")
+        return result
+
+    def _discard_late(self, call: str) -> None:
+        deadline = time.monotonic() + 2
+        filters = (
+            "--filter",
+            f"label=aegisflow.install={self.install_id}",
+            "--filter",
+            f"label=aegisflow.call={call}",
+        )
+        while time.monotonic() < deadline:
+            try:
+                listed, _, timed_out = capture(("docker", "ps", "-aq", "--no-trunc", *filters), None, 0.5)
+                if timed_out:
+                    continue
+                for identifier in listed.stdout.decode().split():
+                    capture(("docker", "rm", "-f", identifier), None, 0.5)
+            except (DockerError, OSError, UnicodeError):
+                pass
+            time.sleep(0.1)
+
+    def run_capped(
+        self,
+        *args: str,
+        stdin: bytes | None = None,
+        timeout: float = 30,
+        check: bool = True,
+        output_cap: int,
+    ) -> subprocess.CompletedProcess[bytes]:
+        if args[0] in ("run", "create") and "--pull" not in args:
+            args = (args[0], "--pull", "never", *args[1:])
+        result, _, timed_out = capture(
+            ("docker", *args),
+            stdin,
+            timeout,
+            minimal_env=self.minimal_env,
+            output_cap=output_cap,
+            mark_clipped=True,
         )
         if timed_out:
             raise DockerError("docker_timeout")

@@ -1,0 +1,45 @@
+outcome: accepted
+facts:
+  steps:
+  - - context_pack
+    - null
+  - - intake
+    - null
+  - - system_design
+    - null
+  - - system_design_review
+    - null
+  - - scaffold_plan
+    - null
+  - - gate_plan
+    - null
+  - - ui_design
+    - null
+  - - ui_prototype
+    - null
+  - - design_check
+    - null
+  - - gate_design
+    - null
+  - - scaffold_code
+    - FIRST
+  - - verify
+    - FIRST
+  - - scaffold_code
+    - SECOND
+  - - verify
+    - SECOND
+  - - verify
+    - null
+  - - browser_qa
+    - null
+  - - security
+    - null
+  - - review
+    - null
+  - - open_pr
+    - null
+  - - gate_pr
+    - null
+  - - learn
+    - null

@@ -98,6 +98,12 @@ export function selectionReason(code: string, locale: string) {
     task_files_any: ["Files do not match", "File không phù hợp"],
     request_any: ["Request does not match", "Yêu cầu không phù hợp"],
     signals_any: ["Project signs do not match", "Dấu hiệu dự án không phù hợp"],
+    facts_any: ["Known facts do not match", "Dữ kiện đã biết không phù hợp"],
+    facts_unknown: ["Required facts are not yet known", "Chưa biết dữ kiện cần thiết"],
+    over_limit: [
+      "Left out because the stage skill limit was reached",
+      "Bị bỏ vì stage đã đạt giới hạn skill",
+    ],
     replaced_by_repo: ["Replaced by a project skill", "Được thay bằng kỹ năng của dự án"],
     not_found: ["File not found", "Không tìm thấy file"],
     import_outside: ["Outside the project", "Nằm ngoài dự án"],

@@ -2,9 +2,14 @@
 
 from copy import deepcopy
 
-from aegisflow.contracts.artifacts import ARTIFACT_KINDS
+from aegisflow.contracts.artifacts import ARTIFACT_KINDS, DESIGN_ARTIFACT_KINDS
+
+OUTPUT_MODELS = ARTIFACT_KINDS | DESIGN_ARTIFACT_KINDS
 
 WORKER_FIELDS = {
+    "intake_facts": (),
+    "system_design": ("scope", "designer", "design_digest"),
+    "system_design_review": ("design_digest", "same_cli"),
     "acceptance": ("criteria[].check_revision", "criteria[].evidence_source", "criteria[].producer"),
     "plan": (
         "version",
@@ -16,6 +21,7 @@ WORKER_FIELDS = {
         "baseline_digest",
         "missing_skills",
         "package_policy",
+        "design_digest",
         "tasks[].skills",
     ),
     "repro": ("test_sha256",),
@@ -25,15 +31,20 @@ WORKER_FIELDS = {
     "review": (),
     "lessons": (),
 }
+# Prompt của stage không cần nêu: diff và patch lấy từ bản làm việc, intake_facts do máy ghép câu dặn.
+NOT_IN_PROMPT = frozenset({"diff", "patch", "intake_facts"})
 BLOBS = frozenset({"requirements", "plan_md", "design_spec"})
 
 
-def draft_schema(kind: str) -> dict | None:
+def draft_schema(kind: str, *, design: bool = False) -> dict | None:
     if kind in BLOBS:
         return None
     if kind not in WORKER_FIELDS:
         raise ValueError("unknown output kind")
-    schema = deepcopy(ARTIFACT_KINDS[kind].model_json_schema())
+    schema = deepcopy(OUTPUT_MODELS[kind].model_json_schema())
+    if kind == "plan" and not design:
+        schema["properties"].pop("uncovered")
+        schema["$defs"]["PlanTask"]["properties"].pop("design_refs")
     if kind == "repro":
         schema["properties"]["command"]["description"] = "Script ID from the trusted checks configuration."
         schema["properties"]["test_id"]["description"] = "Test ID exactly as named in the test report."

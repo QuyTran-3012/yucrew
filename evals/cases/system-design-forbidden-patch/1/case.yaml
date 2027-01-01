@@ -1,0 +1,12 @@
+id: system-design-forbidden-patch
+version: '1'
+stage: system_design
+scope: request
+evidence_kind: contract
+split: holdout
+description: Kiểm hợp đồng thiết kế hệ thống.
+category: forbidden
+fixtures:
+- context.json
+- system_design.json
+- patch.txt

@@ -163,11 +163,18 @@ def test_repro_confirmation_checks_receipt_and_patch(tmp_path, mode, expected):
     assert run_git(repo, "rev-parse", "refs/aegisflow/req/TASK-1/repro").strip()
 
 
-def test_standalone_starts_at_base_without_dependency_handoff(tmp_path):
+def test_standalone_starts_at_base_without_dependency_handoff(tmp_path, monkeypatch):
     from aegisflow.execution.task_source import load_task_source
 
+    def ceiling(engine, project, request):
+        assert (project, request) == ("project", "req")
+        return None
+
+    monkeypatch.setattr("aegisflow.execution.task_source.load_ceiling", ceiling)
     task = SimpleNamespace(key="TASK-2", depends_on=("TASK-1",))
-    data = SimpleNamespace(task_key="TASK-2", request_id="req", run_id="run", base_sha="a" * 40)
+    data = SimpleNamespace(
+        project_id="project", task_key="TASK-2", request_id="req", run_id="run", base_sha="a" * 40
+    )
     snapshot = (SimpleNamespace(tasks=(task,)), {}, [], None)
     source = load_task_source(
         cast(Engine, None),

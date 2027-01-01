@@ -27,7 +27,8 @@ def test_proxy_configuration_and_units():
     for name in ("api", "worker", "web", "db", "proxy"):
         unit = (ROOT / f"deploy/systemd/aegisflow-{name}.service").read_text()
         if name != "db":
-            assert "Restart=on-failure" in unit
+            # Worker tự thoát mã 0 để nhận cài đặt mới của chủ máy, nên phải luôn được mở lại.
+            assert f"Restart={'always' if name == 'worker' else 'on-failure'}\n" in unit
         assert name == "proxy" or f"EnvironmentFile=/etc/aegisflow/{name}.env" in unit
         if name not in ("db", "proxy"):
             assert f"User=aegisflow-{name}" in unit

@@ -3,6 +3,25 @@ from pathlib import Path
 from aegisflow.settings import Settings
 
 
+def test_impact_switch_defaults_environment_and_disclosure():
+    from aegisflow.api.settings_views import DISCLOSED_FIELDS, _details
+
+    settings = Settings(database_url="postgresql://localhost/aegisflow_test", data_dir=Path("/tmp"))
+    assert settings.impact_check is True
+    assert "impact_check" in DISCLOSED_FIELDS
+    configured = Settings.from_env(
+        {
+            "YUCREW_DATABASE_URL": settings.database_url,
+            "YUCREW_DATA_DIR": "/tmp",
+            "YUCREW_IMPACT_CHECK": "false",
+        }
+    )
+    assert configured.impact_check is False
+    details = _details(configured, configured, {}, "off", configured.budget_policy(), False)
+    assert details["impact_check"].value is False
+    assert details["impact_check"].source == "environment"
+
+
 def test_settings_are_explicit_and_hide_sensitive_values(client, app, signed_in):
     marker = "private" + "-marker"
     path = Path("/tmp") / marker
@@ -91,6 +110,9 @@ def test_setting_details_show_source_defaults_locks_and_budget_policy(client, si
             )
         )
     data = client.get("/api/v1/settings").json()
+    assert data["settingDetails"]["code_map_prompt"]["value"] == "off"
+    assert data["settingDetails"]["code_map_prompt"]["changeable"] is True
+    assert data["settingDetails"]["code_map_prompt_tokens"]["value"] == 1500
     assert data["settingDetails"]["previews"]["reason"] == "not_configured"
     assert data["settingDetails"]["previews"]["value"] == "off"
     assert data["settingDetails"]["previews"]["changeable"] is False
@@ -148,8 +170,12 @@ def test_usage_summary_shows_effective_timezone(client, signed_in, member_projec
 
 def test_read_only_configuration_details_do_not_expose_paths_or_secrets(client, signed_in):
     details = client.get("/api/v1/settings").json()["settingDetails"]
-    assert details["execution"]["changeable"] is False
-    assert details["execution"]["reason"] == "read_only"
+    assert details["execution"]["changeable"] is True
+    assert details["execution"]["reason"] is None
+    assert details["execution"]["requirements"] == [
+        {"code": "cli_not_ready", "met": False},
+        {"code": "account_not_usable", "met": False},
+    ]
     assert details["github"]["value"] in ("real", "simulated")
     assert "data_dir" not in details and "database_url" not in details and "key_file" not in details
     assert details["projectDayTokens"]["changeAt"] == "/api/v1/projects/{project_id}/budget-policy"

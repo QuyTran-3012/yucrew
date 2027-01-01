@@ -15,6 +15,7 @@ from aegisflow.contracts.base import Contract, Sha256
 from aegisflow.contracts.entities import Scope
 from aegisflow.quality.commands import COPY_EXEC, applicable, output_tail
 from aegisflow.quality.errors import ReportRejected
+from aegisflow.quality.impact import related_scripts
 from aegisflow.quality.junit import CaseResult, read_junit
 from aegisflow.quality.scripts import CheckScript, CommandCheck
 from aegisflow.runtime.checkout import checkout
@@ -103,6 +104,21 @@ def _environment(box: Sandbox, script: CheckScript | CommandCheck) -> bool:
     return True
 
 
+def _oom_killed(docker: Docker, box: Sandbox) -> bool:
+    state = docker.run("inspect", "--format", "{{.State.OOMKilled}}", box.container, check=False)
+    if state.stdout.strip() == b"true":
+        return True
+    # OOM có thể giết tiến trình con trong khi PID 1 vẫn sống; mỗi lệnh dùng hộp mới.
+    events = docker.run("exec", box.container, "cat", "/sys/fs/cgroup/memory.events", check=False)
+    return events.returncode == 0 and any(
+        len(parts := line.split()) == 2
+        and parts[0] == b"oom_kill"
+        and parts[1].isdigit()
+        and int(parts[1]) > 0
+        for line in events.stdout.splitlines()
+    )
+
+
 def _one(
     docker: Docker, box: Sandbox, script: CheckScript | CommandCheck, stop: Callable[[], bool]
 ) -> tuple[
@@ -159,14 +175,14 @@ def _one(
             )
             if cancelled.is_set() or stop():
                 raise Cancelled()
-            state = docker.run("inspect", "--format", "{{.State.OOMKilled}}", box.container, check=False)
+            oom = _oom_killed(docker, box)
             command = VerifyCommand(
                 cmd=script.id,
                 exit_code=output.exit_code,
                 duration_s=time.monotonic() - started,
                 output_tail=output_tail(output.stdout, output.stderr),
             )
-            code = classify(output, None, None, state.stdout.strip() == b"true", exit_only=True)
+            code = classify(output, None, None, oom, exit_only=True)
             return command, None, None, code, ()
         report = "/build/" + uuid4().hex + ".xml"
         probe = box.run(
@@ -182,8 +198,7 @@ def _one(
         duration = time.monotonic() - started
         if cancelled.is_set() or stop():
             raise Cancelled()
-        state = docker.run("inspect", "--format", "{{.State.OOMKilled}}", box.container, check=False)
-        oom = state.stdout.strip() == b"true"
+        oom = _oom_killed(docker, box)
         suite = report_meta = None
         cases: tuple[CaseResult, ...] = ()
         rejected = None
@@ -267,6 +282,7 @@ def run_checks(
     install: Install | None = None,
     packages_on: bool = False,
     commands: tuple[CommandCheck, ...] = (),
+    related_tests: tuple[str, ...] = (),
 ) -> SuiteReceipt:
     if stop():
         raise Cancelled()
@@ -288,6 +304,7 @@ def run_checks(
         with tempfile.TemporaryDirectory(prefix="aegisflow-checks-") as directory:
             root = Path(directory)
             checkout(tree, root)
+            related = related_scripts(scripts, related_tests, root=root)
             selected_commands = applicable(root, commands)
             with_packages = (
                 install is not None
@@ -311,7 +328,7 @@ def run_checks(
                         INSTALL_REJECTED | {"dependencies_disabled"}
                     ):
                         raise
-            for script in (*scripts, *selected_commands):
+            for script in (*related, *scripts, *selected_commands):
                 if stop():
                     raise Cancelled()
                 # Mỗi lệnh nhận scratch mới, không dùng lại báo cáo của lệnh trước.
@@ -331,6 +348,9 @@ def run_checks(
                         command = VerifyCommand(cmd=script.id, exit_code=None, duration_s=0, output_tail="")
                         suite, report, code, parsed_cases = None, None, error.code, ()
                     except CheckBlocked as error:
+                        if isinstance(script, CheckScript) and script in related:
+                            failures.append((script.suite, error.code))
+                            continue
                         if (
                             error.code == "environment_missing"
                             and install is not None

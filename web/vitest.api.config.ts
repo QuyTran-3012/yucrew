@@ -7,6 +7,6 @@ export default defineConfig({
     fileParallelism: false,
     testTimeout: 20000,
     // Khởi động máy chủ kiểm thử mất vài giây khi máy rảnh, lâu hơn nhiều khi máy tải nặng.
-    hookTimeout: 60000,
+    hookTimeout: 70_000,
   },
 });

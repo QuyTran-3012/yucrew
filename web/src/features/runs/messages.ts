@@ -1,4 +1,23 @@
 export const en = {
+  "runs.block.documents_exist":
+    "Equivalent architecture and design system documents already exist. Nothing needs to be written.",
+  "runs.block.repository_base_unreadable":
+    "The repository base commit cannot be read. Wait for a successful clone or sync, then try again.",
+  "runs.block.empty_repository_use_feature": "The repository has no code. Create a feature request first.",
+
+  "runs.block.outside_stack_choice_required": "Choose how to handle the stack outside the Library.",
+  "runs.block.stack_replacement_required": "Specify an available stack.",
+  "runs.block.library_import_unavailable": "This installation cannot import Library content.",
+  "runs.block.new_library_required": "Activate a newer Library before recreating.",
+
+  "runs.block.snapshot_incompatible":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+  "runs.block.snapshot_missing":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+  "runs.block.snapshot_corrupt":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+  "runs.block.snapshot_invalid":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
   "runs.block.preview_disabled": "Preview is disabled.",
   "runs.block.not_allowed": "Preview is not allowed for this gate.",
   "runs.block.source_missing": "The preview source is missing.",
@@ -82,6 +101,9 @@ export const en = {
   "runs.error.stale_revision": "Revision changed",
   "runs.error.no_change": "The agent finished without changing any file.",
   "runs.error.reconciliation_required": "Reconciliation required",
+  "runs.kind.intake_facts": "Intake facts",
+  "runs.kind.system_design": "System design",
+  "runs.kind.system_design_review": "Design review",
   "runs.kind.context_pack": "Context pack",
   "runs.kind.plan": "Plan",
   "runs.kind.acceptance": "Acceptance",
@@ -186,6 +208,9 @@ export const en = {
   "runs.account": "Account",
   "runs.model": "Model",
   "runs.cli": "CLI",
+  "runs.effort.low": "Low reasoning effort",
+  "runs.effort.medium": "Medium reasoning effort",
+  "runs.effort.high": "High reasoning effort",
   "runs.usage": "Usage",
   "runs.inputTokens": "Input",
   "runs.cacheRead": "Cache read",
@@ -206,6 +231,8 @@ export const en = {
   "runs.reason.condition_false_ui": "The request does not change the UI.",
   "runs.reason.condition_false_backend": "The request does not change the backend.",
   "runs.reason.condition_false_design": "Design is not required.",
+  "runs.reason.condition_false_system_design": "System design is not required.",
+  "runs.reason.condition_false_design_review": "No design review is needed.",
   "runs.reason.refactor_keeps_look": "The refactor keeps the existing appearance.",
   "runs.reason.approved_baseline": "The approved baseline is reused.",
   "runs.reason.nothing_to_learn": "The request went through without a problem, nothing to learn",
@@ -228,6 +255,24 @@ export const en = {
   "runs.switchRefused.unknown": "The CLI switch was refused.",
 };
 export const vi: Record<keyof typeof en, string> = {
+  "runs.block.documents_exist":
+    "Đã có đủ tài liệu kiến trúc và hệ thống thiết kế tương đương. Không cần ghi thêm.",
+  "runs.block.repository_base_unreadable":
+    "Không đọc được commit gốc của kho mã. Hãy chờ clone hoặc đồng bộ thành công rồi thử lại.",
+  "runs.block.empty_repository_use_feature": "Kho mã chưa có mã nguồn. Hãy tạo yêu cầu tính năng trước.",
+  "runs.block.outside_stack_choice_required": "Chọn cách xử lý stack ngoài Library.",
+  "runs.block.stack_replacement_required": "Nêu stack có sẵn muốn dùng.",
+  "runs.block.library_import_unavailable": "Bản cài này chưa nhập được nội dung Library.",
+  "runs.block.new_library_required": "Cần kích hoạt Library mới hơn trước khi tạo lại.",
+
+  "runs.block.snapshot_incompatible":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+  "runs.block.snapshot_missing":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+  "runs.block.snapshot_corrupt":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+  "runs.block.snapshot_invalid":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
   "runs.block.preview_disabled": "Bản xem thử đã tắt.",
   "runs.block.not_allowed": "Không được phép xem thử ở cửa này.",
   "runs.block.source_missing": "Thiếu nguồn bản xem thử.",
@@ -307,6 +352,9 @@ export const vi: Record<keyof typeof en, string> = {
   "runs.error.stale_revision": "Phiên bản đã thay đổi",
   "runs.error.no_change": "Agent chạy xong nhưng không sửa file nào.",
   "runs.error.reconciliation_required": "Cần đối soát",
+  "runs.kind.intake_facts": "Dữ kiện yêu cầu",
+  "runs.kind.system_design": "Thiết kế hệ thống",
+  "runs.kind.system_design_review": "Rà soát thiết kế",
   "runs.kind.context_pack": "Ngữ cảnh",
   "runs.kind.plan": "Kế hoạch",
   "runs.kind.acceptance": "Nghiệm thu",
@@ -411,6 +459,9 @@ export const vi: Record<keyof typeof en, string> = {
   "runs.account": "Tài khoản",
   "runs.model": "Mô hình",
   "runs.cli": "Công cụ CLI",
+  "runs.effort.low": "Mức suy nghĩ thấp",
+  "runs.effort.medium": "Mức suy nghĩ vừa",
+  "runs.effort.high": "Mức suy nghĩ cao",
   "runs.usage": "Mức sử dụng",
   "runs.inputTokens": "Đầu vào",
   "runs.cacheRead": "Đọc cache",
@@ -431,6 +482,8 @@ export const vi: Record<keyof typeof en, string> = {
   "runs.reason.condition_false_ui": "Yêu cầu không thay đổi giao diện.",
   "runs.reason.condition_false_backend": "Yêu cầu không thay đổi backend.",
   "runs.reason.condition_false_design": "Không cần thiết kế.",
+  "runs.reason.condition_false_system_design": "Không cần thiết kế hệ thống.",
+  "runs.reason.condition_false_design_review": "Không cần rà thiết kế.",
   "runs.reason.refactor_keeps_look": "Bản tái cấu trúc giữ nguyên giao diện.",
   "runs.reason.approved_baseline": "Dùng lại bản chuẩn đã duyệt.",
   "runs.reason.nothing_to_learn": "Request chạy trót lọt, không có gì để rút kinh nghiệm",

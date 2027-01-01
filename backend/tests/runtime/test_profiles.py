@@ -217,3 +217,13 @@ def test_tool_host_is_part_of_the_certified_binary(tmp_path):
     host.symlink_to(path)
     with pytest.raises(ValueError, match="binary_unsafe"):
         inspect_binary(path, lambda _: pytest.fail("ran"))
+
+
+def test_certified_code_map_can_be_omitted_but_not_added():
+    tool = "mcp__broker__code_map"
+    certified = (*LINUX_CLAUDE_TOOLS, tool)
+    p = profile().model_copy(update={"tools": certified})
+    r = report().model_copy(update={"tools": certified})
+    assert negotiate(binary(), p, LINUX_CLAUDE_TOOLS, r).tools == LINUX_CLAUDE_TOOLS
+    with pytest.raises(ProfileRejected, match="tools_changed"):
+        negotiate(binary(), profile(), certified, report())

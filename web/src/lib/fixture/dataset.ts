@@ -5,8 +5,8 @@ import { updateFleet } from "./fleet";
 import { pendingGates } from "../studio-client";
 import type { GateKind } from "@/generated/contracts";
 import type { RequestView } from "../studio-client";
-import { registry, stageWithOutput } from "../registry";
-import { createSimulatedRequest } from "./creation";
+import { registry, resolveStages, stageWithOutput } from "../registry";
+import { createSimulatedRequest, submitDraft } from "./creation";
 import { reduce } from "./reducer";
 import { emptySnapshot, etag, sha, type FixtureSnapshot } from "./state";
 export const DATASET_VERSION = 4;
@@ -100,7 +100,24 @@ function build(projectId: string): FixtureSnapshot {
     gate.etag = etag(name, gate.revision);
   }
   if (projectId === PROJECT_IDS[1]) {
-    add(1, "feature");
+    const design = createSimulatedRequest(
+      s,
+      {
+        title: "Design order management",
+        description: "Design an order management service with a review before planning.",
+        workflow: "feature",
+        touchesUi: false,
+        designChoice: "always",
+        draft: true,
+      },
+      context(),
+      undefined,
+      1,
+    );
+    design.flags.design = "full";
+    design.flags.design_large = true;
+    design.steps = resolveStages(design.workflow, design.flags, []);
+    submitDraft(s, design, context());
     syncTaskBudgets(s);
     updateFleet(s);
     return s;

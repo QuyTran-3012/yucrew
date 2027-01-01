@@ -1,0 +1,418 @@
+{
+  "$defs": {
+    "DesignAssumption": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "text": {
+          "$ref": "#/$defs/DesignText"
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ],
+      "title": "DesignAssumption",
+      "type": "object"
+    },
+    "DesignComponent": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "name": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "responsibility": {
+          "$ref": "#/$defs/DesignText"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "responsibility"
+      ],
+      "title": "DesignComponent",
+      "type": "object"
+    },
+    "DesignConnection": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "source": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "target": {
+          "$ref": "#/$defs/DesignId"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "target",
+        "description"
+      ],
+      "title": "DesignConnection",
+      "type": "object"
+    },
+    "DesignDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "alternatives": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "choice": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "reason": {
+          "$ref": "#/$defs/DesignText"
+        }
+      },
+      "required": [
+        "id",
+        "choice",
+        "alternatives",
+        "reason"
+      ],
+      "title": "DesignDecision",
+      "type": "object"
+    },
+    "DesignEndpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "input": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "HEAD",
+            "OPTIONS"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "output": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "path": {
+          "$ref": "#/$defs/UrlPath",
+          "maxLength": 600
+        },
+        "permission": {
+          "$ref": "#/$defs/DesignText"
+        }
+      },
+      "required": [
+        "id",
+        "method",
+        "path",
+        "input",
+        "output",
+        "permission"
+      ],
+      "title": "DesignEndpoint",
+      "type": "object"
+    },
+    "DesignField": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "key": {
+          "title": "Key",
+          "type": "boolean"
+        },
+        "name": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "type": {
+          "$ref": "#/$defs/DesignText"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "key"
+      ],
+      "title": "DesignField",
+      "type": "object"
+    },
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignLayout": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "path": {
+          "$ref": "#/$defs/RepoPath",
+          "maxLength": 600
+        },
+        "responsibility": {
+          "$ref": "#/$defs/DesignText"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "responsibility"
+      ],
+      "title": "DesignLayout",
+      "type": "object"
+    },
+    "DesignRelation": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "table": {
+          "$ref": "#/$defs/DesignId"
+        }
+      },
+      "required": [
+        "id",
+        "table",
+        "description"
+      ],
+      "title": "DesignRelation",
+      "type": "object"
+    },
+    "DesignScope": {
+      "enum": [
+        "none",
+        "delta",
+        "full"
+      ],
+      "type": "string"
+    },
+    "DesignStack": {
+      "additionalProperties": false,
+      "properties": {
+        "change_reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DesignText"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "in_library": {
+          "title": "In Library",
+          "type": "boolean"
+        },
+        "library_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DesignId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "reason": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "version": {
+          "$ref": "#/$defs/DesignText"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "version",
+        "library_id",
+        "in_library",
+        "reason"
+      ],
+      "title": "DesignStack",
+      "type": "object"
+    },
+    "DesignTable": {
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/DesignField"
+          },
+          "maxItems": 40,
+          "title": "Fields",
+          "type": "array"
+        },
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "name": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "relations": {
+          "items": {
+            "$ref": "#/$defs/DesignRelation"
+          },
+          "maxItems": 40,
+          "title": "Relations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "fields",
+        "relations"
+      ],
+      "title": "DesignTable",
+      "type": "object"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "RepoPath": {
+      "type": "string"
+    },
+    "UrlPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "api": {
+      "items": {
+        "$ref": "#/$defs/DesignEndpoint"
+      },
+      "maxItems": 60,
+      "title": "Api",
+      "type": "array"
+    },
+    "assumptions": {
+      "items": {
+        "$ref": "#/$defs/DesignAssumption"
+      },
+      "maxItems": 20,
+      "title": "Assumptions",
+      "type": "array"
+    },
+    "change_reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DesignText"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "components": {
+      "items": {
+        "$ref": "#/$defs/DesignComponent"
+      },
+      "maxItems": 20,
+      "title": "Components",
+      "type": "array"
+    },
+    "connections": {
+      "items": {
+        "$ref": "#/$defs/DesignConnection"
+      },
+      "maxItems": 40,
+      "title": "Connections",
+      "type": "array"
+    },
+    "data": {
+      "items": {
+        "$ref": "#/$defs/DesignTable"
+      },
+      "maxItems": 30,
+      "title": "Data",
+      "type": "array"
+    },
+    "decisions": {
+      "items": {
+        "$ref": "#/$defs/DesignDecision"
+      },
+      "maxItems": 20,
+      "title": "Decisions",
+      "type": "array"
+    },
+    "designer": {
+      "minLength": 1,
+      "title": "Designer",
+      "type": "string"
+    },
+    "layout": {
+      "items": {
+        "$ref": "#/$defs/DesignLayout"
+      },
+      "maxItems": 30,
+      "title": "Layout",
+      "type": "array"
+    },
+    "scope": {
+      "$ref": "#/$defs/DesignScope"
+    },
+    "stack": {
+      "items": {
+        "$ref": "#/$defs/DesignStack"
+      },
+      "maxItems": 12,
+      "title": "Stack",
+      "type": "array"
+    }
+  },
+  "required": [
+    "stack",
+    "components",
+    "connections",
+    "data",
+    "api",
+    "layout",
+    "decisions",
+    "assumptions",
+    "scope",
+    "designer"
+  ],
+  "title": "SystemDesign",
+  "type": "object"
+}

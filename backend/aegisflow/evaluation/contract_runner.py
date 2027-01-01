@@ -7,9 +7,12 @@ from typing import Any
 from aegisflow.api.decisions import approval_blockers_from_rows
 from aegisflow.contracts.artifacts import (
     ARTIFACT_KINDS,
+    DESIGN_ARTIFACT_KINDS,
     ArtifactError,
     Plan,
+    SystemDesign,
     parse_artifact,
+    validate_design_review,
     validate_plan,
     validate_verify,
 )
@@ -75,7 +78,15 @@ def _stage(case: CaseVersion, registry: Registry, prefix: str) -> ContractResult
     for kind, filename in sorted(outputs.items()):
         try:
             raw = _read(case.root, f"{prefix}/{filename}")
-            if kind in ARTIFACT_KINDS:
+            if kind in ARTIFACT_KINDS or kind in DESIGN_ARTIFACT_KINDS:
+                if kind == "system_design_review":
+                    design = parse_artifact(
+                        "system_design", _read(case.root, f"{prefix}/inputs/system_design.json")
+                    )
+                    draft = json.loads(raw)
+                    draft["design_digest"] = digest_of(design)
+                    draft["same_cli"] = False
+                    raw = json.dumps(draft).encode()
                 values[kind] = parse_artifact(kind, raw)
             elif not raw.strip():
                 raise ArtifactError("invalid_artifact")
@@ -93,6 +104,12 @@ def _stage(case: CaseVersion, registry: Registry, prefix: str) -> ContractResult
             rule(values[kind], inputs)
         except ArtifactError as error:
             return ContractResult(outcome="rejected", code=error.code, place=kind)
+    if "system_design_review" in values:
+        try:
+            design = parse_artifact("system_design", _read(case.root, f"{prefix}/inputs/system_design.json"))
+            validate_design_review(values["system_design_review"], SystemDesign.model_validate(design))
+        except ArtifactError as error:
+            return ContractResult(outcome="rejected", code=error.code, place="system_design_review")
     if "verify" in values:
         try:
             validate_verify(values["verify"], context.get("required_suites", ()))

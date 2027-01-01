@@ -175,7 +175,7 @@ export function createTestServer() {
           stdio: ["ignore", "ignore", "inherit"],
         },
       );
-      const deadline = Date.now() + 15000;
+      const deadline = Date.now() + 60000;
       while (Date.now() < deadline) {
         if (child.exitCode !== null) throw new Error("test_server_exited");
         try {

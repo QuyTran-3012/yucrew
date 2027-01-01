@@ -223,6 +223,17 @@ def test_certification_receives_readonly_config(shell):
     assert run("certify", "claude").returncode == 0
     certify = next(call for call in calls() if "--certify" in call)
     assert f"{home}/config:{home}/config:ro" in certify
+    record = next(call for call in calls() if "runtime-certify" in call)
+    assert record[-2:] == ["--report", f"{home}/data/certification/claude/report.json"]
+
+
+def test_failed_certification_does_not_record_or_enable_profile(shell):
+    home, run, calls = shell
+    assert run("install").returncode == 0
+    before = len(calls())
+    result = run("certify", "claude", FAIL_AT="--certify")
+    assert result.returncode != 0
+    assert not any("runtime-certify" in call for call in calls()[before:])
 
 
 def test_interrupted_restart_after_restore_does_not_restore_twice(shell):
@@ -369,3 +380,87 @@ def test_admin_password_login_is_forwarded(shell):
     assert run("install").returncode == 0
     assert run("admin", "password-login", "off").returncode == 0
     assert any(call[-3:] == ["--admin", "password-login", "off"] for call in calls())
+
+
+def test_graph_image_built_and_digest_supplied_to_worker(shell):
+    _, run, calls = shell
+    assert run("install").returncode == 0
+    assert any(
+        call[1:2] == ["build"] and any(arg.endswith("/deploy/runtime/graph.Dockerfile") for arg in call)
+        for call in calls()
+    )
+    import yaml
+
+    compose = yaml.safe_load((ROOT / "deploy/compose.home.yaml").read_text())
+    assert "YUCREW_GRAPH_IMAGE" in compose["services"]["worker"]["environment"]
+
+
+def test_graph_image_build_failure_does_not_break_install(shell):
+    _, run, calls = shell
+    result = run("install", FAIL_AT="graph.Dockerfile")
+    assert result.returncode == 0
+    assert any("graph.Dockerfile" in " ".join(call) for call in calls())
+
+
+def test_ci_builds_graph_image_with_install_label():
+    script = (ROOT / "scripts/ci-images.sh").read_text()
+    assert "aegisflow-graph:ci-images" in script
+    assert "deploy/runtime/graph.Dockerfile" in script
+    assert "aegisflow.install=ci-images" in script
+
+
+def test_ci_graph_build_requires_the_existing_pinned_base():
+    script = (ROOT / "scripts/ci-images.sh").read_text()
+    assert "deploy/runtime/{checks,node,sandbox}.Dockerfile" in script
+    assert 'docker image inspect "$graph_base"' in script
+
+
+def test_ci_refuses_foreign_graph_image_tag():
+    script = (ROOT / "scripts/ci-images.sh").read_text()
+    assert 'index .Config.Labels "aegisflow.install"' in script
+    assert '"$graph_label" == ci-images' in script
+
+
+def test_graph_image_survives_start_stop_and_failed_reinstall(shell):
+    home, run, _ = shell
+    assert run("install").returncode == 0
+    before = next(
+        line
+        for line in (home / "compose-vars").read_text().splitlines()
+        if line.startswith("YUCREW_GRAPH_IMAGE=")
+    )
+    assert before == "YUCREW_GRAPH_IMAGE=sha256:" + "a" * 64
+    assert run("stop").returncode == 0
+    assert before in (home / "compose-vars").read_text().splitlines()
+    assert run("start").returncode == 0
+    assert before in (home / "compose-vars").read_text().splitlines()
+    assert run("install").returncode == 0
+    assert before in (home / "compose-vars").read_text().splitlines()
+    result = run("install", FAIL_AT="graph.Dockerfile")
+    assert result.returncode == 0
+    assert "Code map is not available" in result.stderr
+    assert before in (home / "compose-vars").read_text().splitlines()
+
+
+def test_rollback_pins_graph_image_alongside_other_images(shell):
+    home, run, calls = shell
+    assert run("install").returncode == 0
+    variables = home / "compose-vars"
+    variables.write_text(
+        variables.read_text().replace(
+            "YUCREW_GRAPH_IMAGE=sha256:" + "a" * 64, "YUCREW_GRAPH_IMAGE=aegisflow-graph:p-unit-old"
+        )
+    )
+    assert run("update", FAIL_AT="run --rm -T migrate").returncode != 0
+    assert "YUCREW_GRAPH_IMAGE=sha256:" + "a" * 64 in variables.read_text().splitlines()
+    assert any(
+        call[-1] == "aegisflow-graph:p-unit-old" and call[1:3] == ["image", "inspect"] for call in calls()
+    )
+
+
+def test_graph_build_failure_reports_unavailability(shell):
+    home, run, _ = shell
+    result = run("install", FAIL_AT="graph.Dockerfile")
+    assert result.returncode == 0
+    assert "Code map is not available" in result.stderr
+    assert "YUCREW_GRAPH_IMAGE=unavailable" in (home / "compose-vars").read_text().splitlines()

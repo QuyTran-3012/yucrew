@@ -56,6 +56,52 @@ def test_admin_reads_database_secret_in_container_only(tmp_path, monkeypatch):
     assert os.environ["YUCREW_RESTORE_DATABASE_URL"] == value
 
 
+def test_certify_deletes_previous_report_before_environment_can_fail(tmp_path, monkeypatch):
+    target = tmp_path / "data" / "certification" / "claude"
+    target.mkdir(parents=True)
+    report = target / "report.json"
+    report.write_text("previous report")
+    monkeypatch.setattr(helper.sys, "argv", ["home-admin.py", "--certify", str(tmp_path), "claude"])
+    monkeypatch.delenv("YUCREW_DATABASE_URL_FILE", raising=False)
+    with pytest.raises(KeyError, match="YUCREW_DATABASE_URL_FILE"):
+        helper.main()
+    assert not report.exists()
+
+
+@pytest.mark.parametrize("conformance_result", [0, 1])
+def test_certify_script_path_sweeps_real_cli_objects_without_replacing_result(
+    tmp_path, monkeypatch, conformance_result
+):
+    from subprocess import CompletedProcess
+
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "config").write_text("YUCREW_CLAUDE_PATH=/usr/bin/claude\n")
+    calls = []
+
+    class StrictDocker:
+        def __init__(self, install):
+            assert install.startswith("p-certify-")
+
+        def run(self, *args, **kwargs):
+            calls.append(args)
+            if args[:2] == ("volume", "ls") and "--no-trunc" in args:
+                raise AssertionError("unsupported volume ls flag")
+            if args[0] == "ps":
+                raise RuntimeError("cleanup failed")
+            return CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(helper, "environment", lambda: None)
+    monkeypatch.setattr(helper, "read_configuration", lambda _: {"YUCREW_CLAUDE_PATH": "/usr/bin/claude"})
+    monkeypatch.setattr("aegisflow.runtime.docker.Docker", StrictDocker)
+    monkeypatch.setenv("YUCREW_CONFORMANCE_INSTALL", "p-certify-012345abcdef")
+    monkeypatch.setattr(helper.sys, "argv", ["home-admin.py", "--certify", str(tmp_path), "claude"])
+    from aegisflow.runtime import conformance
+
+    monkeypatch.setattr(conformance, "main", lambda: conformance_result)
+    assert helper.main() == conformance_result
+    assert any(call[:3] == ("volume", "ls", "-q") for call in calls)
+
+
 def test_pause_is_idempotent_and_preserves_existing_pause(engine, db, monkeypatch, capsys):
     from sqlalchemy import select, update
 

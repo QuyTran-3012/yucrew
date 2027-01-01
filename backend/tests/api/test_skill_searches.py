@@ -221,7 +221,7 @@ def test_preview_uses_active_config_and_server_facts(
             summary="Existing",
             projects=[other_project],
         )
-        for i in range(6)
+        for i in range(10)
     ]
     (root / "config/skills.yaml").write_text(yaml.safe_dump({"skills": skills}))
     bundle = agent_versions.installed_bundle(
@@ -276,24 +276,20 @@ def test_preview_uses_active_config_and_server_facts(
     assert client.post(path, json=body).status_code == 403
     assert result.status_code == 200
     assert result.json()["perStage"] == [
-        {"stage": stage, "projectId": project, "now": 0, "after": 1, "limit": 6}
+        {"stage": stage, "projectId": project, "now": 0, "after": 1, "limit": 10, "leftOut": []}
     ]
     assert result.json()["blocked"] == []
     all_body = body | {"target": {"place": "aegisflow", "projects": "all"}}
     all_result = client.post(path, json=all_body, headers=signed_in).json()
     assert {item["projectId"]: (item["now"], item["after"]) for item in all_result["perStage"]} == {
         project: (0, 1),
-        other_project: (6, 7),
+        other_project: (10, 11),
     }
-    assert "skill_limit" in all_result["blocked"]
-    from aegisflow.db.engine import etag_of
+    assert "skill_limit" not in all_result["blocked"]
+    assert next(item for item in all_result["perStage"] if item["projectId"] == other_project)["leftOut"] == [
+        "new-skill"
+    ]
 
-    refused = client.post(
-        f"{BASE}/{search_id}/add",
-        json=all_body | {"asDraft": True},
-        headers=signed_in | {"If-Match": etag_of(search_id, revision), "Idempotency-Key": uuid4().hex},
-    )
-    assert refused.status_code == 409 and refused.json()["code"] == "skill_limit"
     assert client.post(path, json=body | {"stages": ["unknown"]}, headers=signed_in).status_code == 422
     assert (
         client.post(
@@ -338,6 +334,12 @@ def test_preview_uses_active_config_and_server_facts(
         assert (
             conn.scalar(select(t.skill_search.c.revision).where(t.skill_search.c.id == search_id)) == revision
         )
+
+    # Dự báo vượt trần vẫn cho phép tạo bản nháp qua API thật.
+    add_id, add_etag, _ = make_add_search(client, signed_in, engine, settings)
+    added = post_add(client, signed_in, add_id, add_etag, stage, [other_project])
+    assert added.status_code == 200, added.text
+    assert added.json()["result"] == "draft"
 
 
 def test_add_mcp_stores_proposal_and_replays(client, signed_in, engine, settings, add_ready, member_project):

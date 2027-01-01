@@ -1,4 +1,5 @@
 "use client";
+import { RadioCard } from "@/components/radio-card";
 import { GitHubTokenPanel } from "../repositories/github-token-panel";
 
 import { Select, SelectField } from "@/components/ui/select";
@@ -36,6 +37,7 @@ export function BootstrapSteps({ data, refused, busy, moved, run, refresh }: Pat
   const { intent, repository, profiles, requestKey } = data;
   const [name, setName] = useState<string | null>(null);
   const [chosen, setChosen] = useState("");
+  const [designChoice, setDesignChoice] = useState<"auto" | "skip">("auto");
   const list = useRef<HTMLOListElement>(null);
   const profile = profiles.includes(chosen) ? chosen : (profiles[0] ?? "");
 
@@ -56,7 +58,12 @@ export function BootstrapSteps({ data, refused, busy, moved, run, refresh }: Pat
   }, [moved]);
 
   const action = (label: string, onClick: () => void) => (
-    <Button data-primary aria-disabled={busy} className="aria-disabled:opacity-50" onClick={onClick}>
+    <Button
+      data-primary
+      aria-disabled={busy}
+      className="max-w-full h-auto whitespace-normal py-2 aria-disabled:opacity-50"
+      onClick={onClick}
+    >
       {label}
     </Button>
   );
@@ -158,8 +165,30 @@ export function BootstrapSteps({ data, refused, busy, moved, run, refresh }: Pat
     if (connection !== "done") return note(t.requestLater);
     return (
       <>
-        <p>{t.promise}</p>
-        {action(t.open, () => void run({ kind: "scaffold" }))}
+        <p>{designChoice === "skip" ? t.quickPromise : t.promise}</p>
+        <p className="text-sm text-muted-foreground">{t.templateLimit}</p>
+        <fieldset className="min-w-0 space-y-2" disabled={busy}>
+          <legend className="mb-2 font-medium">{t.designChoice}</legend>
+          <RadioCard
+            name="scaffold-design"
+            value="auto"
+            checked={designChoice === "auto"}
+            onChange={() => setDesignChoice("auto")}
+          >
+            <strong className="block">{t.designFirst}</strong>
+            <span className="block text-sm text-muted-foreground">{t.designHint}</span>
+          </RadioCard>
+          <RadioCard
+            name="scaffold-design"
+            value="skip"
+            checked={designChoice === "skip"}
+            onChange={() => setDesignChoice("skip")}
+          >
+            <strong className="block">{t.quick}</strong>
+            <span className="block text-sm text-muted-foreground">{t.quickHint}</span>
+          </RadioCard>
+        </fieldset>
+        {action(t.open, () => void run({ kind: "scaffold", input: { designChoice } }))}
       </>
     );
   }

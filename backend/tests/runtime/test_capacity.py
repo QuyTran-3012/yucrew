@@ -15,9 +15,10 @@ def test_slots_wait_for_removal_and_race(docker, image, tmp_path):
             time.sleep(0.2)
             assert not future.done()
             assert len(docker.owned("container", role="sandbox", attempt="a")) == 3
+            # Trả ô cả khi chờ quá hạn: ô sót lại làm các bài sau chờ mãi.
+            future.add_done_callback(lambda done: None if done.exception() else done.result().release())
             slots.pop().release()
-            fourth = future.result(timeout=5)
-            fourth.release()
+            future.result(timeout=30)
     finally:
         stop.set()
         for slot in slots:

@@ -25,7 +25,7 @@ def main() -> int:
     engine = make_engine(settings.database_url)
     loop = Loop(
         engine,
-        Manager(OpsDocker(install)),
+        Manager(OpsDocker(install), os.environ.get("YUCREW_CERTIFY_IMAGE")),
         lambda: datetime.now(UTC),
         sizes=DataSizeCache(settings.data_dir, lambda: database_bytes(engine)),
         install_id=install,

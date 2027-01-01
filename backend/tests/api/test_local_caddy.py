@@ -86,6 +86,8 @@ def test_caddy_overwrites_client_marker_for_forwarded_request():
         for header in (
             "X-Forwarded-For",
             "X-Forwarded-Host",
+            "X-Forwarded-Proto",
+            "X-Forwarded-Port",
             "X-Real-IP",
             "Forwarded",
             "CF-Connecting-IP",

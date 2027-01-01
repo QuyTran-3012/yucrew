@@ -1,0 +1,19 @@
+{
+  "stack": [],
+  "components": [],
+  "connections": [
+    {
+      "id": "link",
+      "source": "missing",
+      "target": "missing",
+      "description": "connection"
+    }
+  ],
+  "data": [],
+  "api": [],
+  "layout": [],
+  "decisions": [],
+  "assumptions": [],
+  "scope": "delta",
+  "designer": "worker"
+}

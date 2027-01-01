@@ -347,10 +347,22 @@ while True:
 
     @staticmethod
     def _remove(docker: Docker, **labels: str) -> None:
-        for identifier in docker.owned("container", **labels):
-            docker.run("rm", "-f", identifier)
-        for identifier in docker.owned("network", **labels):
-            docker.run("network", "rm", identifier)
+        deadline = time.monotonic() + 3
+        while True:
+            failure = DockerError("docker_failed")
+            try:
+                for identifier in docker.owned("container", **labels):
+                    docker.run("rm", "-f", identifier)
+                for identifier in docker.owned("network", **labels):
+                    docker.run("network", "rm", identifier)
+                if not docker.owned("container", **labels) and not docker.owned("network", **labels):
+                    return
+            except DockerError as error:
+                failure = error
+            # Còn sót thì phải báo: bên gọi dựa vào đây để biết lượt chạy đã tắt hẳn hay chưa.
+            if time.monotonic() >= deadline:
+                raise failure
+            time.sleep(0.1)
 
     def close(self) -> None:
         """Chỉ gỡ mạng, proxy và DB của chính nó; container đang gắn vào thì phải dừng trước."""

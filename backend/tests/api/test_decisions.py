@@ -493,7 +493,7 @@ def test_expansion_follows_task_dependencies(app):
         "feature", flags, {"TASK-3": ["TASK-2"], "TASK-1": [], "TASK-2": ["TASK-1"], "TASK-4": []}
     )
     per_task = len(definition.per_task)
-    start = len(definition.planning) + len(definition.design.stages)
+    start = next(index for index, step in enumerate(steps) if step.task_key is not None)
     chunk = steps[start : start + 4 * per_task]
     assert [step.task_key for step in chunk[::per_task]] == ["TASK-1", "TASK-2", "TASK-3", "TASK-4"]
     assert [step.stage_id for step in chunk[:per_task]] == list(definition.per_task)
@@ -554,6 +554,267 @@ def test_plan_change_request_supersedes_design_and_pr_gates(
     )
 
 
+@pytest.mark.parametrize(("revise", "expected"), [("design", "system_design"), ("plan", "plan")])
+def test_plan_return_selects_revision_target(client, db, signed_in, project, seed_gate, revise, expected):
+    seeded = seed_gate(
+        project, workflow="feature", design_choice="auto", design_scope="delta", base_sha=SHA_BASE
+    )
+    response = decide(client, signed_in, seeded, decision="request_changes", comment="Revise", revise=revise)
+    assert response.status_code == 200
+    assert one(db, tables.request, id=seeded.request_id).current_stage_id == expected
+    assert one(db, tables.event).payload["revise"] == revise
+
+
+def test_plan_return_requires_target_when_design_exists(client, signed_in, project, seed_gate):
+    seeded = seed_gate(project, workflow="feature", design_choice="auto", design_scope="delta")
+    response = decide(client, signed_in, seeded, decision="request_changes", comment="Revise")
+    assert_blocked(response, "revise_required")
+
+
+@pytest.mark.parametrize(("scope", "expected"), [("delta", None), ("full", "pending")])
+def test_design_return_resets_review_state_for_scope(
+    client, db, engine, signed_in, project, seed_gate, scope, expected
+):
+    seeded = seed_gate(project, workflow="feature", design_choice="auto", design_scope=scope)
+    with engine.begin() as conn:
+        conn.execute(
+            update(tables.request)
+            .where(tables.request.c.id == seeded.request_id)
+            .values(design_review_state="reviewed", design_review_repaired_digest="a" * 64)
+        )
+    response = decide(
+        client, signed_in, seeded, decision="request_changes", comment="Revise", revise="design"
+    )
+    assert response.status_code == 200
+    request = one(db, tables.request, id=seeded.request_id)
+    assert (request.design_review_state, request.design_review_repaired_digest) == (expected, None)
+
+
+def test_ui_design_return_preserves_system_design_review(client, db, engine, signed_in, project, seed_gate):
+    seeded = seed_gate(project, "design", workflow="ui-feature", touches_ui=True)
+    with engine.begin() as conn:
+        conn.execute(
+            update(tables.request)
+            .where(tables.request.c.id == seeded.request_id)
+            .values(design_review_state="reviewed", design_review_repaired_digest="a" * 64)
+        )
+    response = decide(client, signed_in, seeded, decision="request_changes", comment="Revise UI")
+    assert response.status_code == 200
+    request = one(db, tables.request, id=seeded.request_id)
+    assert (request.design_review_state, request.design_review_repaired_digest) == ("reviewed", "a" * 64)
+
+
+@pytest.mark.parametrize("revise", ["plan", "design"])
+def test_plan_return_revokes_running_planner(client, db, engine, app, signed_in, project, seed_gate, revise):
+    seeded = seed_gate(project, workflow="feature", design_choice="auto", design_scope="delta")
+    run_id, attempt_id, review_id, review_attempt = (uuid.uuid4().hex for _ in range(4))
+    with engine.begin() as conn:
+        request = conn.execute(select(tables.request).where(tables.request.c.id == seeded.request_id)).one()
+        steps = decisions.request_steps(conn, app.state.registry, request)
+        index = next(i for i, step in enumerate(steps) if step.stage_id == "plan")
+        conn.execute(
+            insert(tables.stage_run).values(
+                project_id=project,
+                id=run_id,
+                request_id=seeded.request_id,
+                stage_id="plan",
+                scope="request",
+                step_index=index,
+                revision=1,
+                status="running",
+            )
+        )
+        conn.execute(
+            insert(tables.attempt).values(
+                project_id=project,
+                id=attempt_id,
+                stage_run_id=run_id,
+                request_id=seeded.request_id,
+                generation=1,
+                policy_epoch=1,
+            )
+        )
+        review_index = next(i for i, step in enumerate(steps) if step.stage_id == "system_design_review")
+        conn.execute(
+            insert(tables.stage_run).values(
+                project_id=project,
+                id=review_id,
+                request_id=seeded.request_id,
+                stage_id="system_design_review",
+                scope="request",
+                step_index=review_index,
+                revision=1,
+                status="running",
+            )
+        )
+        conn.execute(
+            insert(tables.attempt).values(
+                project_id=project,
+                id=review_attempt,
+                stage_run_id=review_id,
+                request_id=seeded.request_id,
+                generation=1,
+                policy_epoch=1,
+            )
+        )
+    response = decide(client, signed_in, seeded, decision="request_changes", comment="Revise", revise=revise)
+    assert response.status_code == 200
+    assert one(db, tables.stage_run, id=run_id).status == "cancelled"
+    attempt = one(db, tables.attempt, id=attempt_id)
+    assert attempt.ended_at is not None and attempt.outcome == "cancelled" and not attempt.holds_write
+    assert one(db, tables.stage_run, id=review_id).status == ("running" if revise == "plan" else "cancelled")
+    assert (one(db, tables.attempt, id=review_attempt).ended_at is None) == (revise == "plan")
+
+
+def test_plan_return_restarts_scaffold_planner(client, db, signed_in, project, seed_gate):
+    seeded = seed_gate(project, workflow="scaffold")
+    response = decide(client, signed_in, seeded, decision="request_changes", comment="Revise", revise="plan")
+    assert response.status_code == 200
+    assert one(db, tables.request, id=seeded.request_id).current_stage_id == "scaffold_plan"
+
+
+def test_plan_approval_design_bundle_is_immutable(client, db, signed_in, project, seed_gate):
+    from sqlalchemy.exc import IntegrityError
+
+    seeded = seed_gate(project)
+    assert decide(client, signed_in, seeded).status_code == 200
+    db.rollback()
+    with pytest.raises(IntegrityError), db.begin_nested():
+        db.execute(
+            update(tables.approval)
+            .where(tables.approval.c.request_id == seeded.request_id)
+            .values(design_bundle={"system_design": "changed"})
+        )
+
+
+@pytest.mark.parametrize(
+    "changed", ["system_design", "system_design_review", "plan", "missing_file", "duplicate_writer"]
+)
+def test_approved_design_bundle_is_checked_at_worker_claim(
+    client, db, engine, app, signed_in, project, seed_gate, changed
+):
+    from hashlib import sha256
+
+    from aegisflow.contracts.artifacts import Plan
+    from aegisflow.contracts.base import canonical_json, digest_of
+    from aegisflow.execution.fake_plan_content import _context
+    from aegisflow.manager.design_bundle import bundles
+    from aegisflow.manager.plan_approval import approved_plan
+    from aegisflow.orchestration.claim import NotClaimed, claim
+    from aegisflow.orchestration.cli_scope import enabled_clis, gate_scope
+    from aegisflow.orchestration.policy import EnginePolicy
+    from tests.manager.test_refine import design, plan, task
+
+    seeded = seed_gate(
+        project, workflow="feature", design_choice="auto", design_scope="delta", base_sha=SHA_BASE
+    )
+    d = design().model_copy(update={"scope": "delta"})
+    review = {"design_digest": digest_of(d), "same_cli": False, "findings": []}
+    with engine.begin() as conn:
+        req = conn.execute(select(tables.request).where(tables.request.c.id == seeded.request_id)).one()
+        value = plan(task(allowed_files=("docs/architecture/decision.md",), design_refs=("decision",)))
+        if changed == "missing_file":
+            value = value.model_copy(
+                update={"tasks": (value.tasks[0].model_copy(update={"allowed_files": ("src/a.py",)}),)}
+            )
+        elif changed == "duplicate_writer":
+            value = value.model_copy(
+                update={"tasks": (*value.tasks, task("TASK-2", allowed_files=("docs/**",)))}
+            )
+        value = value.model_copy(
+            update={"workflow": "feature", "base_sha": req.base_sha, "design_digest": digest_of(d)}
+        )
+        value = value.model_copy(update={"digest": digest_of(value, {"digest"})})
+        Plan.model_validate(value.model_dump(mode="json"))
+        old = conn.execute(select(tables.artifact).where(tables.artifact.c.request_id == req.id)).one()
+        for kind, content in (
+            ("system_design", d.model_dump(mode="json")),
+            ("system_design_review", review),
+            ("context_pack", _context(req.base_sha, app.state.registry).model_dump(mode="json")),
+        ):
+            digest = sha256(canonical_json(content)).hexdigest()
+            conn.execute(
+                insert(tables.artifact).values(
+                    dict(old._mapping)
+                    | {
+                        "id": uuid.uuid4().hex,
+                        "kind": kind,
+                        "content": content,
+                        "sha256": digest,
+                        "blob_sha256": digest,
+                    }
+                )
+            )
+        conn.execute(
+            update(tables.plan)
+            .where(tables.plan.c.request_id == req.id)
+            .values(payload=value.model_dump(mode="json"), digest=value.digest)
+        )
+        bundle = bundles(conn, ((project, req.id),))[(project, req.id)]
+        latest = conn.execute(select(tables.plan).where(tables.plan.c.request_id == req.id)).one()
+        scope = gate_scope(conn, app.state.registry, latest, enabled_clis(conn))
+        conn.execute(
+            update(tables.gate)
+            .where(tables.gate.c.gate_run_id == seeded.gate_run_id)
+            .values(digest=value.digest, design_bundle=bundle, revision=2, **scope)
+        )
+    response = decide(client, signed_in, seeded, digest=value.digest, revision=2)
+    if changed in ("missing_file", "duplicate_writer"):
+        assert_blocked(response, "plan_design_invalid")
+        return
+    assert response.status_code == 200
+    with engine.begin() as conn:
+        assert approved_plan(conn, project, seeded.request_id) is not None
+        if changed == "plan":
+            revised = value.model_copy(
+                update={"tasks": (value.tasks[0].model_copy(update={"title": "Changed task"}),)}
+            )
+            revised = revised.model_copy(update={"digest": digest_of(revised, {"digest"})})
+            conn.execute(
+                update(tables.plan)
+                .where(tables.plan.c.request_id == seeded.request_id)
+                .values(payload=revised.model_dump(mode="json"), digest=revised.digest)
+            )
+        else:
+            original = conn.scalar(
+                select(tables.artifact.c.content).where(
+                    tables.artifact.c.request_id == seeded.request_id, tables.artifact.c.kind == changed
+                )
+            )
+            revised_content = dict(original)
+            if changed == "system_design":
+                revised_content["change_reason"] = "Changed after approval"
+            else:
+                revised_content["same_cli"] = not revised_content["same_cli"]
+            digest = sha256(canonical_json(revised_content)).hexdigest()
+            conn.execute(
+                update(tables.artifact)
+                .where(tables.artifact.c.request_id == seeded.request_id, tables.artifact.c.kind == changed)
+                .values(content=revised_content, sha256=digest, blob_sha256=digest)
+            )
+        req = conn.execute(select(tables.request).where(tables.request.c.id == seeded.request_id)).one()
+        steps = decisions.request_steps(conn, app.state.registry, req)
+        step = next((i, s) for i, s in enumerate(steps) if s.task_key == "TASK-1" and not s.skipped)
+        run_id = uuid.uuid4().hex
+        conn.execute(
+            insert(tables.stage_run).values(
+                project_id=project,
+                request_id=req.id,
+                id=run_id,
+                stage_id=step[1].stage_id,
+                task_id=seeded.task_ids["TASK-1"],
+                scope="task",
+                step_index=step[0],
+                plan_version=1,
+                revision=1,
+                status="queued",
+            )
+        )
+        result = claim(conn, project, run_id, "test", policy=EnginePolicy(), registry=app.state.registry)
+        assert isinstance(result, NotClaimed)
+        assert result.reason == "gate"
+
+
 def test_design_change_request_goes_back_to_the_first_design_stage(
     client, db, app, signed_in, project, seed_gate
 ):
@@ -595,7 +856,7 @@ def test_unknown_or_foreign_gates_look_missing(client, db, signed_in, project, s
 
 def test_only_the_newest_gate_of_a_kind_can_be_decided(client, db, signed_in, project, seed_gate, add_gate):
     older = seed_gate(project)
-    newer = add_gate(project, older.request_id, "plan", "small-change")
+    newer = add_gate(project, older.request_id, "plan", "small-change", digest=older.digest)
     for decision in ("approve", "request_changes"):
         response = decide(client, signed_in, older, decision=decision, comment="x")
         assert (response.status_code, response.json().get("current_revision")) == (412, 1)

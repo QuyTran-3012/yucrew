@@ -50,7 +50,7 @@ def test_skills_limit_and_symlink_refused(tmp_path):
     with pytest.raises(ConfigError):
         skills_volume(Docker("i"), grant, {"alpha": (source, "a" * 64)}, image="unused")
     with pytest.raises(ConfigError, match="skill_limit"):
-        skills_volume(Docker("i"), grant, {str(i): (source, "a" * 64) for i in range(7)}, image="unused")
+        skills_volume(Docker("i"), grant, {str(i): (source, "a" * 64) for i in range(11)}, image="unused")
 
 
 def test_skills_mount_is_read_only():

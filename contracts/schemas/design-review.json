@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "DesignFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "level": {
+          "enum": [
+            "must_fix",
+            "consider"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "reason": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "section": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "suggestion": {
+          "$ref": "#/$defs/DesignText"
+        }
+      },
+      "required": [
+        "id",
+        "level",
+        "section",
+        "reason",
+        "suggestion"
+      ],
+      "title": "DesignFinding",
+      "type": "object"
+    },
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "design_digest": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Design Digest",
+      "type": "string"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/DesignFinding"
+      },
+      "maxItems": 100,
+      "title": "Findings",
+      "type": "array"
+    },
+    "same_cli": {
+      "title": "Same Cli",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "findings",
+    "design_digest",
+    "same_cli"
+  ],
+  "title": "DesignReview",
+  "type": "object"
+}

@@ -27,12 +27,14 @@ from aegisflow.runtime.activity import ActivityLog
 from aegisflow.runtime.binding import BoundCommand
 from aegisflow.runtime.broker import Broker, BrokerScope
 from aegisflow.runtime.capacity import DiskGuard, acquire_slot
+from aegisflow.runtime.conformance import certified_code_map
 from aegisflow.runtime.controller import CliSession, TestEndpoint, run_cli
-from aegisflow.runtime.docker import Docker
+from aegisflow.runtime.docker import Docker, DockerError
 from aegisflow.runtime.driver import CliDriver
 from aegisflow.runtime.gates import account_lock, close_attempt, may_spawn, open_attempt, record_container
 from aegisflow.runtime.login import LoginRejected, borrow_login, codex_login_path, read_login, run_alive
 from aegisflow.runtime.network import Allow, NetworkPool, RequestNetwork
+from aegisflow.runtime.output import ToolOutput
 from aegisflow.runtime.process import terminate
 from aegisflow.runtime.profiles import BinaryIdentity
 from aegisflow.runtime.run_usage import read_run_usage, usage_records
@@ -118,6 +120,7 @@ class CliAdapter:
         outputs: Callable[[StageInput], OutputBox] | None = None,
         on_outputs: Callable[[StageInput, tuple[tuple[str, int], ...]], None] | None = None,
         unfinished: Callable[[StageInput, Snapshot, ErrorKind], bytes | None] | None = None,
+        code_map: Callable | None = None,
     ):
         self.driver = driver
         self.engine, self.docker, self.settings = engine, docker, settings
@@ -129,6 +132,7 @@ class CliAdapter:
         self.outputs = outputs
         self.on_outputs = on_outputs
         self.unfinished = unfinished
+        self.code_map = code_map
 
     @contextmanager
     def _network(
@@ -170,6 +174,21 @@ class CliAdapter:
         identity = self.binary()
         short = hashlib.sha256(stage_input.attempt_id.encode()).hexdigest()[:16]
         run_dir = self.settings.data_dir.resolve() / "runtime" / short
+        map_certified = False
+
+        def inspect_map_certificate(profile) -> None:
+            nonlocal map_certified
+            if self.code_map is None or not certified_code_map(
+                profile["report"], profile["report_digest"], self.profile_id
+            ):
+                return
+            certified = profile["report"]["profile"]
+            map_certified = (
+                certified.get("binary_sha256") == identity.sha256
+                and certified.get("version") == identity.version
+                and certified.get("cli") == self.driver.cli
+            )
+
         with self.engine.begin() as conn:
             deadline = monotonic() + (5 if route is not None else 0)
             acquired = account_lock(conn, account_id)
@@ -179,7 +198,13 @@ class CliAdapter:
             reason = None if acquired else "account_busy"
             if reason is None:
                 reason = may_spawn(
-                    conn, self.settings, self.profile_id, account_id, identity, pinned=route is not None
+                    conn,
+                    self.settings,
+                    self.profile_id,
+                    account_id,
+                    identity,
+                    pinned=route is not None,
+                    profile_observer=inspect_map_certificate if self.code_map is not None else None,
                 )
             row = (
                 conn.execute(
@@ -350,6 +375,13 @@ class CliAdapter:
             if len(os.fsencode(session_socket)) > 100:  # giới hạn của Unix socket
                 session_socket = os.path.relpath(session_socket)
             box = self.outputs(stage_input) if self.outputs else None
+
+            def ask_map(kind: str, name: str) -> ToolOutput:
+                assert self.code_map is not None
+                return self.code_map(
+                    kind, name, lambda: stopped.is_set() or broker is None or not broker._valid()
+                )
+
             broker = Broker(
                 sandbox,
                 socket_path=session_socket,
@@ -362,6 +394,8 @@ class CliAdapter:
                 outputs=box,
                 store_raw=store_masked(store_output),
                 on_activity=ActivityLog(self.engine, stage_input.project_id, stage_input.attempt_id),
+                code_map=ask_map if self.code_map is not None and map_certified else None,
+                code_map_stop=stopped.is_set,
             )
             session = CliSession(
                 cli=self.driver.cli,
@@ -373,6 +407,7 @@ class CliAdapter:
                 tools=broker.offered_tools,
                 prompt=self.prompt(stage_input),
                 model=route.model if route else self.model,
+                effort=route.effort if route else None,
                 provider_origin=row["custom_origin"],
                 api_path=row["api_path"] or "/v1",
                 auth_style="x-api-key" if row["auth_style"] == "x_api_key" else row["auth_style"],
@@ -409,7 +444,11 @@ class CliAdapter:
         except LoginRejected as error:
             login_error = error.code
         except Exception as error:
-            log.warning("adapter_failed %s", type(error).__name__)
+            log.warning(
+                "adapter_failed %s %s",
+                type(error).__name__,
+                error.code if isinstance(error, DockerError) else "unknown",
+            )
         finally:
             finished.set()
             thread.join()
@@ -418,7 +457,11 @@ class CliAdapter:
                 try:
                     operation()
                 except Exception as error:
-                    log.warning("cleanup_failed %s", type(error).__name__)
+                    log.warning(
+                        "cleanup_failed %s %s",
+                        type(error).__name__,
+                        error.code if isinstance(error, DockerError) else "unknown",
+                    )
 
             if outcome is None and resources_started:
 
@@ -496,7 +539,11 @@ class CliAdapter:
         except ArtifactError:
             error_kind = ErrorKind.ARTIFACT_INVALID
         except Exception as error:
-            log.warning("collect_failed %s", type(error).__name__)
+            log.warning(
+                "collect_failed %s %s",
+                type(error).__name__,
+                error.code if isinstance(error, DockerError) else "unknown",
+            )
             error_kind = ErrorKind.CRASH
         finally:
             if extinction == "confirmed":

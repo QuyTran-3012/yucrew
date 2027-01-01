@@ -14,7 +14,7 @@ export interface AssignmentsClient {
   /** Danh sách rỗng là về tự động (hoặc về theo vai trò, với một stage). */
   setAssignment(
     input: Pick<AssignmentRow, "scope" | "item" | "level" | "revision" | "etag"> & {
-      choices: { accountId: string; model: string }[];
+      choices: { accountId: string; model: string; effort?: "low" | "medium" | "high" | null }[];
     },
     key: string,
   ): Promise<AccountResult<{ revision: number }>>;

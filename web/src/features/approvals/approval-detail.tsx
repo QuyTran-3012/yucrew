@@ -20,6 +20,10 @@ import { RevisionChanges } from "./revision-changes";
 import { ClosePr } from "./close-pr";
 import { PreviewPanel } from "./preview-panel";
 import { Section, type ReviewData } from "./evidence";
+import { DesignView } from "@/features/system-design/design-view";
+import { messages as designMessages } from "@/features/system-design/messages";
+import { DesignReviewView } from "@/features/system-design/design-review";
+import { systemDesignEvidence } from "./evidence";
 import { reviewBlockers } from "./review-blockers";
 function view(snapshot: StudioSnapshot, gate: GateView): ReviewData | null {
   const request = snapshot.requests.find((r) => r.data.request_id === gate.requestId);
@@ -125,6 +129,7 @@ function Review({ initial }: { initial: ReviewData }) {
     onComment: (name: string, value: string) => setComments((previous) => ({ ...previous, [name]: value })),
     disabled,
   };
+  const systemDesign = review.gate.gate === "plan" ? systemDesignEvidence(review) : null;
   const receiptGate = recorded ? currentGate : review.gate;
   const preview = review.gate.state === "pending" && !review.gate.closedAt && (
     <PreviewPanel
@@ -159,7 +164,13 @@ function Review({ initial }: { initial: ReviewData }) {
                       {t("approvals.revision")} {receiptGate.targetRevision}
                     </p>
                   )}
-                  {receiptGate.comment && <p className="whitespace-pre-wrap">{receiptGate.comment}</p>}
+                  {receiptGate.comment && (
+                    <p className="whitespace-pre-wrap">
+                      {receiptGate.comment === "library_update_required"
+                        ? designMessages[locale].stopped
+                        : receiptGate.comment}
+                    </p>
+                  )}
                 </div>
               }
             </Section>
@@ -237,10 +248,31 @@ function Review({ initial }: { initial: ReviewData }) {
       }
     >
       {review.gate.gate === "plan" ? (
-        <PlanEvidence
-          {...props}
-          lead={<Conflicts projectId={review.gate.projectId} requestId={review.gate.requestId} />}
-        />
+        <>
+          {systemDesign && (
+            <DesignView
+              locale={locale}
+              design={systemDesign.design}
+              diagram={
+                client
+                  ? { client, projectId: review.gate.projectId, artifactId: systemDesign.artifactId }
+                  : undefined
+              }
+            />
+          )}
+          {systemDesign && (systemDesign.review || review.request.designReview.state === "unreviewed") && (
+            <DesignReviewView
+              locale={locale}
+              design={systemDesign.design}
+              review={systemDesign.review}
+              repairRoundExhausted={review.request.designReview.leftAfterRepair}
+            />
+          )}
+          <PlanEvidence
+            {...props}
+            lead={<Conflicts projectId={review.gate.projectId} requestId={review.gate.requestId} />}
+          />
+        </>
       ) : review.gate.gate === "design" ? (
         <DesignEvidence {...props} lead={preview} />
       ) : (

@@ -1,5 +1,6 @@
 """Chọn bộ thực thi và hoàn tất artifact bằng dữ kiện worker."""
 
+import json
 import logging
 import time
 from collections.abc import Callable, Mapping
@@ -14,7 +15,7 @@ from aegisflow.api.blobs import BlobStore
 from aegisflow.api.secret_filter import find_secrets
 from aegisflow.context.config import ContextConfig
 from aegisflow.context.manifests import record_outputs
-from aegisflow.context.outputs import OutputRejected, Problem, complete_output
+from aegisflow.context.outputs import OutputRejected, Problem, check_draft, complete_output
 from aegisflow.context.plan_names import PlanNames
 from aegisflow.context.projection import mask_secrets
 from aegisflow.context.skills import SelectedSkill, repo_skill_path, repo_skills
@@ -42,7 +43,7 @@ from aegisflow.execution.stage_context import (
     write_context_pack,
 )
 from aegisflow.execution.system_stages import LIBRARY_REASONS, SystemStages, check_packages
-from aegisflow.execution.task_source import _snapshot, load_task_source, tree_sha
+from aegisflow.execution.task_source import _snapshot, load_task_source, queue_task_graph, tree_sha
 from aegisflow.library import packages, use
 from aegisflow.library.serve import StageLibrary
 from aegisflow.orchestration.commit import LeaseLost
@@ -51,6 +52,7 @@ from aegisflow.orchestration.registry import Registry
 from aegisflow.quality.errors import ReportRejected
 from aegisflow.quality.repro import refactor_patch_problem, repro_patch_unchanged
 from aegisflow.quality.scripts import load_scripts
+from aegisflow.runtime.code_graph import query_many
 from aegisflow.runtime.diff import DiffRejected, WorkDiff
 from aegisflow.runtime.docker import Docker
 from aegisflow.runtime.manifests import read as read_manifests
@@ -83,6 +85,7 @@ class RoutedAdapter:
         window_tokens: int = 200_000,
         repro=confirm_repro,
         library: StageLibrary | None = None,
+        code_map_query: Callable = query_many,
     ):
         self.engine, self.settings, self.registry, self.config = engine, settings, registry, config
         self.store = store
@@ -93,6 +96,7 @@ class RoutedAdapter:
         self.skill_roots = skill_roots
         self.library = library
         self.repro = repro
+        self.code_map_query = code_map_query
         self._selected = local()
 
     def with_settings(self, settings: Settings):
@@ -114,7 +118,7 @@ class RoutedAdapter:
         if self.settings.execution == "simulated":
             return "simulated", None, frozenset()
         stage = self.registry.stages[stage_input.stage_id]
-        outputs = adapter_outputs(stage, stage_input.workflow)
+        outputs = adapter_outputs(stage, stage_input.workflow, stage_input.design_choice)
         with self.engine.connect() as conn:
             clone = find_clone(conn, stage_input.project_id, stage_input.request_id, self.settings.data_dir)
         generated = stage.kind == "deterministic" and bool(outputs & {"plan", "diff"})
@@ -228,6 +232,12 @@ class RoutedAdapter:
                 if stage_input.task_key
                 else None
             )
+            if (
+                source is not None
+                and outputs & {"diff", "repro"}
+                and source.start_sha != stage_input.base_sha
+            ):
+                queue_task_graph(self.engine, stage_input, source.start_sha, clone)
             review = (
                 load_review_source(self.engine, self.store, clone=clone, stage_input=stage_input)
                 if stage_input.task_key is None and "review" in adapter_outputs(stage, stage_input.workflow)
@@ -250,6 +260,12 @@ class RoutedAdapter:
                 library=self.library,
                 writable_files=prototype_files,
                 notes=plan_names.lines() if plan_names is not None else (),
+                code_map_prompt=self.settings.code_map_prompt == "on",
+                code_map_budget=self.settings.code_map_prompt_tokens,
+                code_map_data_dir=self.settings.data_dir,
+                code_map_install=getattr(getattr(self.system_stages, "docker", None), "install_id", None),
+                code_map_stop=stop,
+                code_map_query=self.code_map_query,
             )
         except StageBlocked as error:
             return StageResult(
@@ -328,6 +344,21 @@ class RoutedAdapter:
                     )
 
             def submission_check(name: str, draft: object) -> None:
+                if name == "system_design" or name == "plan" and "system_design" in stage_input.artifacts:
+                    facts = build_facts(
+                        name,
+                        draft,
+                        stage_input=stage_input,
+                        acceptance=context.acceptance,
+                        config=self.config,
+                        registry=self.registry,
+                        stack=context.pack.stack,
+                        repo_skills=repo_skills(context.tree).items,
+                        cli=stage_input.cli or context.manifest.cli or "claude",
+                        tree=context.tree,
+                        library=self.library.content if self.library is not None else None,
+                    )
+                    check_draft(name, json.dumps(draft, ensure_ascii=False), facts)
                 if plan_names is not None:
                     plan_names.check(name, draft)
                 if enforce_packages and active_snapshot is not None:
@@ -459,8 +490,10 @@ class RoutedAdapter:
                             config=self.config,
                             registry=self.registry,
                             stack=context.pack.stack,
+                            tree=context.tree,
                             repo_skills=repository_skills,
                             cli=context.manifest.cli or "claude",
+                            library=self.library.content if self.library is not None else None,
                             work_diff=work,
                             baseline_digest=(
                                 data.artifacts["baseline"].sha256 if "baseline" in data.artifacts else None
@@ -477,7 +510,22 @@ class RoutedAdapter:
                 except packages.PackageRejected as error:
                     cause = LastError(code=error.code, items=error.paths)
                     raise
-                except (DiffRejected, OutputRejected):
+                except OutputRejected as error:
+                    problem = None
+                    if kind in ("system_design", "system_design_review") or (
+                        kind == "plan" and "system_design" in stage_input.artifacts
+                    ):
+                        problem = error.problems[0] if error.problems else None
+                        cause = LastError(
+                            code=problem.code if problem else "artifact_invalid",
+                            items=(f"{kind}.{problem.path}"[:200],)
+                            if problem
+                            else ((kind[:200],) if kind else ()),
+                        )
+                    else:
+                        cause = LastError(code="artifact_invalid", items=(kind[:200],) if kind else ())
+                    raise ArtifactError(problem.code if problem else "artifact_invalid") from None
+                except DiffRejected:
                     cause = LastError(code="artifact_invalid", items=(kind[:200],) if kind else ())
                     raise ArtifactError("artifact_invalid") from None
                 for kind, content in completed.items():
@@ -512,6 +560,7 @@ class RoutedAdapter:
                 outputs=lambda _: OutputBox(context.submit, submission_check),
                 on_outputs=on_outputs,
                 unfinished=unfinished,
+                **({"code_map": context.code_map} if context.code_map is not None else {}),
             )
             try:
                 result = adapter.run(stage_input, output_dir, stop)

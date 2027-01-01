@@ -11,6 +11,7 @@ import { agentManagementApi } from "./agent-management-client";
 import { accountsApi } from "./accounts-client";
 import { assignmentsApi } from "./assignments-client";
 import type {
+  BlockedReason,
   CommandResult,
   DecisionInput,
   NewRequest,
@@ -51,8 +52,16 @@ const result = (payload: Record<string, unknown>): CommandResult<unknown> => {
       return { kind: "recorded", value: payload.value };
     case "pending":
       return { kind: "pending", statusUrl: translateStatus(String(payload.status_url ?? ""), payload) };
-    case "conflict":
-      return { kind: "conflict", code: String(payload.code ?? "conflict") };
+    case "conflict": {
+      const value = jsonObject(payload.value);
+      return {
+        kind: "conflict",
+        code: String(payload.code ?? "conflict"),
+        ...(typeof value?.projectId === "string" && typeof value.projectName === "string"
+          ? { project: { projectId: value.projectId, projectName: value.projectName } }
+          : {}),
+      };
+    }
     case "stale":
       return { kind: "stale", currentRevision: Number(payload.current_revision) };
     case "precondition_required":
@@ -212,7 +221,44 @@ export function createApiClient(options: Options): StudioClient {
     if (![200, 201, 202, 409, 412, 428].includes(response.status)) unexpected(await json(response));
     const payload = jsonObject(await json(response));
     if (!payload) throw apiError("response_lost");
+    if (
+      response.status === 409 &&
+      typeof payload.code === "string" &&
+      ["snapshot_incompatible", "snapshot_missing", "snapshot_corrupt", "snapshot_invalid"].includes(
+        payload.code,
+      )
+    )
+      return { kind: "blocked", reasons: [payload.code as BlockedReason] };
     return result({ ...payload, projectId, ...context });
+  }
+  async function firstRun(): Promise<import("../studio-client").FirstRunView> {
+    const response = await request("/api/v1/first-run");
+    if (!response.ok) unexpected(await json(response));
+    return (await json(response)) as import("../studio-client").FirstRunView;
+  }
+  async function changeFirstRun(
+    input: import("../studio-client").FirstRunWrite,
+  ): Promise<import("../studio-client").FirstRunView> {
+    if (!options.online()) throw apiError("offline");
+    const tokenValue = await token();
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "Idempotency-Key": input.idempotencyKey,
+      "If-Match": input.etag,
+      "X-CSRF-Token": tokenValue,
+    };
+    const body = Object.fromEntries(
+      ["revision", "mode", "recoveryConfirmed", "skippedSteps", "closed"]
+        .filter((key) => (input as unknown as Record<string, unknown>)[key] !== undefined)
+        .map((key) => [key, (input as unknown as Record<string, unknown>)[key]]),
+    );
+    const response = await request("/api/v1/first-run", {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) unexpected(await json(response));
+    return (await json(response)) as import("../studio-client").FirstRunView;
   }
   const fetchSnapshot = async (projectId: string) => {
     const value = jsonObject(await read(`/api/v1/projects/${enc(projectId)}/snapshot`));
@@ -294,9 +340,30 @@ export function createApiClient(options: Options): StudioClient {
         repositoryId: input.repositoryId,
       }) as Promise<RepositoryResult>;
     },
+    async codeMapCommand(input) {
+      const path = `/api/v1/projects/${enc(input.projectId)}/repositories/${enc(input.repositoryId)}/code-map${input.enabled === undefined ? "/rebuild" : ""}`;
+      try {
+        return (await command(
+          input.projectId,
+          path,
+          input,
+          input.enabled === undefined ? ["revision"] : ["revision", "enabled"],
+          { repositoryId: input.repositoryId },
+        )) as RepositoryResult;
+      } catch (error) {
+        if (error instanceof Error && error.message === "owner_required")
+          return { kind: "blocked", reasons: ["owner_required"] };
+        throw error;
+      }
+    },
     async updateRepositoryProfile(input) {
       const path = `/api/v1/projects/${enc(input.projectId)}/repositories/${enc(input.repositoryId)}/profile`;
-      return command(input.projectId, path, input, ["revision", "profileRef"], {
+      const fields = [
+        "revision",
+        ...(input.profileRef === undefined ? [] : ["profileRef"]),
+        ...(input.defaultBranch === undefined ? [] : ["defaultBranch"]),
+      ];
+      return command(input.projectId, path, input, fields, {
         repositoryId: input.repositoryId,
       }) as Promise<RepositoryResult>;
     },
@@ -339,7 +406,17 @@ export function createApiClient(options: Options): StudioClient {
     throw apiError(response.kind === "conflict" ? response.code : "response_lost");
   }
   return {
+    async designDiagram(projectId, artifactId, kind, language) {
+      const response = await request(
+        `/api/v1/projects/${enc(projectId)}/artifacts/${enc(artifactId)}/diagrams/${kind}?language=${language}`,
+      );
+      if (!response.ok) throw apiError(stringField(await json(response), "code") ?? "diagram_failed");
+      return response.text();
+    },
+    firstRun,
+    changeFirstRun,
     ...repository,
+    createProject: (input, key) => recorded("/api/v1/projects", input, key),
     bootstrapTarget: (input) =>
       bootstrap("/api/v1/bootstrap/targets", input) as ReturnType<StudioClient["bootstrapTarget"]>,
     agreeBootstrap: (input, key) => recorded("/api/v1/bootstrap/intents", input, key),
@@ -347,7 +424,8 @@ export function createApiClient(options: Options): StudioClient {
       recorded(`/api/v1/bootstrap/intents/${enc(id)}/project`, input, key),
     bootstrapRepository: (id, input, key) =>
       recorded(`/api/v1/projects/${enc(id)}/bootstrap/repository`, input, key),
-    bootstrapScaffold: (id, key) => recorded(`/api/v1/projects/${enc(id)}/bootstrap/scaffold`, {}, key),
+    bootstrapScaffold: (id, input, key) =>
+      recorded(`/api/v1/projects/${enc(id)}/bootstrap/scaffold`, input, key),
     bootstrapIntent: (id) =>
       bootstrap(`/api/v1/bootstrap/intents/${enc(id)}`) as ReturnType<StudioClient["bootstrapIntent"]>,
     bootstrapTemplates: () =>
@@ -466,6 +544,35 @@ export function createApiClient(options: Options): StudioClient {
     async settings() {
       return (await read("/api/v1/settings", "owner_only")) as import("../studio-client").SettingsView;
     },
+    async diagnostics(lang) {
+      const value = await read(`/api/v1/diagnostics?${new URLSearchParams({ lang })}`, "owner_only");
+      const payload = jsonObject(value);
+      if (typeof payload?.text !== "string" || typeof payload.createdAt !== "string")
+        throw apiError("response_lost");
+      return { text: payload.text, createdAt: payload.createdAt };
+    },
+    async bootstrapTokenStatus() {
+      return (await read(
+        "/api/v1/bootstrap-token",
+        "owner_only",
+      )) as import("../studio-client").BootstrapTokenStatus;
+    },
+    async saveBootstrapToken(input, key, etag) {
+      const commandInput = { ...input, idempotencyKey: key, etag, projectId: "" };
+      const response = await command("", "/api/v1/bootstrap-token", commandInput, ["token", "revision"]);
+      if (response.kind !== "recorded" && response.kind !== "pending")
+        throw apiError(
+          response.kind === "blocked" ? (response.reasons[0] ?? "response_lost") : response.kind,
+        );
+    },
+    async removeBootstrapToken(revision, key, etag) {
+      const commandInput = { revision, idempotencyKey: key, etag, projectId: "" };
+      const response = await command("", "/api/v1/bootstrap-token/remove", commandInput, ["revision"]);
+      if (response.kind !== "recorded" && response.kind !== "pending")
+        throw apiError(
+          response.kind === "blocked" ? (response.reasons[0] ?? "response_lost") : response.kind,
+        );
+    },
     async passwordLogin() {
       const response = await request("/api/v1/password-login");
       if (!response.ok) unexpected(await json(response));
@@ -515,11 +622,45 @@ export function createApiClient(options: Options): StudioClient {
         "",
         `/api/v1/settings/${input.key}${reset ? "/default" : ""}`,
         { ...input, projectId: "" },
-        reset ? ["revision"] : ["value", "revision"],
+        reset ? ["revision"] : ["value", "revision", "realExecutionConfirmed"],
       ) as Promise<CommandResult<{ revision: number }>>;
     },
     async runtime() {
       return (await read("/api/v1/runtime")) as import("../studio-client").RuntimeView;
+    },
+    async runtimeProfile(profileId, enabled, input, key) {
+      const result = await command(
+        "",
+        `/api/v1/runtime/profiles/${enc(profileId)}/${enabled ? "enable" : "disable"}`,
+        {
+          ...input,
+          idempotencyKey: key,
+          projectId: "",
+        },
+        enabled ? ["revision", "acceptTerms", "acceptExceptions"] : ["revision"],
+      );
+      if (result.kind === "recorded") return;
+      if (result.kind === "blocked") throw apiError(result.reasons[0] ?? "profile_not_certified");
+      if (result.kind === "conflict") throw apiError(result.code);
+      if (result.kind === "stale") throw apiError("stale");
+      if (result.kind === "precondition_required") throw apiError("precondition_required");
+      throw apiError("response_lost");
+    },
+    async systemCertify(cli, key) {
+      const response = await request("/api/v1/system/certify", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": key,
+          "X-CSRF-Token": await token(),
+        },
+        body: JSON.stringify({ cli }),
+      });
+      if (!response.ok) unexpected(await json(response));
+      return (await json(response)) as { commandId: string };
+    },
+    async systemCommand(id) {
+      return (await read(`/api/v1/system/commands/${enc(id)}`)) as import("../system").Command;
     },
     async audit(projectId, query) {
       const params = new URLSearchParams();
@@ -705,6 +846,14 @@ export function createApiClient(options: Options): StudioClient {
         ["revision", "reason"],
       );
     },
+    async recordCurrentState(input) {
+      return command(
+        input.projectId,
+        `/api/v1/projects/${enc(input.projectId)}/requests/current-state`,
+        input,
+        [],
+      ) as Promise<CommandResult<{ key: string }>>;
+    },
     async createRequest(input: NewRequest & WriteKey) {
       return command(input.projectId, `/api/v1/projects/${enc(input.projectId)}/requests`, input, [
         "title",
@@ -714,14 +863,33 @@ export function createApiClient(options: Options): StudioClient {
         "touchesBackend",
         "hasApprovedBaseline",
         "draft",
+        "designChoice",
       ]) as Promise<CommandResult<{ key: string }>>;
+    },
+    async recreateWithLibrary(input) {
+      return command(
+        input.projectId,
+        `/api/v1/projects/${enc(input.projectId)}/requests/${enc(input.requestId)}/recreate-library`,
+        input,
+        ["revision"],
+      ) as Promise<CommandResult<{ key: string }>>;
     },
     async decide(input: DecisionInput) {
       return command(
         input.projectId,
         `/api/v1/projects/${enc(input.projectId)}/requests/${enc(input.requestId)}/approvals`,
         input,
-        ["gateRunId", "gate", "revision", "digest", "decision", "comment"],
+        [
+          "gateRunId",
+          "gate",
+          "revision",
+          "digest",
+          "decision",
+          "comment",
+          "revise",
+          "outsideStackChoice",
+          "stackReplacement",
+        ],
       ) as Promise<CommandResult<{ decisionId: string }>>;
     },
     async closePr(input, reason) {
@@ -768,7 +936,10 @@ type Check<T extends true> = T;
 type SnapshotKeys = Check<EqualKeys<Omit<StudioSnapshot, "notice">, ApiSnapshot>>;
 type RequestKeys = Check<
   EqualKeys<
-    Omit<StudioSnapshot["requests"][number], "fixtureLimitTokens" | "fixtureLimitMinutes">,
+    Omit<
+      StudioSnapshot["requests"][number],
+      "fixtureLimitTokens" | "fixtureLimitMinutes" | "fixtureCurrentState"
+    >,
     ApiSnapshot["requests"][number]
   >
 >;

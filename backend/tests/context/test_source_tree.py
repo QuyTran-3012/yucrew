@@ -3,6 +3,39 @@ import pytest
 from aegisflow.context.source_tree import SourceRejected, SourceTree, is_protected
 
 
+def test_git_read_stops_when_stage_is_cancelled(tmp_path, monkeypatch):
+    from aegisflow.context import source_tree
+
+    processes = []
+
+    class Process:
+        def __enter__(self):
+            processes.append(self)
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def kill(self):
+            self.killed = True
+
+        def communicate(self):
+            return b"", b""
+
+    monkeypatch.setattr(source_tree.subprocess, "Popen", lambda *args, **kwargs: Process())
+    with pytest.raises(SourceRejected, match="git_failed"):
+        SourceTree(tmp_path, "a" * 40, stop=lambda: True).paths()
+    assert processes[0].killed
+
+
+def test_git_batch_succeeds_with_stop_callback(repo):
+    root, _, commit = repo
+    sha = commit({"src/a.py": b"print(1)\n"})
+    tree = SourceTree(root, sha, stop=lambda: False)
+    values, refused = tree.read_many(("src/a.py",))
+    assert values == {"src/a.py": b"print(1)\n"} and not refused
+
+
 def test_revision_and_rejections(repo):
     root, _, commit = repo
     sha = commit({"a.txt": b"old", "binary": b"a\0b", "large": b"12345"})

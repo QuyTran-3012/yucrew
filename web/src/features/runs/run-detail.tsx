@@ -26,6 +26,8 @@ import { attemptHref, attemptReference, stageAnchor, stageHref } from "./trace-r
 import type { ManagerWork } from "@/lib/manager-work";
 import { TestReport } from "./test-report";
 import { DeliveryCard } from "./delivery-card";
+import { DesignReviewView } from "@/features/system-design/design-review";
+import { SkillsDropped } from "@/features/system-design/skills-dropped";
 import { agentVersionReasons } from "@/features/requests/agent-version-reasons";
 
 type Advance = Versioned & { requestId: string };
@@ -75,6 +77,7 @@ function Trace({ request, snapshot }: { request: RequestView; snapshot: StudioSn
   }
   const [deliveryFailed, setDeliveryFailed] = useState(false);
   const [testsFailed, setTestsFailed] = useState(false);
+  const [questionInImpact, setQuestionInImpact] = useState(false);
   const [tabRequest, setTabRequest] = useState<{ tab: string; serial: number }>();
   const [stageRequest, setStageRequest] = useState<{ taskKey: string | null; serial: number }>();
   const [selected, setSelected] = useState<string | null>(null);
@@ -202,6 +205,17 @@ function Trace({ request, snapshot }: { request: RequestView; snapshot: StudioSn
   }
   const step = stepProgress(request);
   const question = work?.question ?? null;
+  const designArtifact = snapshot.artifacts.findLast(
+    (a) => a.data.request_id === request.data.request_id && a.content.kind === "system_design",
+  );
+  const design = designArtifact?.content;
+  const review = snapshot.artifacts.findLast(
+    (a) =>
+      a.data.request_id === request.data.request_id &&
+      a.content.kind === "system_design_review" &&
+      a.content.value.design_digest === designArtifact?.data.sha256,
+  )?.content;
+  const skills = request.plans.at(-1)?.data.tasks.flatMap((task) => task.skills) ?? [];
   return (
     <div className="space-y-6">
       <header className="pr-shell-controls space-y-3">
@@ -216,6 +230,16 @@ function Trace({ request, snapshot }: { request: RequestView; snapshot: StudioSn
           {request.data.key} · {request.title}
         </h1>
       </header>
+      {design?.kind === "system_design" &&
+        (review?.kind === "system_design_review" || request.designReview.state === "unreviewed") && (
+          <DesignReviewView
+            locale={locale}
+            design={design.value}
+            review={review?.kind === "system_design_review" ? review.value : null}
+            repairRoundExhausted={request.designReview.leftAfterRepair}
+          />
+        )}
+      <SkillsDropped locale={locale} skills={skills} />
       {(request.data.status === "failed" || request.data.status === "blocked") && failedAttempt && (
         <p>
           <button
@@ -365,7 +389,7 @@ function Trace({ request, snapshot }: { request: RequestView; snapshot: StudioSn
             <p className="mt-2 text-sm">{t(agentVersionReasons[request.blockedReason])}</p>
           )}
       </section>
-      {question && (
+      {question && !questionInImpact && (
         <QuestionCard
           key={question.id}
           question={question}
@@ -374,6 +398,17 @@ function Trace({ request, snapshot }: { request: RequestView; snapshot: StudioSn
           sendAnswer={writable ? client?.answerManagerQuestion : undefined}
           refreshQuestion={refreshQuestion}
         />
+      )}
+      {question && questionInImpact && (
+        <Button
+          variant="outline"
+          className="h-auto max-w-full whitespace-normal py-2 text-left"
+          onClick={() => setTabRequest((old) => ({ tab: "result", serial: (old?.serial ?? 0) + 1 }))}
+        >
+          {locale === "vi"
+            ? "Xem câu hỏi của Manager trong phần ảnh hưởng"
+            : "See the Manager's question in Impact"}
+        </Button>
       )}
       {managerError?.projectId === projectId && managerError.requestId === request.data.request_id && (
         <div role="status" className="rounded-lg border border-border p-4 space-y-2">
@@ -460,6 +495,24 @@ function Trace({ request, snapshot }: { request: RequestView; snapshot: StudioSn
                   revision={request.revision}
                   status={request.data.status}
                   onAttention={setTestsFailed}
+                  questionTaskKey={question?.taskKey}
+                  questionAnswered={!!question?.answered}
+                  onQuestionInImpact={setQuestionInImpact}
+                  question={
+                    question && questionInImpact ? (
+                      <QuestionCard
+                        heading="h4"
+                        key={question.id}
+                        question={question}
+                        projectId={projectId}
+                        requestId={request.data.request_id}
+                        sendAnswer={writable ? client?.answerManagerQuestion : undefined}
+                        refreshQuestion={refreshQuestion}
+                      />
+                    ) : question ? (
+                      true
+                    ) : undefined
+                  }
                 />
               </>
             ),

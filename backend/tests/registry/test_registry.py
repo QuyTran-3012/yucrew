@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parents[3]
 STAGES = {
     "context_pack",
     "intake",
+    "system_design",
+    "system_design_review",
     "plan",
     "scaffold_plan",
     "gate_plan",
@@ -51,6 +53,7 @@ def test_exact_stages_and_workflows(registry):
         "refactor",
         "ui-feature",
         "scaffold",
+        "scaffold-design",
     }
 
 
@@ -138,7 +141,7 @@ def edit(root, filename, old, new):
         ("stages.yaml", "    label: Ngữ cảnh", "    label: Ngữ cảnh\n    label: Trùng", "duplicate_key"),
         (
             "feature.yaml",
-            "planning: [context_pack, intake, plan, gate_plan]",
+            "planning: [context_pack, intake, system_design, system_design_review, plan, gate_plan]",
             "planning: [absent]",
             "unknown_stage",
         ),
@@ -296,8 +299,8 @@ def test_stage_contract_errors(copied, old, new, code):
         ("request.touches_ui", "request.arbitrary", "invalid_contract"),
         ("per_task: [implement, verify]", "per_task: [verify, implement]", "missing_input_source"),
         (
-            "planning: [context_pack, intake, plan, gate_plan]",
-            "planning: [context_pack, plan, gate_plan]",
+            "planning: [context_pack, intake, system_design, system_design_review, plan, gate_plan]",
+            "planning: [context_pack, system_design, system_design_review, plan, gate_plan]",
             "missing_input_source",
         ),
         ("max_extra_attempts_per_request: 4", "max_extra_attempts_per_request: true", "invalid_contract"),
@@ -342,16 +345,23 @@ def test_scaffold_keeps_every_gate_of_small_change(registry):
         ]
 
 
-def test_only_scaffold_is_generated_and_no_model_writes_it(registry):
+def test_generated_workflows_limit_model_authorship(registry):
     from aegisflow.orchestration.registry import workflow_outputs
 
-    assert [name for name, item in registry.workflows.items() if item.generated] == ["scaffold"]
+    assert [name for name, item in registry.workflows.items() if item.generated] == [
+        "scaffold",
+        "scaffold-design",
+    ]
     for name, workflow in registry.workflows.items():
         for stage_id in (*workflow.planning, *workflow.after_plan, *workflow.per_task):
             stage = registry.stages[stage_id]
             for output in workflow_outputs(stage, name):
                 if output.name in GENERATED_OUTPUTS:
-                    expected = ("deterministic", "worker") if name == "scaffold" else ("llm", "llm")
+                    expected = (
+                        ("deterministic", "worker")
+                        if workflow.generated and not (name == "scaffold-design" and stage_id == "intake")
+                        else ("llm", "llm")
+                    )
                     assert (stage.kind, output.owner) == expected
 
 
@@ -360,7 +370,12 @@ def test_only_scaffold_is_generated_and_no_model_writes_it(registry):
     [
         # Bước sinh mã không vào được workflow thường, model không vào được scaffold.
         ("feature.yaml", "per_task: [implement,", "per_task: [scaffold_code,", "invalid_contract"),
-        ("feature.yaml", "intake, plan,", "intake, scaffold_plan,", "invalid_contract"),
+        (
+            "feature.yaml",
+            "system_design_review, plan,",
+            "system_design_review, scaffold_plan,",
+            "invalid_contract",
+        ),
         ("scaffold.yaml", "per_task: [scaffold_code,", "per_task: [implement,", "invalid_contract"),
         ("scaffold.yaml", "generated: true", "generated: false", "invalid_contract"),
         ("small-change.yaml", "budget:", "generated: true\nbudget:", "invalid_contract"),
@@ -600,3 +615,125 @@ def test_cli_rejects_legacy_fallback():
 
     with pytest.raises(ValidationError):
         Cli.model_validate({"default": "claude", "fallback": ["codex"]})
+
+
+@pytest.mark.parametrize("workflow", ["feature", "ui-feature", "refactor"])
+def test_system_design_planning_condition(registry, workflow):
+    def resolved(scope):
+        flags = RequestFlags(
+            touches_ui=True,
+            touches_backend=True,
+            has_approved_baseline=False,
+            design_choice="auto",
+            design=scope,
+        )
+        return registry.resolve(workflow, flags)
+
+    for scope, skipped in [("none", True), ("delta", False), ("full", False)]:
+        stages = resolved(scope)
+        ids = [stage.stage_id for stage in stages]
+        assert ids.index("intake") + 1 == ids.index("system_design")
+        assert ids.index("system_design") < ids.index("system_design_review") < ids.index("plan")
+        stage = stages[ids.index("system_design")]
+        assert stage.skipped is skipped
+        assert stage.reason == ("condition false: request.needs_system_design" if skipped else None)
+    assert registry.condition("request.needs_system_design", workflow, BACKEND) is None
+
+
+@pytest.mark.parametrize("workflow", ["feature", "ui-feature", "refactor"])
+@pytest.mark.parametrize(
+    ("scope", "large", "review_skipped"),
+    [("full", False, False), ("delta", True, False), ("delta", False, True), ("none", True, True)],
+)
+def test_system_design_review_resolves_after_design_with_exact_condition_reason(
+    registry, workflow, scope, large, review_skipped
+):
+    flags = RequestFlags(
+        touches_ui=True,
+        touches_backend=True,
+        has_approved_baseline=False,
+        design_choice="auto",
+        design=scope,
+        design_large=large,
+    )
+    stages = registry.resolve(workflow, flags)
+    ids = [stage.stage_id for stage in stages]
+    assert ids.index("system_design_review") == ids.index("system_design") + 1
+    assert ids.index("system_design_review") < ids.index("plan")
+    review = stages[ids.index("system_design_review")]
+    assert review.skipped is review_skipped
+    assert review.reason == ("condition false: request.needs_design_review" if review_skipped else None)
+
+
+@pytest.mark.parametrize("workflow", ["feature", "ui-feature", "refactor"])
+def test_design_review_is_absent_until_design_choice_is_resolved(registry, workflow):
+    flags = RequestFlags(touches_ui=True, touches_backend=True, has_approved_baseline=False)
+    ids = [stage.stage_id for stage in registry.resolve(workflow, flags)]
+    assert "system_design" not in ids
+    assert "system_design_review" not in ids
+
+
+@pytest.mark.parametrize("workflow", ["bugfix", "small-change", "scaffold"])
+def test_system_design_absent_from_other_workflows(registry, workflow):
+    assert "system_design" not in registry.workflows[workflow].planning
+
+
+@pytest.mark.parametrize("workflow", ["feature", "ui-feature", "refactor"])
+def test_legacy_and_new_planning_indices(registry, workflow):
+    legacy = RequestFlags(touches_ui=True, touches_backend=True, has_approved_baseline=False)
+    assert "system_design" not in [stage.stage_id for stage in registry.resolve(workflow, legacy)]
+    old_steps = registry.expand(workflow, legacy, {"first": ()})
+    assert [step.stage_id for step in old_steps[:4]] == ["context_pack", "intake", "plan", "gate_plan"]
+    for scope in (None, "none", "delta", "full"):
+        flags = legacy.model_copy(update={"design_choice": "skip", "design": scope})
+        steps = registry.expand(workflow, flags, {"first": ()})
+        assert [step.stage_id for step in steps[:6]] == [
+            "context_pack",
+            "intake",
+            "system_design",
+            "system_design_review",
+            "plan",
+            "gate_plan",
+        ]
+        assert steps[2].skipped is (scope == "none")
+        assert steps[3].skipped is (scope in ("none", "delta"))
+        assert [(step.stage_id, step.task_key) for step in old_steps] == [
+            (step.stage_id, step.task_key)
+            for step in steps
+            if step.stage_id not in ("system_design", "system_design_review")
+        ]
+
+
+def test_system_design_contract_is_read_only(registry):
+    stage = registry.stages["system_design"]
+    assert (stage.kind, stage.scope, stage.write_mode) == ("llm", Scope.REQUEST, "read_only")
+    assert set(stage.inputs) == {"request", "context_pack", "requirements", "acceptance", "repo_base"}
+    assert set(stage.optional_inputs) == {"feedback", "approved_system_design"}
+    assert [(output.name, output.classification, output.owner) for output in stage.outputs] == [
+        ("system_design", "structured", "llm")
+    ]
+    assert stage.budget is not None and stage.budget.max_tokens and stage.budget.max_minutes
+
+
+def test_scaffold_design_generated_outputs_are_confined(registry):
+    from aegisflow.orchestration.registry import workflow_outputs
+
+    workflow = registry.workflows["scaffold-design"]
+    assert workflow.generated
+    assert workflow.planning == (
+        "context_pack",
+        "intake",
+        "system_design",
+        "system_design_review",
+        "scaffold_plan",
+        "gate_plan",
+    )
+    assert {o.name for o in workflow_outputs(registry.stages["scaffold_plan"], workflow.name)} == {
+        "plan",
+        "plan_md",
+    }
+    assert {o.name for o in workflow_outputs(registry.stages["intake"], workflow.name)} == {
+        "requirements",
+        "acceptance",
+        "intake_facts",
+    }

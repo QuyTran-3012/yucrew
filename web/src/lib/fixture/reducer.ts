@@ -21,12 +21,18 @@ import { finishStage, goTo, touch } from "./progression";
 import { enterStage, systemRecord, type Context } from "./stage-entry";
 import { canonical, etag, receiptsOf, type AnyResult, type FixtureSnapshot } from "./state";
 type Meta = Context;
-export type CreateAction = Meta & { operation: "create"; input: NewRequest & WriteKey };
+export type CreateAction = Meta & {
+  operation: "create";
+  input: NewRequest & WriteKey;
+  recordCurrentState?: boolean;
+  currentState?: import("../studio-client").RequestView["fixtureCurrentState"];
+};
 export type DecideAction = Meta & { operation: "decide"; input: DecisionInput };
 export type OtherAction = Meta &
   (
     | { operation: "open-design-thread"; input: import("../studio-client").OpenDesignThreadInput }
     | { operation: "close-design-thread"; input: import("../studio-client").CloseDesignThreadInput }
+    | { operation: "recreate-library"; input: Versioned & { requestId: string } }
     | { operation: "close-pr"; input: Omit<DecisionInput, "decision"> & { gate: "pr" }; reason: string }
     | {
         operation: "control";
@@ -55,7 +61,16 @@ export function reduce(s: StudioSnapshot, a: Action): Reduced<AnyResult> {
   const blocked = (...reasons: import("../studio-client").BlockedReason[]) =>
     unchanged({ kind: "blocked", reasons });
   if (a.input.projectId !== s.projectId || a.actor !== "owner") return blocked("project_unavailable");
-  const body = canonical(a.operation === "close-pr" ? { input: a.input, reason: a.reason } : a.input);
+  const body = canonical(
+    a.operation === "close-pr"
+      ? { input: a.input, reason: a.reason }
+      : a.operation === "create" && a.recordCurrentState
+        ? {
+            resource: "requests/current-state",
+            input: { projectId: a.input.projectId, idempotencyKey: a.input.idempotencyKey },
+          }
+        : a.input,
+  );
   const receipt = receiptsOf(s).find((r) => r.operation === a.operation && r.key === a.input.idempotencyKey);
   if (receipt)
     return unchanged(
@@ -97,7 +112,7 @@ export function reduce(s: StudioSnapshot, a: Action): Reduced<AnyResult> {
     if (!isWorkflow(a.input.workflow)) return blocked("unknown_workflow");
     if (!isRequestable(a.input.workflow)) return blocked("workflow_not_allowed");
     if (a.input.workflow === "ui-feature" && !a.input.touchesUi) return blocked("missing_ui_task");
-    const request = createSimulatedRequest(next, a.input, a);
+    const request = createSimulatedRequest(next, a.input, a, undefined, undefined, a.currentState);
     return record({ key: request.data.key });
   }
   if (a.operation === "resolve-reservation") {
@@ -199,6 +214,28 @@ export function reduce(s: StudioSnapshot, a: Action): Reduced<AnyResult> {
   ) {
     return unchanged({ kind: "stale", currentRevision: target.revision });
   }
+  if (a.operation === "recreate-library") {
+    if (!r.canImportLibrary) return blocked("library_import_unavailable");
+    if (r.data.status !== "cancelled" || r.outsideStackChoice?.choice !== "wait")
+      return blocked("not_applicable");
+    if (r.outsideStackChoice.recreated_key) return blocked("not_applicable");
+    const recreated = createSimulatedRequest(
+      next,
+      {
+        title: r.title,
+        description: r.description ?? undefined,
+        workflow: r.workflow,
+        touchesUi: r.flags.touches_ui,
+        touchesBackend: r.flags.touches_backend ?? undefined,
+        hasApprovedBaseline: r.flags.has_approved_baseline ?? undefined,
+        designChoice: "always",
+      },
+      a,
+    );
+    r.outsideStackChoice.recreated_key = recreated.data.key;
+    touch(r, a.at);
+    return record({ key: recreated.data.key });
+  }
   if (a.operation === "raise-budget") {
     const fund = fixtureBudget(next, r.data.request_id, a.at).funds.find((f) => f.scope === "request")!;
     const tokens = a.input.limitTokens;
@@ -227,7 +264,20 @@ export function reduce(s: StudioSnapshot, a: Action): Reduced<AnyResult> {
     if (!gate) return blocked("project_unavailable");
     if (r.data.status === "paused" || r.data.status === "cancelled" || r.data.status === "merged")
       return blocked("not_applicable");
-    if (a.input.decision === "request_changes" && !a.input.comment?.trim())
+    if (
+      gate.gate === "plan" &&
+      gate.outsideStacks?.length &&
+      a.input.decision === "approve" &&
+      !a.input.outsideStackChoice
+    )
+      return blocked("outside_stack_choice_required");
+    if (a.input.outsideStackChoice && (gate.gate !== "plan" || !gate.outsideStacks?.length))
+      return blocked("not_applicable");
+    if (a.input.outsideStackChoice === "wait" && !gate.canImportLibrary)
+      return blocked("library_import_unavailable");
+    if (a.input.outsideStackChoice === "change" && !a.input.stackReplacement?.trim())
+      return blocked("stack_replacement_required");
+    if (a.input.decision === "request_changes" && !a.input.outsideStackChoice && !a.input.comment?.trim())
       return blocked("comment_required");
     const reasons = a.input.decision === "approve" ? approvalBlockers(next, r, gate) : [];
     if (

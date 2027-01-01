@@ -62,6 +62,9 @@ class Settings(Contract):
     bind_port: Annotated[int, Field(ge=1, le=65535)] = 8100
     key_file: Path | None = None
     library_tools: Path | None = None
+    graph_image: str | None = None
+    diagram_image: str | None = None
+    impact_check: bool = True
     claude_path: Path | None = None
     gitleaks_path: Path | None = None
     semgrep_venv: Path | None = None
@@ -78,7 +81,12 @@ class Settings(Contract):
     previews: Literal["off", "on"] = "on"
     dependencies: Literal["off", "on"] = "off"
     knowledge: Literal["off", "on"] = "off"
+    code_map_prompt: Literal["off", "on"] = "off"
+    code_map_prompt_tokens: Annotated[int, Field(ge=1, le=1500)] = 1500
     library: Literal["off", "bundled"] = "off"
+    library_content_import: Literal["off", "on"] = Field(
+        default="off", description="Khả năng nhập nội dung Library của bản cài, do người vận hành xác nhận."
+    )
     preview_install_id: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$")
     claude_account: str | None = None
     claude_model_cheap: str = "claude-haiku-5-5"
@@ -172,6 +180,7 @@ class Settings(Contract):
     @field_validator(
         "key_file",
         "library_tools",
+        "diagram_image",
         "claude_path",
         "gitleaks_path",
         "semgrep_venv",
@@ -191,6 +200,11 @@ class Settings(Contract):
     @classmethod
     def empty_is_none(cls, value: object) -> object:
         return None if value == "" else value
+
+    @field_validator("diagram_image")
+    @classmethod
+    def diagram_unavailable(cls, value: str | None) -> str | None:
+        return None if value == "unavailable" else value
 
     @field_validator("gitleaks_path", "semgrep_venv", "library_tools")
     @classmethod

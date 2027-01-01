@@ -23,6 +23,7 @@ import { RequestPlan } from "./request-plan";
 import { CommandResultMessage } from "./command-result";
 import type { MessageKey } from "@/lib/i18n/en";
 import { agentVersionReasons } from "./agent-version-reasons";
+import { LibraryRestart } from "@/features/system-design/library-restart";
 import { BaseCommit } from "./base-commit";
 
 const reasonKeys: Record<string, MessageKey> = {
@@ -165,6 +166,7 @@ function Detail({ request, snapshot }: { request: RequestView; snapshot: StudioS
   }
   return (
     <div className="space-y-6">
+      <LibraryRestart request={request} />
       <header className="pr-shell-controls space-y-2">
         <Link
           className="inline-flex items-center gap-1 text-sm text-muted-foreground no-underline hover:text-link"

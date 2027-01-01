@@ -1,4 +1,6 @@
-from datetime import timedelta
+import json
+import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -6,7 +8,7 @@ import pytest
 from sqlalchemy import func, insert, select, update
 
 from aegisflow.db import tables as t
-from aegisflow.runtime.cleanup import disk_low, sweep_runtime
+from aegisflow.runtime.cleanup import _sweep_role_only, disk_low, sweep_runtime
 from aegisflow.runtime.docker import Docker, DockerError
 from aegisflow.runtime.observe import retry_unknown
 from tests.orchestration.conftest import *  # noqa: F403
@@ -23,6 +25,42 @@ def test_disk_threshold_and_unreadable_path(tmp_path: Path):
         raise OSError
 
     assert disk_low(tmp_path, free=broken)
+
+
+def test_role_only_sweep_removes_only_old_stopped_owned_helpers():
+    from types import SimpleNamespace
+    from typing import cast
+
+    now = datetime.now(UTC)
+    states = {
+        "old": (now - timedelta(hours=2), "created"),
+        "young": (now - timedelta(minutes=20), "exited"),
+        "running": (now - timedelta(hours=2), "running"),
+    }
+
+    class FakeDocker:
+        install_id = "mine"
+        removed = []
+
+        def run(self, *args):
+            if args[0] == "ps":
+                assert "label=aegisflow.install=mine" in args
+                return SimpleNamespace(
+                    stdout=b"old\ttree-helper\t\t\nyoung\ttree-helper\t\t\nrunning\trelay\t\t\n"
+                )
+            if args[0] == "inspect":
+                created, status = states[args[1]]
+                return SimpleNamespace(
+                    stdout=json.dumps(
+                        [{"Created": created.isoformat(), "State": {"Status": status}}]
+                    ).encode()
+                )
+            self.removed.append(args[-1])
+            return SimpleNamespace(stdout=b"")
+
+    fake = FakeDocker()
+    _sweep_role_only(cast(Docker, fake), now, time.monotonic() + 2)
+    assert fake.removed == ["old"]
 
 
 def finished(engine, case, root, *, closed=True):

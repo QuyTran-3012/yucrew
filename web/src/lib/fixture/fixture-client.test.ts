@@ -2,6 +2,15 @@ import { expect, it } from "vitest";
 import { createHarness } from "./test-harness";
 import { studioClientContract } from "../studio-client.contract.test";
 studioClientContract(createHarness);
+it("replays a created project across tabs and rejects a changed command", async () => {
+  const h = createHarness();
+  const project = await h.client.createProject({ name: " Demo " }, "new-project");
+  expect(await h.secondTab().createProject({ name: " Demo " }, "new-project")).toEqual(project);
+  expect(await h.secondTab().listProjects()).toContainEqual({ projectId: project.projectId, name: "Demo" });
+  await expect(h.client.createProject({ name: "Other" }, "new-project")).rejects.toThrow(
+    "idempotency_conflict",
+  );
+});
 it("advances a preview by reads and returns its token once", async () => {
   const h = createHarness();
   const snapshot = await h.client.snapshot(h.projectId);
@@ -45,6 +54,72 @@ it("reports healthy fixture service", async () => {
     worker: "ok",
     servicePaused: false,
     lastSeenAt: null,
+  });
+});
+it("persists first-run choices and close state in fixture mode", async () => {
+  const h = createHarness();
+  const initial = await h.client.firstRun();
+  expect(initial.steps.map((step) => step.state)).toEqual([
+    "current",
+    "done",
+    "waiting",
+    "waiting",
+    "waiting",
+    "waiting",
+  ]);
+  const trial = await h.client.changeFirstRun({
+    revision: initial.revision,
+    etag: initial.etag,
+    idempotencyKey: "first-run-fixture",
+    mode: "trial",
+    recoveryConfirmed: true,
+  });
+  expect(trial.mode).toBe("trial");
+  expect(trial.recoveryReminder).toBe(false);
+  expect(trial.steps[3]?.reason).toBe("trial_mode");
+  expect(await h.secondTab().firstRun()).toEqual(trial);
+  const closed = await h.secondTab().changeFirstRun({
+    revision: trial.revision,
+    etag: trial.etag,
+    idempotencyKey: "first-run-fixture-close",
+    closed: true,
+  });
+  expect(closed.closed).toBe(true);
+});
+it("provides run mode requirement codes with values derived from fixture settings", async () => {
+  const { client } = createHarness();
+  const initial = await client.settings();
+  expect(initial.settingDetails?.execution?.requirements).toEqual([
+    { code: "cli_not_ready", met: true },
+    { code: "account_not_usable", met: true },
+  ]);
+  expect(initial.settingDetails?.github?.requirements).toEqual([
+    { code: "repository_token_missing", met: false },
+  ]);
+  expect(initial.settingDetails?.bootstrap?.requirements).toEqual([
+    { code: "bootstrap_requires_real_github", met: false },
+    { code: "creation_token_missing", met: false },
+  ]);
+  expect(initial.settingDetails?.merge?.requirements).toEqual([
+    { code: "merge_requires_real_github", met: false },
+    { code: "restore_not_rehearsed", met: false },
+  ]);
+  const github = await client.setting("github");
+  await client.changeSetting({
+    key: "github",
+    value: "real",
+    revision: github.revision,
+    etag: github.etag,
+    idempotencyKey: "fixture-real-github",
+  });
+  const enabled = await client.settings();
+  expect(enabled.settingDetails?.bootstrap?.requirements?.[0]).toEqual({
+    code: "bootstrap_requires_real_github",
+    met: true,
+  });
+  expect(enabled.settingDetails?.merge?.requirements?.[0]).toEqual({
+    code: "merge_requires_real_github",
+    met: true,
   });
 });
 it("resets corrupt, wrong-version and invalid-shape storage", async () => {
@@ -166,7 +241,7 @@ it("provides compiled, blocked, and unknown-token context with project isolation
     "project_unavailable",
   );
   expect(h.client.outputUrl(h.projectId, "run", 1, "digest")).toContain("/attempts/1/outputs/digest");
-  expect((await h.client.agents()).stages).toHaveLength(19);
+  expect((await h.client.agents()).stages).toHaveLength(21);
 });
 it("offers a sample skill and downloadable sample output", async () => {
   const h = createHarness();
@@ -258,4 +333,23 @@ it("applies the Library owner and unavailable switches through StudioClient", as
     kind: "unavailable",
     code: "library_unavailable",
   });
+});
+
+it("keeps confirmation evidence for real execution in demo data", async () => {
+  const { client } = createHarness();
+  const current = await client.setting("execution");
+  const input = {
+    key: "execution" as const,
+    value: "claude",
+    revision: current.revision,
+    etag: current.etag,
+  };
+  expect((await client.changeSetting({ ...input, idempotencyKey: "unconfirmed" })).kind).toBe("conflict");
+  expect(
+    (await client.changeSetting({ ...input, idempotencyKey: "confirmed", realExecutionConfirmed: true }))
+      .kind,
+  ).toBe("recorded");
+  const saved = await client.setting("execution");
+  expect(saved.changes?.[0]?.who).toBeTruthy();
+  expect(saved.changes?.[0]?.when).toBeTruthy();
 });

@@ -74,6 +74,14 @@ def _requests_and_tasks(conn: Connection, snapshot: dict[str, Any]) -> None:
                 touches_ui=item["flags"]["touches_ui"],
                 touches_backend=item["flags"]["touches_backend"],
                 has_approved_baseline=item["flags"]["has_approved_baseline"],
+                design_choice=item["flags"].get("design_choice"),
+                design_scope=item["flags"].get("design"),
+                intake_facts={"large": item["flags"]["design_large"]}
+                if item["flags"].get("design_large") is not None
+                else None,
+                design_review_state=item["designReview"]["state"]
+                if item["designReview"]["state"] != "not_needed"
+                else None,
                 draft=item["draft"],
                 status=data["status"],
                 previous_status=item["previousStatus"],

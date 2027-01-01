@@ -296,3 +296,30 @@ def test_task_key_is_unique_within_a_request_only(db, make_project, make_request
     db.execute(insert(tables.task).values(id="b", request_id=second, **values))
     with pytest.raises(IntegrityError), db.begin_nested():
         db.execute(insert(tables.task).values(id="c", request_id=first, **values))
+
+
+def test_system_design_migration_preserves_old_request(scratch):
+    from alembic import command
+    from sqlalchemy import text
+
+    from aegisflow.db.migrate import alembic_config, migrate
+
+    engine = scratch()
+    with engine.begin() as conn:
+        migrate(conn, "0044_code_map_settings")
+        conn.execute(text("INSERT INTO project (id, name) VALUES ('p', 'P')"))
+        conn.execute(
+            text(
+                "INSERT INTO request (project_id, id, key, title, workflow, status, cursor) "
+                "VALUES ('p', 'r', 'R', 'R', 'feature', 'planning', 1)"
+            )
+        )
+        migrate(conn)
+        row = conn.execute(
+            text("SELECT design_choice, design_scope, intake_facts, cursor FROM request WHERE id = 'r'")
+        ).one()
+        assert tuple(row) == (None, None, None, 1)
+        command.downgrade(alembic_config(conn), "0044_code_map_settings")
+        assert conn.scalar(text("SELECT cursor FROM request WHERE id = 'r'")) == 1
+        migrate(conn)
+        assert conn.scalar(text("SELECT design_choice FROM request WHERE id = 'r'")) is None

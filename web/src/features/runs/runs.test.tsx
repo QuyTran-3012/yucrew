@@ -920,3 +920,48 @@ it("explains an open Manager case while keeping owner controls", async () => {
   expect((await screen.findAllByText("The Manager is examining this failure.")).length).toBe(2);
   expect(screen.getAllByRole("button", { name: "Cancel request" }).length).toBeGreaterThan(0);
 });
+
+it("shows the matching outside-scope Manager question inside Impact and records an existing answer", async () => {
+  window.history.pushState(null, "", "/runs/REQ-078?project=fixture-workspace&tab=result");
+  const h = createHarness();
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RunDetail requestKey="REQ-078" />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  const impact = await screen.findByRole("region", { name: "Impact" });
+  expect(await within(impact).findByText("Outside approved files")).toBeVisible();
+  const option = await within(impact).findByRole("radio", { name: /Change the plan/ });
+  fireEvent.click(option);
+  fireEvent.click(within(impact).getByRole("button", { name: "Answer and continue" }));
+  expect(await within(impact).findByText("You chose:")).toBeVisible();
+  expect(within(impact).getByText("A new plan version will wait for approval.")).toBeVisible();
+});
+
+it.each([
+  ["en", "Not reviewed", "Skills left out"],
+  ["vi", "Chưa được rà", "Skill bị bỏ"],
+])("shows design review and omitted skills in %s", async (locale, review, skills) => {
+  const { designSample, droppedSkillsSample } = await import("@/features/system-design/sample");
+  const h = createHarness();
+  const snapshot = await h.client.snapshot(h.projectId);
+  const request = snapshot.requests.find((r) => r.data.key === "REQ-071")!;
+  request.designReview.state = "unreviewed";
+  const base = snapshot.artifacts.find((a) => a.data.request_id === request.data.request_id)!;
+  snapshot.artifacts.push({ ...base, content: { kind: "system_design", value: designSample } });
+  request.plans.at(-1)!.data.tasks[0].skills = droppedSkillsSample;
+  vi.spyOn(h.client, "snapshot").mockResolvedValue(snapshot);
+  localStorage.setItem("aegisflow.locale", locale);
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RunDetail requestKey="REQ-071" />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByText(review)).toBeVisible();
+  expect(screen.getByRole("heading", { name: skills })).toBeVisible();
+  expect(screen.getByText("shop-extra")).toBeVisible();
+});

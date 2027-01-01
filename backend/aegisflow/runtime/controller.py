@@ -42,6 +42,7 @@ class CliSession(Contract):
     prompt: Annotated[str, Field(repr=False)]
     output_tokens: Annotated[int, Field(gt=0)] | None = None
     model: str
+    effort: Literal["low", "medium", "high"] | None = None
     relay_url: str | None = None
     provider_origin: str | None = None
     api_path: str = "/v1"

@@ -28,6 +28,7 @@ _TOOLS = frozenset(
 _VALUES = frozenset(
     {
         "DATA_DIR",
+        "DIAGRAM_IMAGE",
         "EXECUTION",
         "GITHUB",
         "MERGE",

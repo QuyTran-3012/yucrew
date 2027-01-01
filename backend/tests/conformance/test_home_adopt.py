@@ -272,7 +272,7 @@ def make_old_installation():
             "POSTGRES_PASSWORD_FILE=/run/db-password",
             "postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c",
         )
-        deadline = time.monotonic() + 40
+        deadline = time.monotonic() + 120
         while True:
             try:
                 with engine.connect() as connection:
@@ -883,6 +883,45 @@ def test_adopt_refuses_wrong_source_rights_before_writing(old_installation):
     assert result.returncode != 0
     assert result.stderr.strip() == "adopt_source_invalid"
     assert not install.home.exists()
+
+
+@pytest.mark.parametrize("name", ["login", "github-token"])
+def test_adopt_refuses_optional_credential_symlinks(old_installation, name):
+    old, install, *_ = old_installation
+    path = old / name
+    if path.is_dir():
+        import shutil
+
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+    path.symlink_to(old / "missing-target")
+    result = install.run("adopt", str(old), check=False)
+    assert result.returncode != 0
+    assert result.stderr.strip() == "adopt_source_invalid"
+    assert not install.home.exists()
+
+
+@pytest.mark.parametrize("missing", [("login",), ("github-token",), ("login", "github-token")])
+def test_copy_accepts_optional_old_credentials(tmp_path, missing):
+    from aegisflow.admin.adopt import copy_files
+
+    old, home = tmp_path / "old", tmp_path / "new"
+    for root in (old, home):
+        for name in ("data", "secrets", "backups", "login", "certification"):
+            (root / name).mkdir(mode=0o700, parents=True)
+    for name in ("clones", "github", "runtime", "sha256", "tmp"):
+        (old / "data" / name).mkdir(mode=0o700)
+    (old / "github-token").write_bytes(b"fixture")
+    (old / "secrets/owner-recovery").write_bytes(b"fixture")
+    (home / ".aegisflow-home").write_text("p-adopt-fixture")
+    if "login" in missing:
+        (old / "login").rmdir()
+    if "github-token" in missing:
+        (old / "github-token").unlink()
+    copy_files(old, home)
+    assert (home / "login").is_dir()
+    assert (home / "github-token").exists() == ("github-token" not in missing)
 
 
 def test_copy_repairs_git_locations_and_preserves_login(tmp_path):

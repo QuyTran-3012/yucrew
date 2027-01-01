@@ -14,6 +14,7 @@ from aegisflow.contracts.base import Contract
 
 ROOT_INSTRUCTION_NAMES = ("AGENTS.md", "CLAUDE.md", "context.md", "memory.md")
 NESTED_INSTRUCTION_NAMES = ROOT_INSTRUCTION_NAMES[:2]
+CURRENT_STATE_DOCUMENTS = ("docs/architecture/current-state.md", "docs/design-system.md")
 
 
 class SourceItem(Contract):
@@ -48,7 +49,14 @@ def _within(directory: str, allowed: str) -> bool:
     )
 
 
-def collect(tree: SourceTree, allowed_paths: tuple[str, ...], stage_id: str) -> SourceBundle:
+def collect(
+    tree: SourceTree,
+    allowed_paths: tuple[str, ...],
+    stage_id: str,
+    *,
+    current_state: bool = True,
+    current_state_required: bool = True,
+) -> SourceBundle:
     del stage_id
     entries = tree.paths()
     paths = {entry.path for entry in entries}
@@ -57,7 +65,15 @@ def collect(tree: SourceTree, allowed_paths: tuple[str, ...], stage_id: str) -> 
     skipped: list[SkippedSource] = []
     seen: set[str] = set()
 
-    def visit(path: str, required: bool, reason: str, depth: int, parent: str | None = None) -> None:
+    def visit(
+        path: str,
+        required: bool,
+        reason: str,
+        depth: int,
+        parent: str | None = None,
+        *,
+        follow_imports: bool = True,
+    ) -> None:
         if path in seen:
             if required:
                 for index, item in enumerate(items):
@@ -97,7 +113,7 @@ def collect(tree: SourceTree, allowed_paths: tuple[str, ...], stage_id: str) -> 
                 text=content,
             )
         )
-        if depth >= 5:
+        if depth >= 5 or not follow_imports:
             return
         fence: str | None = None
         for line in content.splitlines():
@@ -126,8 +142,19 @@ def collect(tree: SourceTree, allowed_paths: tuple[str, ...], stage_id: str) -> 
 
     for name in ROOT_INSTRUCTION_NAMES:
         visit(name, name in ("AGENTS.md", "CLAUDE.md"), "instruction", 0)
+    if current_state and current_state_required:
+        # Giữ thứ tự và chuỗi import của snapshot vốn đã yêu cầu các file này.
+        for name in CURRENT_STATE_DOCUMENTS:
+            if name in paths:
+                visit(name, True, "instruction", 0)
     for directory in directories:
         if any(_within(directory, allowed) for allowed in allowed_paths):
             for name in NESTED_INSTRUCTION_NAMES:
                 visit(f"{directory}/{name}", True, "instruction", 0)
+    if current_state and not current_state_required:
+        for name in CURRENT_STATE_DOCUMENTS:
+            if name in paths:
+                # Tài liệu tự tìm là ngữ cảnh tùy chọn, không mở thêm chuỗi import bắt buộc.
+                # Nếu AGENTS đã dẫn tới file này thì visit ở trên vẫn giữ yêu cầu cũ.
+                visit(name, False, "instruction", 0, follow_imports=False)
     return SourceBundle(sha=tree.sha, items=tuple(items), skipped=tuple(skipped))

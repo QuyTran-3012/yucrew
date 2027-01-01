@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import DateTime, Engine, cast, exists, func, insert, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from aegisflow.bootstrap.binding import OPERATIONS, Target, seed
 from aegisflow.db import tables as t
@@ -238,6 +239,44 @@ def run_bootstrap(
 
     `waiting` giữ hạn thử lại của lần đọc lỗi, trong bộ nhớ của tiến trình gọi.
     """
+    from aegisflow.admin.owner import OwnerError
+    from aegisflow.delivery.credentials import token_modified_at
+    from aegisflow.delivery.github_token import BOOTSTRAP_OWNER
+    from aegisflow.delivery.token_lock import profile_lock
+
+    token_time = token_modified_at(data_dir, "bootstrap")
+    with engine.begin() as conn:
+        saved = (
+            conn.execute(
+                select(t.bootstrap_token).where(t.bootstrap_token.c.id == "bootstrap").with_for_update()
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if saved is None and token_time is not None:
+            conn.execute(
+                pg_insert(t.bootstrap_token)
+                .values(id="bootstrap", stored=True, stored_at=None, result_code="not_checked", revision=1)
+                .on_conflict_do_nothing(index_elements=[t.bootstrap_token.c.id])
+            )
+            saved = (
+                conn.execute(
+                    select(t.bootstrap_token).where(t.bootstrap_token.c.id == "bootstrap").with_for_update()
+                )
+                .mappings()
+                .one()
+            )
+        elif saved is not None and saved["stored"] != (token_time is not None):
+            conn.execute(
+                update(t.bootstrap_token)
+                .where(t.bootstrap_token.c.id == "bootstrap")
+                .values(
+                    stored=token_time is not None,
+                    stored_at=None if token_time is None else saved["stored_at"],
+                    result_code="not_checked" if token_time is not None else "removed",
+                    revision=t.bootstrap_token.c.revision + 1,
+                )
+            )
     if not enabled:
         return False
     waiting = {} if waiting is None else waiting
@@ -277,31 +316,44 @@ def run_bootstrap(
                     if datetime.fromisoformat(pending.receipt["retry_at"]) > clock:
                         continue
             try:
-                token = token_file(data_dir, "bootstrap")
+                with profile_lock(engine, BOOTSTRAP_OWNER, "bootstrap", wait=True):
+                    token = token_file(data_dir, "bootstrap")
+                    with engine.begin() as conn:
+                        conn.execute(
+                            update(t.bootstrap_token)
+                            .where(
+                                t.bootstrap_token.c.id == "bootstrap", t.bootstrap_token.c.stored.is_(True)
+                            )
+                            .values(last_used_at=func.clock_timestamp())
+                        )
+                    target = Target(
+                        owner=row.owner_login,
+                        name=row.name,
+                        visibility=row.visibility,
+                        branch=row.default_branch,
+                    )
+                    try:
+                        path, text = seed(target, None)
+                        content = text.encode()
+                        digest = hashlib.sha256(content).hexdigest()
+                        if (
+                            path != row.seed_path
+                            or digest != row.seed_digest
+                            or len(content) != row.seed_size
+                            or set(row.allowed_operations) != set(OPERATIONS)
+                            or len(row.allowed_operations) != len(OPERATIONS)
+                        ):
+                            raise ValueError
+                    except ValueError:
+                        _save(engine, ident, status="stopped", code="consent_changed")
+                        return True
+                    _step(engine, row, github_for(token), target, content, clock, enabled=enabled)
+            except OwnerError:
+                continue
             except CredentialRejected:
                 if row.stop_code != "credential_missing":
                     _save(engine, ident, status=row.status, code="credential_missing")
                 continue
-            try:
-                target = Target(
-                    owner=row.owner_login, name=row.name, visibility=row.visibility, branch=row.default_branch
-                )
-                path, text = seed(target, None)
-                content = text.encode()
-                digest = hashlib.sha256(content).hexdigest()
-                if (
-                    path != row.seed_path
-                    or digest != row.seed_digest
-                    or len(content) != row.seed_size
-                    or set(row.allowed_operations) != set(OPERATIONS)
-                    or len(row.allowed_operations) != len(OPERATIONS)
-                ):
-                    raise ValueError
-            except ValueError:
-                _save(engine, ident, status="stopped", code="consent_changed")
-                return True
-            try:
-                _step(engine, row, github_for(token), target, content, clock, enabled=enabled)
             except GitHubFailed as error:
                 if error.code in ("auth_failed", "forbidden"):
                     _save(engine, ident, status="stopped", code="auth_failed")

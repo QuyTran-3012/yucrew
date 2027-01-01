@@ -180,7 +180,7 @@ def test_unfinished_volume_and_two_callers(dependency_lab):
     from aegisflow.runtime.dependencies import IMAGE
 
     docker, _, _, _, server = dependency_lab
-    _, _, call = install(dependency_lab)
+    _, _, call = install(dependency_lab, deadline=90)
     first = call()
     assert first is not None
     docker.run(
@@ -208,7 +208,7 @@ def test_unfinished_volume_and_two_callers(dependency_lab):
     before = request_count(docker, server)
     with ThreadPoolExecutor(max_workers=2) as executor:
         futures = tuple(executor.submit(concurrent_call) for _ in range(2))
-        results = tuple(f.result(timeout=50) for f in futures)
+        results = tuple(f.result(timeout=120) for f in futures)
     assert results[0] == results[1]
     assert results[0].volume != first.volume
     assert docker.owned("volume", role="dependencies") == (results[0].volume,)

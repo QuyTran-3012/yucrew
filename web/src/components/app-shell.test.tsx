@@ -203,10 +203,11 @@ it("keeps Library reachable when access has not been granted", () => {
   expect(screen.getByRole("link", { name: "Library" })).toHaveAttribute("href", "/library");
 });
 
-it("places shell controls in a separate mobile row", () => {
+it("keeps shell controls in document flow at every width", () => {
   render(shell());
   const controls = screen.getByRole("button", { name: "VI · Switch to Vietnamese" }).parentElement;
-  expect(controls).toHaveClass("justify-end", "sm:absolute");
+  expect(controls).toHaveClass("justify-end", "flex-wrap");
+  expect(controls).not.toHaveClass("sm:absolute");
   expect(screen.getByRole("main")).toHaveClass("[--shell-controls:0px]");
 });
 

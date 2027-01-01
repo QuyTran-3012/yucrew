@@ -17,6 +17,7 @@ from aegisflow.contracts.artifacts import (
 )
 from aegisflow.contracts.base import Contract, FrozenMap
 from aegisflow.contracts.entities import ErrorKind, Scope
+from aegisflow.contracts.impact import ImpactCounts, ImpactResult
 from aegisflow.delivery.candidate import Candidate, DeliveryRejected
 from aegisflow.execution.adapter import AdapterStopped, StageInput
 from aegisflow.execution.task_source import TaskSource
@@ -104,6 +105,9 @@ def run_verify(
     packages_on: bool = False,
     library: Callable[[str, str], LibraryReport] | None = None,
     command_checks: tuple[CommandCheck, ...] = (),
+    related_tests: tuple[str, ...] = (),
+    impact: Callable[[str, str], ImpactResult] | None = None,
+    impact_finish: Callable[[ImpactResult], ImpactResult] | None = None,
 ) -> CheckOutcome:
     if stop():
         raise AdapterStopped()
@@ -119,6 +123,20 @@ def run_verify(
     if (task and source is None) or (not task and candidate is None):
         return _blocked(ErrorKind.ENVIRONMENT_MISSING, "source_missing")
     head = source.work_sha if task and source is not None else candidate.head_sha  # type: ignore[union-attr]
+    impact_result = None
+    if impact is not None:
+        try:
+            impact_result = impact(
+                source.start_sha if task and source is not None else stage_input.base_sha, head
+            )
+        except Exception:
+            impact_result = ImpactResult(
+                state="not_checked",
+                mode="without_map",
+                counts=ImpactCounts(not_checked=1),
+                reasons=("internal_error",),
+            )
+        related_tests = tuple(dict.fromkeys((*related_tests, *impact_result.tests)))
     scope = Scope.TASK if task else Scope.REQUEST
     command_checks = tuple(
         check for check in command_checks if check.id != "build" or (not task and not stage_input.touches_ui)
@@ -137,6 +155,7 @@ def run_verify(
             install=install,
             packages_on=packages_on,
             **({"commands": commands} if command_checks else {}),
+            **({"related_tests": related_tests} if related_tests and sha == head else {}),
         )
 
     try:
@@ -338,11 +357,48 @@ def run_verify(
             verify = verify.model_copy(
                 update={"library": tuple(entries), "commands": tuple(commands), "passed": passed}
             )
+        if impact_result is not None:
+            if impact_finish is not None:
+                try:
+                    impact_result = impact_finish(impact_result)
+                except Exception:
+                    impact_result = impact_result.model_copy(
+                        update={
+                            "state": "not_checked",
+                            "code": None,
+                            "counts": impact_result.counts.model_copy(
+                                update={"not_checked": impact_result.counts.not_checked + 1}
+                            ),
+                            "reasons": tuple(sorted({*impact_result.reasons, "internal_error"})),
+                        }
+                    )
+            commands = verify.commands
+            if impact_result.code == "impact_unresolved":
+                tail = "\n".join(
+                    f"{p.path}:{p.line} {p.name} {p.reason} {p.action}"
+                    for p in impact_result.places
+                    if p.state == "broken"
+                )
+                commands += (
+                    VerifyCommand(
+                        cmd="impact_unresolved",
+                        exit_code=1,
+                        duration_s=None,
+                        output_tail=mask_secrets(tail.encode()).decode(),
+                    ),
+                )
+            verify = verify.model_copy(
+                update={
+                    "impact": impact_result,
+                    "commands": commands,
+                    "passed": verify.passed and impact_result.code is None,
+                }
+            )
         return CheckOutcome(
             outputs={"verify.json": verify.model_dump_json().encode()},
             head_sha=head if not task else None,
             error_kind=None,
-            detail=None,
+            detail=impact_result.code if impact_result else None,
         )
     except Cancelled:
         raise AdapterStopped() from None

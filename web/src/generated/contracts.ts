@@ -90,6 +90,16 @@ export type ExitCode = number;
 export type JsonValue = unknown;
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignId".
+ */
+export type DesignId = string;
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignText".
+ */
+export type DesignText = string;
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
  * via the `definition` "AllowedFile".
  */
 export type AllowedFile = string;
@@ -112,7 +122,12 @@ export type WriteMode = "read_only" | "isolated_copy" | "worker_git";
  * This interface was referenced by `Contracts`'s JSON-Schema
  * via the `definition` "Condition".
  */
-export type Condition = "request.touches_ui" | "request.touches_backend" | "request.needs_design";
+export type Condition =
+  | "request.touches_ui"
+  | "request.touches_backend"
+  | "request.needs_design"
+  | "request.needs_system_design"
+  | "request.needs_design_review";
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
  * via the `definition` "RepositoryStatus".
@@ -152,6 +167,11 @@ export type StageRunStatus =
   "queued" | "running" | "waiting_approval" | "succeeded" | "failed" | "skipped" | "cancelled";
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignScope".
+ */
+export type DesignScope = "none" | "delta" | "full";
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
  * via the `definition` "SystemKind".
  */
 export type SystemKind = "approval" | "merge_receipt" | "checkpoint";
@@ -183,13 +203,29 @@ export interface Contracts {
   ControllerEvent: ControllerEvent;
   Criterion: Criterion;
   CriterionEvidence: CriterionEvidence;
+  DesignAssumption: DesignAssumption;
   DesignCheck: DesignCheck;
+  DesignComponent: DesignComponent;
+  DesignConnection: DesignConnection;
+  DesignDecision: DesignDecision;
+  DesignEndpoint: DesignEndpoint;
+  DesignField: DesignField;
+  DesignFinding: DesignFinding;
+  DesignLayout: DesignLayout;
+  DesignRelation: DesignRelation;
+  DesignReview: DesignReview;
+  DesignStack: DesignStack;
   DesignSystem: DesignSystem;
+  DesignTable: DesignTable;
   Evidence: Evidence;
   FollowUp: FollowUp;
   Framework: Framework;
   Handoff: Handoff;
   HardcodedValue: HardcodedValue;
+  ImpactCounts: ImpactCounts;
+  ImpactPlace: ImpactPlace;
+  ImpactResult: ImpactResult;
+  IntakeFacts: IntakeFacts;
   Lesson: Lesson;
   Lessons: Lessons;
   LibraryBinding: LibraryBinding;
@@ -242,6 +278,7 @@ export interface Contracts {
   StackSignal: StackSignal;
   StageRun: StageRun;
   StreamEvent: StreamEvent;
+  SystemDesign: SystemDesign;
   SystemRecord: SystemRecord;
   SystemRef: SystemRef;
   Task: Task;
@@ -250,6 +287,7 @@ export interface Contracts {
   Tokens: Tokens;
   ToolReceipt: ToolReceipt;
   ToolResult: ToolResult;
+  Uncovered: Uncovered;
   UsageRecord: UsageRecord;
   Verify: Verify;
   VerifyCommand: VerifyCommand;
@@ -377,6 +415,7 @@ export interface ArtifactEnvelope {
 export interface Attempt {
   attempt_id: string;
   cli: string | null;
+  effort?: ("low" | "medium" | "high") | null;
   error_kind?: ErrorKind | null;
   generation: number;
   lease_expires_at?: string | null;
@@ -592,6 +631,14 @@ export interface CriterionEvidence {
 }
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignAssumption".
+ */
+export interface DesignAssumption {
+  id: DesignId;
+  text: DesignText;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
  * via the `definition` "DesignCheck".
  */
 export interface DesignCheck {
@@ -610,6 +657,127 @@ export interface HardcodedValue {
   file: RepoPath;
   line: number;
   value: string;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignComponent".
+ */
+export interface DesignComponent {
+  id: DesignId;
+  name: DesignText;
+  responsibility: DesignText;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignConnection".
+ */
+export interface DesignConnection {
+  description: DesignText;
+  id: DesignId;
+  source: DesignId;
+  target: DesignId;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignDecision".
+ */
+export interface DesignDecision {
+  alternatives: DesignText;
+  choice: DesignText;
+  id: DesignId;
+  reason: DesignText;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignEndpoint".
+ */
+export interface DesignEndpoint {
+  id: DesignId;
+  input: DesignText;
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | "OPTIONS";
+  output: DesignText;
+  path: string;
+  permission: DesignText;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignField".
+ */
+export interface DesignField {
+  id: DesignId;
+  key: boolean;
+  name: DesignText;
+  type: DesignText;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignFinding".
+ */
+export interface DesignFinding {
+  id: DesignId;
+  level: "must_fix" | "consider";
+  reason: DesignText;
+  section: DesignId;
+  suggestion: DesignText;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignLayout".
+ */
+export interface DesignLayout {
+  id: DesignId;
+  path: string;
+  responsibility: DesignText;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignRelation".
+ */
+export interface DesignRelation {
+  description: DesignText;
+  id: DesignId;
+  table: DesignId;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignReview".
+ */
+export interface DesignReview {
+  design_digest: string;
+  /**
+   * @maxItems 100
+   */
+  findings: DesignFinding[];
+  same_cli: boolean;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignStack".
+ */
+export interface DesignStack {
+  change_reason?: DesignText | null;
+  id: DesignId;
+  in_library: boolean;
+  library_id: DesignId | null;
+  name: DesignText;
+  reason: DesignText;
+  version: DesignText;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "DesignTable".
+ */
+export interface DesignTable {
+  /**
+   * @maxItems 40
+   */
+  fields: DesignField[];
+  id: DesignId;
+  name: DesignText;
+  /**
+   * @maxItems 40
+   */
+  relations: DesignRelation[];
 }
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
@@ -648,6 +816,57 @@ export interface Handoff {
   open_questions: string[];
   task_key: string;
   tests_added: string[];
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ImpactCounts".
+ */
+export interface ImpactCounts {
+  broken?: number;
+  checked?: number;
+  fixed?: number;
+  not_checked?: number;
+  unknown?: number;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ImpactPlace".
+ */
+export interface ImpactPlace {
+  action?: ("ask_owner" | "repair") | null;
+  line: number;
+  name: string;
+  path: string;
+  reason: string;
+  state: "fixed" | "checked" | "broken" | "unknown";
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "ImpactResult".
+ */
+export interface ImpactResult {
+  code?: "impact_unresolved" | null;
+  counts: ImpactCounts;
+  mode: "map" | "without_map";
+  new_cycles?: string[][];
+  /**
+   * @maxItems 100
+   */
+  places?: ImpactPlace[];
+  reasons?: string[];
+  state: "ok" | "broken" | "not_checked";
+  tests?: string[];
+  truncated?: boolean;
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "IntakeFacts".
+ */
+export interface IntakeFacts {
+  changes_api: boolean;
+  changes_data: boolean;
+  large: boolean;
+  reason: string;
 }
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
@@ -1100,6 +1319,7 @@ export interface Plan {
   base_sha: string;
   baseline_digest?: string | null;
   config_digest: string;
+  design_digest?: string | null;
   digest: string;
   missing_skills: MissingSkill[];
   /**
@@ -1329,6 +1549,7 @@ export interface Plan {
    * @minItems 1
    */
   tasks: [PlanTask, ...PlanTask[]];
+  uncovered?: Uncovered[];
   version: number;
   workflow: string;
 }
@@ -1343,6 +1564,7 @@ export interface PlanTask {
   allowed_files: [AllowedFile, ...AllowedFile[]];
   criteria: string[];
   depends_on: string[];
+  design_refs?: DesignId[];
   /**
    * @maxItems 8
    */
@@ -1387,6 +1609,14 @@ export interface TaskUi {
   preview_files: RepoPath[];
   routes: UrlPath[];
   states: string[];
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "Uncovered".
+ */
+export interface Uncovered {
+  id: DesignId;
+  reason: DesignText;
 }
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
@@ -1558,6 +1788,9 @@ export interface WorkflowDef {
   name: string;
   per_task: string[];
   planning: string[];
+  planning_when?: {
+    [k: string]: Condition;
+  };
   request_sources: RequestSource[];
 }
 /**
@@ -1719,6 +1952,770 @@ export interface StreamEvent {
 }
 /**
  * This interface was referenced by `Contracts`'s JSON-Schema
+ * via the `definition` "SystemDesign".
+ */
+export interface SystemDesign {
+  /**
+   * @maxItems 60
+   */
+  api: DesignEndpoint[];
+  /**
+   * @maxItems 20
+   */
+  assumptions:
+    | []
+    | [DesignAssumption]
+    | [DesignAssumption, DesignAssumption]
+    | [DesignAssumption, DesignAssumption, DesignAssumption]
+    | [DesignAssumption, DesignAssumption, DesignAssumption, DesignAssumption]
+    | [DesignAssumption, DesignAssumption, DesignAssumption, DesignAssumption, DesignAssumption]
+    | [DesignAssumption, DesignAssumption, DesignAssumption, DesignAssumption, DesignAssumption, DesignAssumption]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ]
+    | [
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption,
+        DesignAssumption
+      ];
+  change_reason?: DesignText | null;
+  /**
+   * @maxItems 20
+   */
+  components:
+    | []
+    | [DesignComponent]
+    | [DesignComponent, DesignComponent]
+    | [DesignComponent, DesignComponent, DesignComponent]
+    | [DesignComponent, DesignComponent, DesignComponent, DesignComponent]
+    | [DesignComponent, DesignComponent, DesignComponent, DesignComponent, DesignComponent]
+    | [DesignComponent, DesignComponent, DesignComponent, DesignComponent, DesignComponent, DesignComponent]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ]
+    | [
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent,
+        DesignComponent
+      ];
+  /**
+   * @maxItems 40
+   */
+  connections: DesignConnection[];
+  /**
+   * @maxItems 30
+   */
+  data: DesignTable[];
+  /**
+   * @maxItems 20
+   */
+  decisions:
+    | []
+    | [DesignDecision]
+    | [DesignDecision, DesignDecision]
+    | [DesignDecision, DesignDecision, DesignDecision]
+    | [DesignDecision, DesignDecision, DesignDecision, DesignDecision]
+    | [DesignDecision, DesignDecision, DesignDecision, DesignDecision, DesignDecision]
+    | [DesignDecision, DesignDecision, DesignDecision, DesignDecision, DesignDecision, DesignDecision]
+    | [DesignDecision, DesignDecision, DesignDecision, DesignDecision, DesignDecision, DesignDecision, DesignDecision]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ]
+    | [
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision,
+        DesignDecision
+      ];
+  designer: string;
+  /**
+   * @maxItems 30
+   */
+  layout: DesignLayout[];
+  scope: DesignScope;
+  /**
+   * @maxItems 12
+   */
+  stack:
+    | []
+    | [DesignStack]
+    | [DesignStack, DesignStack]
+    | [DesignStack, DesignStack, DesignStack]
+    | [DesignStack, DesignStack, DesignStack, DesignStack]
+    | [DesignStack, DesignStack, DesignStack, DesignStack, DesignStack]
+    | [DesignStack, DesignStack, DesignStack, DesignStack, DesignStack, DesignStack]
+    | [DesignStack, DesignStack, DesignStack, DesignStack, DesignStack, DesignStack, DesignStack]
+    | [DesignStack, DesignStack, DesignStack, DesignStack, DesignStack, DesignStack, DesignStack, DesignStack]
+    | [
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack
+      ]
+    | [
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack
+      ]
+    | [
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack
+      ]
+    | [
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack,
+        DesignStack
+      ];
+}
+/**
+ * This interface was referenced by `Contracts`'s JSON-Schema
  * via the `definition` "SystemRecord".
  */
 export interface SystemRecord {
@@ -1851,6 +2848,7 @@ export interface UsageRecord {
 export interface Verify {
   commands: VerifyCommand[];
   head_sha?: string | null;
+  impact?: ImpactResult | null;
   library?: VerifyLibraryCheck[];
   library_omitted?: VerifyLibraryOmission[];
   passed: boolean;
@@ -1917,4 +2915,4 @@ export interface VerifySuite {
   test_ids: string[];
 }
 
-export type StageId = "browser_qa" | "context_pack" | "design_check" | "gate_design" | "gate_plan" | "gate_pr" | "implement" | "intake" | "learn" | "open_pr" | "plan" | "reproduce" | "review" | "scaffold_code" | "scaffold_plan" | "security" | "ui_design" | "ui_prototype" | "verify";
+export type StageId = "browser_qa" | "context_pack" | "design_check" | "gate_design" | "gate_plan" | "gate_pr" | "implement" | "intake" | "learn" | "open_pr" | "plan" | "reproduce" | "review" | "scaffold_code" | "scaffold_plan" | "security" | "system_design" | "system_design_review" | "ui_design" | "ui_prototype" | "verify";

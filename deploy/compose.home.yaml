@@ -84,6 +84,7 @@ services:
       migrate: {condition: service_completed_successfully}
     environment:
       <<: *env
+      YUCREW_DIAGRAM_IMAGE: ${YUCREW_DIAGRAM_IMAGE:-unavailable}
       YUCREW_BIND_PORT: ${YUCREW_API_PORT:-8100}
       YUCREW_CONSOLE_ORIGIN: https://console.yucrew.localhost:${YUCREW_CONSOLE_PORT:-8443}
       YUCREW_PREVIEW_INSTALL_ID: ${YUCREW_INSTALL:-aegisflow}-preview
@@ -171,6 +172,8 @@ services:
     environment:
       <<: *env
       YUCREW_KEY_FILE: ${YUCREW_HOME:?required}/secrets/key
+      YUCREW_DIAGRAM_IMAGE: ${YUCREW_DIAGRAM_IMAGE:-unavailable}
+      YUCREW_GRAPH_IMAGE: ${YUCREW_GRAPH_IMAGE:-unavailable}
     volumes: *worker-volumes
     healthcheck:
       test:
@@ -196,6 +199,7 @@ services:
     environment:
       <<: *env
       YUCREW_INSTALL: ${YUCREW_INSTALL:-aegisflow}
+      YUCREW_CERTIFY_IMAGE: ${YUCREW_CERTIFY_IMAGE:-unavailable}
     volumes:
       - ${YUCREW_HOME:?required}/data:${YUCREW_HOME:?required}/data:ro
       - ${YUCREW_HOME:?required}/secrets/database-url:${YUCREW_HOME:?required}/secrets/database-url:ro
@@ -241,7 +245,6 @@ services:
   preview:
     <<: *backend
     env_file: *config
-    profiles: [preview]
     init: true
     stop_grace_period: 60s
     group_add: ["${YUCREW_DOCKER_GID:?required}"]

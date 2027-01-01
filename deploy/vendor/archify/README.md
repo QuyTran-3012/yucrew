@@ -1,0 +1,124 @@
+# Archify renderer subset
+
+Version: 3.4.0
+Origin: https://github.com/tt-a1i/archify
+
+This directory contains the static import closure of the architecture and ERD compiler modules imported by `deploy/runtime/diagram-render.mjs`, the dynamically loaded English locale catalog and locale manifest, the explainer reader asset required during module initialization, the upstream license and notice files, and `theme-dark.css`, a minimal MIT licensed dark theme slice from the Archify template. The launcher calls only `compileArchitecture` and `compileErd`, validates the compiler result, and writes SVG in a fixed HTML shell. Native candidate JSON supplies no paths, repositories, brand marks, or output destinations.
+
+`renderers/shared/brand-marks.mjs` contains code that may start a child process to fetch brand assets. `renderers/shared/repository-evidence.mjs` contains repository and process inspection code. Both remain unchanged because they are imported transitively by the upstream CLI module; the sealed renderer does not call `loadDiagram`, `loadDiagramWithBrandMarks`, repository verification, or any brand-mark preparation function. The container has no network, no repository mount, a read-only root, dropped capabilities, and a process limit.
+
+Excluded: Archify CLI entry points and examples, unused explainer entry points and data, story, schemas (the isolated compiler API is invoked on the service’s already shaped JSON and the renderer does not load schema files), non-English locale catalogs, template and fonts (the service emits a fixed HTML shell around compiler SVG), tests, docs, package metadata, and build tooling. Files listed below are the complete compiler import closure plus runtime-loaded data and licenses/notices.
+
+| File | SHA-256 |
+| --- | --- |
+| `theme-dark.css` | `ab22ec0ce8786769bc0b69aa63550408bb88902f5f8a085b89ca3fa0c297a940` |
+| `LICENSE` | `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30` |
+| `LICENSE-MIT` | `b799ab081703e7821ae5096d2c1abdf14bbdc75e8ea1c4045998c36ed6db9706` |
+| `NOTICE` | `4c88357b600f24214bd6d12ee70e37d66a160c6069bba2aec2d35486f6ff1a3a` |
+| `THIRD_PARTY_NOTICES.md` | `2be344cb9f6bb0d406eab5b8a10776208261cd604871026be85ee86e8bd6980d` |
+| `explainer/chart-series.mjs` | `4ae3dbb333b20832bae53d1c9dde9c65173293262fe2fab5750090987756420a` |
+| `explainer/check.mjs` | `d7927f38e36124f848115eb3d4ba709725a97e3ffd8ae4b610d30c30407453b1` |
+| `explainer/diagrams.mjs` | `9d0ab15e290e59c6daa53a0ba8cfebf7946ffd28f61e87a501ecb7f1405d4a5a` |
+| `explainer/inline.mjs` | `e024b719a365077b547cb3d50ac9909db7e080ca5bde62387e5d62ead3f819f3` |
+| `explainer/page-bundle.mjs` | `3bf6a9a033f3512565dbf428fd4cf4ab9eedd6d90cacd64e6fa5bcf99b694cbd` |
+| `explainer/parse.mjs` | `9ae798ddc79bd87b89db33c71c26bfed7cc2e328c9200052de3606938b8c1e22` |
+| `explainer/reader.js` | `e66104c47252da57aa12f7e2a5c76c7a16c7acaabec6c900195e5b5a2cf886fa` |
+| `explainer/revision.mjs` | `93da91301e025f5a94cd1f21aa7a7549032643cc33c9fcb57192e6d305fac64a` |
+| `locales/en.json` | `581f4ce150335cd652a121c53ef3aa465e2940c8183fde157d07cd4a33496427` |
+| `locales/manifest.json` | `0f89d4a258d1522085115fbb3c6b8cdd6e56d74aeeca3eea5fbf82f7ac567ee2` |
+| `renderers/architecture/architecture-boundaries.mjs` | `52238ebd33a5206c3f57a802f8b2e3bda20372adbce25d8dcac7739d1b53e3ee` |
+| `renderers/architecture/architecture-channels.mjs` | `a535d9980e87c2848a02997fbf4cbc6fedfca87073cfd550a220f3f092270aa4` |
+| `renderers/architecture/architecture-compiler.mjs` | `9298dd2f2e9ab9d1cdb2e68f60e15ad97aaad16cbba010b7ee542c1f2e7ae726` |
+| `renderers/architecture/architecture-composition.mjs` | `6005fb8b2bb571b6350e55b359ed2b6b83b91278ff0bfcd7dbe9a67298e9b265` |
+| `renderers/architecture/architecture-output.mjs` | `a88b0fc3b1e0888f6af94ed726f99471e6cabbb650f9a25420be9a36c1032db3` |
+| `renderers/architecture/architecture-placement.mjs` | `37956951115fd66089d685e492d1cd0ae174c955fbea12e1d827e5b3280b5b35` |
+| `renderers/architecture/architecture-reading.mjs` | `86cbe6d050ecb841a390bc857eded1add2b7b03062d483d83f149d12e363b835` |
+| `renderers/architecture/architecture-route-refinement.mjs` | `24714762c7aef6f6d78eb0f7471b4a091df5d69a8536cad731e55df8213db670` |
+| `renderers/architecture/architecture-validation.mjs` | `6fbea4b2188f16c7eb6a1fd3d3a45499a067777b2829be5584bde4a189ce060f` |
+| `renderers/architecture/automatic-placement-candidates.mjs` | `d3cadefaf0e9c2e434cb6af30f50551c867b513a472c2d6fc83bc9a9c7607795` |
+| `renderers/architecture/automatic-placement.mjs` | `6b09d9703d883df0092be844dd6efb6c63f03e47e5eeb83aa55907bc820ad894` |
+| `renderers/architecture/banded-frames.mjs` | `c866b34076558f746da4853ed033217d6251023e78ec21c9190241e45c930a34` |
+| `renderers/architecture/component-ranks.mjs` | `092cfbb326b9c7db9f00d64ded520385ca64a5c2f66c86cb3f6f88fd925d925a` |
+| `renderers/architecture/compress-frames.mjs` | `9b43b26d79cdd03811d557d754f4a1476d62bef52ad7c0b59e16383808c25cdb` |
+| `renderers/architecture/crossed-leaf-placement.mjs` | `89386cf14dfe6537e93f11a06699abb29c8b7a4dd387fd4696262807f03d10a2` |
+| `renderers/architecture/dependency-columns.mjs` | `921364bec6c66cc7828eaf1d7c6ec668da976d1513c9ff3dc6a4992cd1f5b0f2` |
+| `renderers/architecture/frame-attachment-lanes.mjs` | `f232be996c0b16c5de63a1c67555aa48682d8097eaad1bb962998a6638525c87` |
+| `renderers/architecture/frame-attachment-placement.mjs` | `8a0d06b4b58b2bd52c467ff78f91bfebdd7ad5ffe43fae8262f30d4bd8beebea` |
+| `renderers/architecture/frame-lane-placement.mjs` | `714c0e6080d0c3992369634556a481d4976d1a9bbb9a2cb1e349694a383e073d` |
+| `renderers/architecture/frame-row-order.mjs` | `b1a06a4718fa46effa742190776946952dd6aa0f00edbec22261a7dd7953f0f5` |
+| `renderers/architecture/frame-spine.mjs` | `e4bf4fddd50a2f343453dabd34f31206058b504d46aeeb66ec8680ad44e879bb` |
+| `renderers/architecture/grid-crossings.mjs` | `8cbca903bb12cb60063a8ec03ab04199a265485fb94c2b7f8062c072a1dab410` |
+| `renderers/architecture/grid.mjs` | `7e1d2d2f3d72a904447178096b0624e8c08eb6d717ae9772f5372a22ab9413eb` |
+| `renderers/architecture/hub-trunks.mjs` | `a072b7dece5c7bcc59c1004ea7a3d10f54c1d237179e60e314ba260adb25538b` |
+| `renderers/architecture/junction-placement.mjs` | `bf4b39c9478d7e5faeee1e700ecb3cb6d6cf12c83543ef9bf07cb05a28a9e4b2` |
+| `renderers/architecture/label-spacing-placement.mjs` | `9115bcf679afeb94a6f1ba15dc9c4d0f39b1ed8511cd8819aeedc2e890a74016` |
+| `renderers/architecture/layered-placement.mjs` | `c45cc521d8d5cb0a4d210f0f9327f91a8b26459301a8cce41a955951a5c81ddd` |
+| `renderers/architecture/layered-routing.mjs` | `3a2485bba128f02fc0c4aa007a3dd87e144a6422d535a1ffcbb6ea53e160c9f3` |
+| `renderers/architecture/layered-text.mjs` | `121302c8b07ee4a057db5c067ec765e5929116d10cc330138ae46a924e220fdf` |
+| `renderers/architecture/parallel-path-placement.mjs` | `eece4fbb623fb147aa267505ea5b2a5442ac928fde77693f8302ae4484508085` |
+| `renderers/architecture/peer-columns.mjs` | `cb3835e826e964e54318723c9d17af0ba49449aa8ac09303c03c1033662b0e2d` |
+| `renderers/architecture/route-exchange.mjs` | `fddde21e33d70be914a53f243287e89f99d73ea0c3b8368523aa9c04a0015fb1` |
+| `renderers/architecture/routing-finished.mjs` | `a0fdcebf33394a7c2ec90c5084345e16a2d6cba73bc9d7fb49f926404f8f8f87` |
+| `renderers/architecture/routing-geometry.mjs` | `b71b2e4f169801fb521930ea6f40412401e265a62757d1ee1409b405748fa799` |
+| `renderers/architecture/routing-readability.mjs` | `21768fa1dae4b7c76ab63ecc109a65de40fff61a13acc0db738831de55b5148a` |
+| `renderers/architecture/routing.mjs` | `b9680e8c8e4126332fbe25f6d8d08ff3ad09e3948a37185f3f70cce7b04d5e87` |
+| `renderers/architecture/straight-chain-placement.mjs` | `ed4e4b8308bd9d5e4077e6ce57f695d4f6a16e9817566603ff32818e2677e38f` |
+| `renderers/architecture/structured-subtree-candidates.mjs` | `30a87cbfb69dac2dad62fff567cf5235d524d13c9420d33573a44489080e857d` |
+| `renderers/erd/branch-lanes.mjs` | `ca7fa53129506beb76bc5ccec0cb9b36dc32b3a3915b8ef86febabb64992e1bb` |
+| `renderers/erd/domain-placement.mjs` | `49cc11c4b462b98d040b8a1d80cf5ef74797fd13bd09622c6ef7b55b812541f9` |
+| `renderers/erd/erd-layout.mjs` | `8a8e6435dc22d47556de18180559db820d27c72c37f3dc13904f0bf8266122ac` |
+| `renderers/erd/erd-routing.mjs` | `a2ec8f49cdd6ae8b5f5cf27a0b1ad3d8b8847b9a8b843eb349a0cf0023d390dd` |
+| `renderers/erd/erd-svg.mjs` | `46ac35acc9aaa015afda1a5303974d9f86924d5e675ed2d4246c7fa2d42caa24` |
+| `renderers/erd/erd-validation.mjs` | `1388b26e3730e80b947c16f962f441136cb7f8200ec87d7bb16e66cd1821ee71` |
+| `renderers/erd/fan-grid.mjs` | `3c2decef08c25076914c5acd57955d935c0ce72daf3b558bcd0ce58d5783b3c9` |
+| `renderers/erd/grid-placement.mjs` | `be51f5122a4e3fff65f81f310a62f23f3da3af181fd675fe2796adc0329623c4` |
+| `renderers/erd/grid.mjs` | `a1a3f5fb00fc6848a232a275af597b5f133de326c72a3d46bbbbbcf2b761842f` |
+| `renderers/erd/render-erd.mjs` | `d00c834c4b92ce42acb66895397ff70a563b33b91d749d2a45c9c85b9012ebe1` |
+| `renderers/shared/arrowhead.mjs` | `7ffc33035a9a67e712cee444cf49c2fcb33088fec1ae5e5d8da9e49211edfed2` |
+| `renderers/shared/artifact-stages.mjs` | `e612babc44d4dada6ad4093be7cc162ddfec7919aa66c1eefa7d299185d3ae18` |
+| `renderers/shared/atomic-output.mjs` | `8a5a0f84ad706e927dad7b3d3adbc7a3e39c6679962e8a9ba4ffbc5dd42c46cf` |
+| `renderers/shared/automatic-labels.mjs` | `ffd3f044f73adcd767ca6602ff70fca403289c7f89e4f1bf3cedb53073062ff7` |
+| `renderers/shared/brand-marks.mjs` | `8161ebcdf9f89a624449dd622a010ec500ea7250f87a3656c550d03455213966` |
+| `renderers/shared/change-marks.mjs` | `1c4f32ae5fcc869e5527b942c3ceab427bf2af390f930be42991d41a1504bbe6` |
+| `renderers/shared/cli.mjs` | `23f539d1e3d3e9a36433f124a46820445ea8aadc3e9729b23c3b1408eed52828` |
+| `renderers/shared/connector-style.mjs` | `720676a54c4be9ecefc3d536fbd615d1e774e7673f17f37a920abf926b624289` |
+| `renderers/shared/desktop-readability.mjs` | `6ce0ba1483026872aa83884bfd58eaff50631fec740cb3afe55c02adb7a3148c` |
+| `renderers/shared/diagnostics.mjs` | `874463466604f365092294e1cb13ad766ec38fa1ba77c709c3936c3ec3aad486` |
+| `renderers/shared/diagram-semantics.mjs` | `8357414bb93f1a772735b04dd95757485519967957d8b3b90a41e783e888dd80` |
+| `renderers/shared/element-details.mjs` | `ab10da4b6295de3abd3799b002fa6a309c14b33c1bae28de1df7521947c27f34` |
+| `renderers/shared/engineering-profiles.mjs` | `0a2e7ea75751d33cd8979e16dc0af285af57341878a6e880b76e6589d613e955` |
+| `renderers/shared/generated-brand-marks.mjs` | `0f157d229c12df6f53763a3b88684baa5803a52484c49c4d34ec40b8743beea2` |
+| `renderers/shared/generated-validators.mjs` | `e7bc6b28fb3df7c10092c6f2a9d0718a1ba90516fe9a9a925acee6dbcc70b161` |
+| `renderers/shared/geometry.mjs` | `c3c7ad64f520c252383684b974a1a4c9ebaf736cdf749283c6c4ae8be57b6218` |
+| `renderers/shared/i18n.mjs` | `61103bb6c110cf704d72de43bee78e10c6a1f3380a2661c307e3eca587d67fd9` |
+| `renderers/shared/layout-report.mjs` | `972d96e7da662547cf3d3c637c12d92f24f166146a143a2cd327c66912f2f8ab` |
+| `renderers/shared/legend.mjs` | `52808c8381d3e77613ff433cdca96ef929ad9e28a9124855f72fb5d84742435d` |
+| `renderers/shared/node-card-style.mjs` | `024360542e7bf6bfb1ef8f9171ebb3d8c94a0106beb45bf244ec3cdbaff9516a` |
+| `renderers/shared/node-card.mjs` | `8fc92ef7ad8e4128e669263a92ee08c464543901c775b1bc3b4616408724b84a` |
+| `renderers/shared/node-collections.mjs` | `e5c7f84287add45083889ba8b783ef71a26da97214bf8059860028e54cf9c389` |
+| `renderers/shared/output-path.mjs` | `7422139101abd93493918898a97bed06f2212bfd411d3514cd229b6d57a3797e` |
+| `renderers/shared/owned-temp-directory.mjs` | `646e32e2fce9e62bdd66c0e2bce6aa314148d5369854313f4fc7d2f0624c0e2a` |
+| `renderers/shared/path-semantics.mjs` | `79463777a03cf7c4e026773716b952205791128aa4fe0562b519ce6f58042eb2` |
+| `renderers/shared/portable-path.mjs` | `26130cbcdae9b9f082486aeb5feec9c5fe57905d2ed8e30c8081b9710e2e8ac3` |
+| `renderers/shared/reference-repair.mjs` | `4c64e1c29282151fd826310b3aa416d06edba1bbe77dd76c9dab416b7230ef4b` |
+| `renderers/shared/renderer-context.mjs` | `42857dc60d35d04c92cff78c608d4ab4f740ed19da3c7d376eeb4a2c194c579d` |
+| `renderers/shared/repair-text.mjs` | `a1dcdaed59608c41320b9b328e86097db112d758561bddf91d98baa03d2e81ee` |
+| `renderers/shared/repository-evidence.mjs` | `90a5aad2d450db70c3503799d3e73b47b912044f54817d8a58ab1bbc96ec0ada` |
+| `renderers/shared/repository-location.mjs` | `45ad27f98dac2354d02de4d5600480857b28c8a43330d34d246a11b7746d2def` |
+| `renderers/shared/route-crossings.mjs` | `0fd8a49365228dbbf2584e90c8326a237bd21acefc78d31c8e27996cd0d8246f` |
+| `renderers/shared/route-proposal-clearance.mjs` | `b741d940216254f0b0bf4c3ba266d5ef8f0a3f78c6ab36b6d7dfede0d2e0b443` |
+| `renderers/shared/route-quality.mjs` | `2a4d7ca2742f139b1504e0bb7d04f847080d19991939f7d438ca022c19f23997` |
+| `renderers/shared/route-shape-cache.mjs` | `d5c93d618baf5a0588995f97917fd4b767386b5a258039b313f2638dd71310b6` |
+| `renderers/shared/side-channels.mjs` | `189b4fb56f202d2408543346ac44e0acf2d96edd36ac2a1b71af31798b10e77e` |
+| `renderers/shared/software-notices.mjs` | `8bfc9ee3dc35eb0aa9860f71e7038f15647ed24d6ce7386e0e24870766e10bfe` |
+| `renderers/shared/spatial-grid.mjs` | `7f15bcac212bc85de29fe7d089ede52ffb0af2afb66635c7e337a8cd688fe52d` |
+| `renderers/shared/stacked-routes.mjs` | `6e43bcc833107cb7f081fc4095336579fc25aa74f3a7f86d8df602a6b363ef8b` |
+| `renderers/shared/svg-path-analysis.mjs` | `2f3b38a85596782839b6cb86a81e8c7397993f2a6346c3987b391a7dfdefc330` |
+| `renderers/shared/svg-semantics.mjs` | `fcd317eaf25b7ce7d2833e1c1fd1092d2f73862f26c058a71176fa95387ac2fa` |
+| `renderers/shared/svg-tags.mjs` | `9c66fc60a3b0a9b467b19333eba1a2f47bb440969bebd076b62a08b513b92503` |
+| `renderers/shared/text-fit.mjs` | `25c721fe9e72f83e25a478b36204dcaf12af408e7729ad87ca79687d9e567198` |
+| `renderers/shared/utils.mjs` | `7ae037de88b117581d7335451c580483d8e712c145eca890488cb96bd6c8cd50` |
+| `renderers/shared/validator.mjs` | `b62ed44d604d293d75fadbfffb27a7089b39d8aed51ead1b41d1bdf464a5ed12` |
+| `renderers/shared/wrapped-lines.mjs` | `0b09876fe8acb3713e97c999a7c77e166ed52931680ff7c41f8f06c369b57e54` |
+| `scripts/check-render-output.mjs` | `3435c53afd9785240dec4e74c0bbf941d8255164f876ea3ad7236cc197326783` |
+| `story/vendor/html-parser.mjs` | `5f0c7878f0813d5100776844e662ebc5d9ab704210848f8d7ee2f7c8d638145f` |

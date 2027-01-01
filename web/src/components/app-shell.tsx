@@ -214,9 +214,9 @@ export function AppShell({
               inert={ask?.isOpen && overlay}
               id="main-content"
               tabIndex={-1}
-              className={`relative mx-auto min-w-0 max-w-(--layout-content-max) p-6 [--shell-controls:0px] sm:[--shell-controls:10.5rem] xl:p-8 ${source === "api" ? "sm:[--shell-controls:18rem]" : ""}`}
+              className="relative mx-auto min-w-0 max-w-(--layout-content-max) p-6 [--shell-controls:0px] xl:p-8"
             >
-              <div className="mb-4 flex items-center justify-end gap-2 sm:absolute sm:right-6 sm:top-6 sm:z-10 sm:mb-0 xl:right-8 xl:top-8">
+              <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
                 {simulated && <SimulatedBadge />}
                 {source === "api" && (
                   <Button variant="outline" disabled={loggingOut} onClick={() => void logout()}>

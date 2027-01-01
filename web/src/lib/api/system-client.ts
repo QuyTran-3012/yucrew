@@ -10,12 +10,12 @@ export function systemApi({ request, token }: Pick<Transport, "request" | "token
     }
     return response.json() as Promise<T>;
   }
-  async function write(
+  async function write<T = { commandId: string }>(
     path: string,
     key: string,
     body?: object,
     etag?: string,
-  ): Promise<{ commandId: string }> {
+  ): Promise<T> {
     const headers: Record<string, string> = { "Idempotency-Key": key, "X-CSRF-Token": await token() };
     if (body) headers["Content-Type"] = "application/json";
     if (etag) headers["If-Match"] = etag;
@@ -28,7 +28,7 @@ export function systemApi({ request, token }: Pick<Transport, "request" | "token
       const value = await response.json().catch(() => ({}));
       throw new Error(typeof value.code === "string" ? value.code : "response_lost");
     }
-    return response.json();
+    return response.json() as Promise<T>;
   }
   return {
     async system() {
@@ -45,5 +45,8 @@ export function systemApi({ request, token }: Pick<Transport, "request" | "token
     systemCleanup: () => read(`${base}/cleanup`),
     systemClean: (digest, ids, key) => write(`${base}/cleanup`, key, { digest, ids }),
     systemCommand: (id) => read(`${base}/commands/${encodeURIComponent(id)}`),
+    systemBackup: (etag, key) => write(`${base}/backups`, key, undefined, etag),
+    systemBackupCheck: (etag, key) => write(`${base}/backups/check`, key, undefined, etag),
+    systemResume: (etag, key, body) => write(`${base}/resume`, key, body, etag),
   };
 }

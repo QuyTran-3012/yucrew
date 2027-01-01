@@ -1,3 +1,4 @@
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -8,6 +9,363 @@ import { RepositoryList } from "./repository-list";
 import { RepositoryDetail } from "./repository-detail";
 import { OperationLog } from "./operation-log";
 import { load } from "@/lib/fixture/storage";
+import { codeGraphSamples } from "@/lib/fixture/code-graph-samples";
+import { formatDateTime } from "@/lib/format";
+
+it("offers code graph controls on the repository page", async () => {
+  localStorage.setItem("aegisflow.locale", "en");
+  const h = createHarness();
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByRole("heading", { name: "Code graph" })).toBeInTheDocument();
+  expect(screen.getByRole("switch", { name: "Use code graph" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Rebuild" })).toBeInTheDocument();
+  localStorage.clear();
+});
+
+it.each([
+  ["en", "ready", "Up to date"],
+  ["en", "building", "Building"],
+  ["en", "queued", "Queued"],
+  ["en", "failed", "Build failed"],
+  ["en", "off", "Off"],
+  ["en", "none", "Not built yet"],
+  ["vi", "ready", "Mới nhất"],
+  ["vi", "building", "Đang dựng"],
+  ["vi", "queued", "Đang chờ"],
+  ["vi", "failed", "Dựng thất bại"],
+  ["vi", "off", "Đã tắt"],
+  ["vi", "none", "Chưa dựng"],
+] as const)("shows the code map state and hides facts when off in %s", async (locale, state, label) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const h = createHarness();
+  const getView = h.client.getRepositoryView.bind(h.client);
+  vi.spyOn(h.client, "getRepositoryView").mockImplementation(async (...args) => {
+    const view = await getView(...args);
+    return {
+      ...view,
+      data: { ...view.data, remote_sha: "abcdef012345" },
+      codeMap: {
+        state,
+        commit: "abcdef012345",
+        age: 42,
+        codeFiles: 3,
+        filesLeftOut: 0,
+        errorCode: "graph_missing",
+      },
+    };
+  });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  const graph = (await screen.findByRole("heading", { name: locale === "en" ? "Code graph" : "Bản đồ mã" }))
+    .parentElement!.parentElement!.parentElement!;
+  expect(within(graph).getByText(label, { selector: "span" })).toBeInTheDocument();
+  if (state !== "off") {
+    expect(graph).toHaveTextContent("abcdef0");
+    expect(graph).toHaveTextContent("3");
+  } else {
+    expect(graph).not.toHaveTextContent("abcdef0");
+  }
+  if (state === "failed")
+    expect(graph).toHaveTextContent(locale === "en" ? "The graph file is missing." : "Tệp bản đồ không còn.");
+  localStorage.clear();
+});
+
+it.each([
+  ["en", "Behind the main branch"],
+  ["vi", "Cũ hơn nhánh chính"],
+] as const)("shows a behind graph in %s", async (locale, label) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const h = createHarness();
+  const getView = h.client.getRepositoryView.bind(h.client);
+  vi.spyOn(h.client, "getRepositoryView").mockImplementation(async (...args) => {
+    const view = await getView(...args);
+    return {
+      ...view,
+      codeMap: {
+        ...view.codeMap,
+        state: "ready",
+        commit: "oldcommit",
+        behind: true,
+        codeFiles: 50,
+        filesLeftOut: 2,
+      },
+    };
+  });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByText(label)).toBeInTheDocument();
+  expect(screen.getByText("2")).toBeInTheDocument();
+  localStorage.clear();
+});
+
+it.each([
+  ["en", "current", "Up to date"],
+  ["en", "building", "Building"],
+  ["en", "behind", "Behind the main branch"],
+  ["en", "failed", "Build failed"],
+  ["en", "off", "Off"],
+  ["en", "small", "Up to date"],
+  ["vi", "current", "Mới nhất"],
+  ["vi", "building", "Đang dựng"],
+  ["vi", "behind", "Cũ hơn nhánh chính"],
+  ["vi", "failed", "Dựng thất bại"],
+  ["vi", "off", "Đã tắt"],
+  ["vi", "small", "Mới nhất"],
+] as const)("renders fixture %s %s", async (locale, sample, label) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const h = createHarness();
+  const { data } = load({ getItem: () => null, setItem: () => {} });
+  data.repositories.repositories[0].codeMap = { ...codeGraphSamples[sample] };
+  h.setRaw(JSON.stringify(data));
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  const title = await screen.findByRole("heading", { name: locale === "en" ? "Code graph" : "Bản đồ mã" });
+  const graph = title.parentElement!.parentElement!.parentElement!;
+  expect(within(graph).getByText(label, { selector: "span" })).toBeInTheDocument();
+  if (sample === "current" || sample === "behind" || sample === "small") {
+    expect(graph).toHaveTextContent(
+      formatDateTime(
+        codeGraphSamples[sample].builtAt!,
+        locale,
+        Intl.DateTimeFormat().resolvedOptions().timeZone,
+      ),
+    );
+  }
+  if (sample === "current") expect(graph).toHaveTextContent("2");
+  if (sample === "small")
+    expect(graph).toHaveTextContent(locale === "en" ? "fewer than 30 code files" : "dưới 30 file mã");
+  if (sample === "failed")
+    expect(graph).toHaveTextContent(locale === "en" ? "The build ran out of time." : "Quá thời gian dựng.");
+  localStorage.clear();
+});
+
+it.each(["en", "vi"] as const)("shows an unknown graph error code in %s", async (locale) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const h = createHarness();
+  const { data } = load({ getItem: () => null, setItem: () => {} });
+  data.repositories.repositories[0].codeMap = {
+    ...codeGraphSamples.failed,
+    errorCode: "unrecognized_graph_error",
+  };
+  h.setRaw(JSON.stringify(data));
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByText("unrecognized_graph_error")).toBeInTheDocument();
+  localStorage.clear();
+});
+
+it("locks graph controls for a read-only project", async () => {
+  const h = createHarness();
+  const getView = h.client.getRepositoryView.bind(h.client);
+  vi.spyOn(h.client, "getRepositoryView").mockImplementation(async (...args) => ({
+    ...(await getView(...args)),
+    canWrite: false,
+  }));
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByRole("switch", { name: "Use code graph" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Rebuild" })).toBeDisabled();
+});
+
+it.each([
+  ["building", "Building"],
+  ["behind", "Behind the main branch"],
+] as const)("refreshes a %s graph without a reload", async (sample, label) => {
+  const h = createHarness();
+  const { data } = load({ getItem: () => null, setItem: () => {} });
+  data.repositories.repositories[0].codeMap = { ...codeGraphSamples[sample] };
+  if (sample === "behind") data.repositories.repositories[0].codeMap.state = "none";
+  h.setRaw(JSON.stringify(data));
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByText(label, { selector: "span" })).toBeInTheDocument();
+  data.repositories.repositories[0].codeMap = { ...codeGraphSamples.current };
+  h.setRaw(JSON.stringify(data));
+  expect(await screen.findByText("Up to date", {}, { timeout: 7000 })).toBeInTheDocument();
+});
+
+it("explains a refused rebuild", async () => {
+  const h = createHarness();
+  vi.spyOn(h.client, "codeMapCommand").mockResolvedValue({
+    kind: "blocked",
+    reasons: ["code_map_unavailable"],
+  });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Rebuild" }));
+  expect(await screen.findByText("The graph cannot be rebuilt for this repository now.")).toBeInTheDocument();
+});
+
+it("toggles the graph and reconciles an unknown response with the same key", async () => {
+  const h = createHarness();
+  const command = vi.spyOn(h.client, "codeMapCommand");
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  const toggle = await screen.findByRole("switch", { name: "Use code graph" });
+  h.dropNextResponse();
+  await userEvent.click(toggle);
+  expect(
+    await screen.findByText("Result unknown. Check again using the same command key."),
+  ).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Check again with the same key" }));
+  await waitFor(() => expect(command).toHaveBeenCalledTimes(2));
+  expect(command.mock.calls[1][0]).toEqual(command.mock.calls[0][0]);
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
+  expect(screen.getByRole("button", { name: "Rebuild" })).toBeDisabled();
+  await userEvent.click(toggle);
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+});
+
+it("locks graph controls offline", async () => {
+  const h = createHarness();
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  const toggle = await screen.findByRole("switch", { name: "Use code graph" });
+  act(() => window.dispatchEvent(new Event("offline")));
+  expect(toggle).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Rebuild" })).toBeDisabled();
+  act(() => window.dispatchEvent(new Event("online")));
+});
+
+it("requests a rebuild", async () => {
+  const h = createHarness();
+  const command = vi.spyOn(h.client, "codeMapCommand");
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "Rebuild" }));
+  await waitFor(() =>
+    expect(command).toHaveBeenCalledWith(expect.objectContaining({ repositoryId: "repository-1" })),
+  );
+  expect(await screen.findByText("Queued")).toBeInTheDocument();
+});
+
+it.each([
+  [
+    "en",
+    "Rebuild",
+    "Result unknown. Check again using the same command key.",
+    "Check again with the same key",
+    "Queued",
+  ],
+  [
+    "vi",
+    "Dựng lại",
+    "Chưa rõ kết quả. Hãy kiểm tra lại bằng cùng khóa lệnh.",
+    "Kiểm tra lại bằng cùng khóa",
+    "Đang chờ",
+  ],
+] as const)(
+  "reconciles an uncertain rebuild in %s",
+  async (locale, rebuildLabel, unknownLabel, retryLabel, queuedLabel) => {
+    localStorage.setItem("aegisflow.locale", locale);
+    const h = createHarness();
+    const command = vi.spyOn(h.client, "codeMapCommand");
+    render(
+      <LocaleProvider>
+        <StudioProvider client={h.client}>
+          <RepositoryDetail id="repository-1" projectId={h.projectId} />
+        </StudioProvider>
+      </LocaleProvider>,
+    );
+    const rebuild = await screen.findByRole("button", { name: rebuildLabel });
+    h.dropNextResponse();
+    await userEvent.click(rebuild);
+    expect(await screen.findByText(unknownLabel)).toBeInTheDocument();
+    const retry = screen.getByRole("button", { name: retryLabel });
+    await waitFor(() => expect(retry).toHaveFocus());
+    await userEvent.click(retry);
+    await waitFor(() => expect(command).toHaveBeenCalledTimes(2));
+    expect(command.mock.calls[1][0]).toEqual(command.mock.calls[0][0]);
+    expect(await screen.findByText(queuedLabel, { selector: "span" })).toBeInTheDocument();
+    localStorage.clear();
+  },
+);
+
+it.each([
+  ["en", "Use code graph", "Rebuild", "The graph cannot be rebuilt for this repository now."],
+  ["vi", "Dùng bản đồ mã", "Dựng lại", "Hiện không thể dựng lại bản đồ cho kho này."],
+] as const)(
+  "explains refusal and locks disconnected controls in %s",
+  async (locale, switchLabel, rebuildLabel, refusal) => {
+    localStorage.setItem("aegisflow.locale", locale);
+    const h = createHarness();
+    vi.spyOn(h.client, "codeMapCommand").mockResolvedValue({
+      kind: "blocked",
+      reasons: ["code_map_unavailable"],
+    });
+    render(
+      <LocaleProvider>
+        <StudioProvider client={h.client}>
+          <RepositoryDetail id="repository-1" projectId={h.projectId} />
+        </StudioProvider>
+      </LocaleProvider>,
+    );
+    const toggle = await screen.findByRole("switch", { name: switchLabel });
+    await userEvent.click(screen.getByRole("button", { name: rebuildLabel }));
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
+    act(() => window.dispatchEvent(new Event("offline")));
+    expect(toggle).toBeDisabled();
+    expect(screen.getByRole("button", { name: rebuildLabel })).toBeDisabled();
+    act(() => window.dispatchEvent(new Event("online")));
+    localStorage.clear();
+  },
+);
 
 it.each(["sync_failed", "clone_failed"] as const)(
   "offers the right recovery action for %s and retains the known commit",
@@ -26,7 +384,8 @@ it.each(["sync_failed", "clone_failed"] as const)(
         </StudioProvider>
       </LocaleProvider>,
     );
-    expect(await screen.findByText("1234567")).toBeInTheDocument();
+    const binding = (await screen.findByText("Observed remote SHA")).parentElement!;
+    expect(within(binding).getByText("1234567")).toBeInTheDocument();
     const sync = screen.getByRole("button", { name: "Fetch remote refs" });
     const clone = screen.getByRole("button", { name: "Clone repository" });
     const recovery = status === "sync_failed" ? sync : clone;
@@ -41,7 +400,7 @@ it.each(["sync_failed", "clone_failed"] as const)(
         }),
       ),
     );
-    expect(screen.getByText("1234567")).toBeInTheDocument();
+    expect(within(binding).getByText("1234567")).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Check operation result" }));
     await waitFor(async () =>
       expect((await h.client.getRepository(h.projectId, "repository-1")).status).toBe("ready"),
@@ -297,4 +656,21 @@ it("mounts the private token form on the repository page and clears the field af
   expect(input).toHaveValue("");
   expect(send).toHaveBeenCalledOnce();
   expect(await screen.findByText("Token stored")).toBeInTheDocument();
+});
+
+it("shows an unknown error code even when it matches an object property", async () => {
+  const h = createHarness();
+  const getView = h.client.getRepositoryView.bind(h.client);
+  vi.spyOn(h.client, "getRepositoryView").mockImplementation(async (...args) => {
+    const view = await getView(...args);
+    return { ...view, codeMap: { ...view.codeMap, state: "failed", errorCode: "constructor" } };
+  });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RepositoryDetail id="repository-1" projectId={h.projectId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByText("constructor")).toBeInTheDocument();
 });

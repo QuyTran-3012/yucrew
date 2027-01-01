@@ -1,0 +1,61 @@
+{
+  "$defs": {
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "UrlPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/DesignId"
+    },
+    "input": {
+      "$ref": "#/$defs/DesignText"
+    },
+    "method": {
+      "enum": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "title": "Method",
+      "type": "string"
+    },
+    "output": {
+      "$ref": "#/$defs/DesignText"
+    },
+    "path": {
+      "$ref": "#/$defs/UrlPath",
+      "maxLength": 600
+    },
+    "permission": {
+      "$ref": "#/$defs/DesignText"
+    }
+  },
+  "required": [
+    "id",
+    "method",
+    "path",
+    "input",
+    "output",
+    "permission"
+  ],
+  "title": "DesignEndpoint",
+  "type": "object"
+}

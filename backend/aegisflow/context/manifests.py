@@ -65,6 +65,7 @@ class ManifestMetadata(Contract):
     scripts: tuple[ScriptReference, ...] = ()
     missing_skills: tuple[str, ...] = ()
     blocked_items: tuple[str, ...] = ()  # đường dẫn hoặc mã gây chặn
+    code_map_reason: str | None = Field(default=None, exclude_if=lambda value: value is None)
     # Rỗng thì không ghi, để manifest không có truy hồi giữ nguyên dạng cũ.
     knowledge: tuple[KnowledgeReference, ...] = Field(default=(), exclude_if=lambda value: not value)
     library: tuple[LibraryManifestReference, ...] = Field(default=(), exclude_if=lambda value: not value)

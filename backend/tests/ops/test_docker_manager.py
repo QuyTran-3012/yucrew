@@ -6,8 +6,11 @@ import pytest
 
 from aegisflow.ops.docker import Manager, ManagerError
 
+pytest_plugins = ("tests.runtime.conftest",)
 
-def test_cleanup_candidates_respect_age_and_foreign_image_usage():
+
+def test_cleanup_candidates_respect_age_and_foreign_image_usage(monkeypatch):
+    monkeypatch.setenv("YUCREW_CERTIFY_IMAGE", "sha256:certified")
     docker = RecordingDocker(())
     docker.run = lambda *args, **kwargs: subprocess.CompletedProcess(
         args, 0, b"foreign\n" if "ancestor=sha256:used" in args else b"", b""
@@ -28,7 +31,12 @@ def test_cleanup_candidates_respect_age_and_foreign_image_usage():
     ]
     images = [
         {"Id": ident, "Config": {"Labels": label}, "Created": when}
-        for ident, when in (("sha256:free", old), ("sha256:used", old), ("sha256:new", recent))
+        for ident, when in (
+            ("sha256:free", old),
+            ("sha256:used", old),
+            ("sha256:new", recent),
+            ("sha256:certified", old),
+        )
     ]
     networks = [
         {"Id": ident, "Name": ident, "Labels": label, "Created": when}
@@ -97,6 +105,541 @@ def test_service_and_action_are_allowlisted():
     with pytest.raises(ManagerError):
         Manager(docker).service_action("worker", "exec")
     assert docker.calls == []
+
+
+def test_certify_rejects_other_cli_before_docker_calls():
+    docker = RecordingDocker()
+    manager = Manager(docker, certify_image="certify:local")
+    with pytest.raises(ManagerError, match="not_supported"):
+        manager.certify("claude; touch /tmp/nope")
+    assert docker.calls == []
+
+
+def test_certify_requires_image():
+    docker = RecordingDocker()
+    with pytest.raises(ManagerError, match="certify_image_missing"):
+        Manager(docker).certify("claude")
+    assert docker.calls == []
+
+
+def test_certify_rejects_image_owned_by_another_install():
+    class ForeignImageDocker(RecordingDocker):
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            if args[:2] == ("image", "inspect"):
+                value = json.dumps(
+                    [{"Id": args[2], "Config": {"Labels": {"aegisflow.install": "other-install"}}}]
+                )
+            else:
+                value = ""
+            return subprocess.CompletedProcess(args, 0, value.encode(), b"")
+
+    docker = ForeignImageDocker()
+    with pytest.raises(ManagerError, match="certify_image_missing"):
+        Manager(docker, "sha256:" + "a" * 64).certify("claude")
+    assert not any(call[0] == "run" for call in docker.calls)
+
+
+def test_certify_runs_from_inspected_worker_configuration_and_removes_container(monkeypatch, tmp_path):
+    class CertifyDocker(RecordingDocker):
+        def __init__(self):
+            super().__init__(("worker123456789",))
+            self.install_id = "test-install"
+
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            if args[:2] == ("image", "inspect"):
+                output = json.dumps(
+                    [{"Id": args[2], "Config": {"Labels": {"aegisflow.install": self.install_id}}}]
+                )
+            elif args[0] in ("network", "volume", "image") or (
+                args[0] == "ps" and any("p-certify-" in value for value in args)
+            ):
+                output = ""
+            elif args[0] == "ps":
+                output = "worker123456789"
+            elif args[0] == "inspect":
+                if args[1] != "worker123456789":
+                    return subprocess.CompletedProcess(
+                        args,
+                        0,
+                        json.dumps([{"Id": args[1], "State": {"Running": False, "ExitCode": 0}}]).encode(),
+                        b"",
+                    )
+                worker = {
+                    "Id": "worker123456789",
+                    "Config": {
+                        "Labels": {
+                            "aegisflow.install": self.install_id,
+                            "com.docker.compose.service": "worker",
+                        },
+                        "User": "1000:1000",
+                        "Env": ["YUCREW_HOME=" + str(tmp_path), "YUCREW_CLAUDE_PATH=/usr/local/bin/claude"],
+                    },
+                    "HostConfig": {
+                        "GroupAdd": ["998"],
+                        "Memory": 8,
+                        "MemorySwap": 16,
+                        "PidsLimit": 64,
+                        "NanoCpus": 500_000_000,
+                        "ReadonlyRootfs": True,
+                        "CapDrop": ["ALL"],
+                        "SecurityOpt": ["no-new-privileges:true"],
+                        "Tmpfs": {"/tmp": "rw,noexec,nosuid,size=1048576"},
+                        "NetworkMode": "host",
+                    },
+                    "State": {"Running": True},
+                }
+                output = json.dumps([worker])
+            elif args[0] == "run":
+                output = "a" * 64
+            elif args[0] == "wait":
+                output = "0"
+            else:
+                output = ""
+            return subprocess.CompletedProcess(args, 0, output.encode(), b"")
+
+    home = tmp_path
+    report_path = home / "data" / "certification" / "claude" / "report.json"
+    report_path.parent.mkdir(parents=True)
+    report_path.write_text('{"status":"failed","cases":[]}')
+    monkeypatch.setenv("YUCREW_HOME", str(home))
+    docker = CertifyDocker()
+    result = Manager(docker, "sha256:" + "c" * 64).certify("claude")
+    run = next(call for call in docker.calls if call[0] == "run")
+    assert result == {"exitCode": 0, "report": {"status": "failed", "cases": []}}
+    certify_label = next(value for value in run if value.startswith("aegisflow.conformance-install="))
+    certify_env = next(value for value in run if value.startswith("YUCREW_CONFORMANCE_INSTALL="))
+    assert certify_label.removeprefix("aegisflow.conformance-install=") == certify_env.removeprefix(
+        "YUCREW_CONFORMANCE_INSTALL="
+    )
+    assert certify_label.startswith("aegisflow.conformance-install=p-certify-")
+    normalized = list(run)
+    for value in (certify_label, certify_env):
+        index = normalized.index(value)
+        del normalized[index - 1 : index + 1]
+    normalized_run = tuple(normalized)
+    assert normalized_run == (
+        "run",
+        "--detach",
+        "--name",
+        run[3],
+        "--label",
+        "aegisflow.install=test-install",
+        "--label",
+        "aegisflow.role=certify",
+        "--volumes-from",
+        "worker123456789",
+        "--network",
+        "host",
+        "--user",
+        "1000:1000",
+        "--group-add",
+        "998",
+        "--memory",
+        "8",
+        "--memory-swap",
+        "16",
+        "--pids-limit",
+        "64",
+        "--cpus",
+        "0.5",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges:true",
+        "--tmpfs",
+        "/tmp:rw,noexec,nosuid,size=1048576",
+        "--env",
+        "YUCREW_HOME=" + str(home),
+        "--env",
+        "YUCREW_CLAUDE_PATH=/usr/local/bin/claude",
+        "--volume",
+        f"{home}/config:{home}/config:ro",
+        "--entrypoint",
+        "python",
+        "sha256:" + "c" * 64,
+        "/opt/aegisflow/deploy/home-admin.py",
+        "--certify",
+        str(home),
+        "claude",
+    )
+    assert ("rm", "-f", "a" * 64) in docker.calls
+
+
+def test_certify_timeout_requests_force_removal(monkeypatch, tmp_path):
+
+    class TimeoutDocker:
+        install_id = "test-install"
+
+        def __init__(self):
+            self.calls = []
+
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            if args[:2] == ("image", "inspect"):
+                value = json.dumps(
+                    [{"Id": args[2], "Config": {"Labels": {"aegisflow.install": self.install_id}}}]
+                )
+            elif args[0] in ("network", "volume", "image") or (
+                args[0] == "ps" and any("p-certify-" in value for value in args)
+            ):
+                value = ""
+            elif args[0] == "ps":
+                value = "worker123456789" if "label=com.docker.compose.service=worker" in args else ""
+            elif args[0] == "inspect" and args[1] == "worker123456789":
+                value = json.dumps(
+                    [
+                        {
+                            "Id": "worker123456789",
+                            "Config": {
+                                "Labels": {
+                                    "aegisflow.install": self.install_id,
+                                    "com.docker.compose.service": "worker",
+                                },
+                                "User": "1000:1000",
+                                "Env": ["YUCREW_HOME=" + str(tmp_path)],
+                            },
+                            "HostConfig": {"NetworkMode": "host"},
+                            "State": {"Running": True},
+                        }
+                    ]
+                )
+            elif args[0] == "run":
+                value = "a" * 64
+            else:
+                value = ""
+            return subprocess.CompletedProcess(args, 0, value.encode(), b"")
+
+    ticks = iter((0.0, 901.0))
+    monkeypatch.setattr("aegisflow.ops.docker.time.monotonic", lambda: next(ticks))
+    docker = TimeoutDocker()
+    with pytest.raises(ManagerError, match="docker_error"):
+        Manager(docker, "certify:local").certify("claude")
+    assert ("rm", "-f", "a" * 64) in docker.calls
+
+
+def test_startup_cleanup_removes_only_owned_certification_containers():
+    class CleanupDocker(RecordingDocker):
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            if args[0] == "ps":
+                value = "abc123456789"
+            elif args[0] == "inspect":
+                value = json.dumps(
+                    [
+                        {
+                            "Id": "abc123456789",
+                            "Config": {
+                                "Env": ["YUCREW_CONFORMANCE_INSTALL=p-certify-012345abcdef"],
+                                "Labels": {
+                                    "aegisflow.install": self.install_id,
+                                    "aegisflow.role": "certify",
+                                    "aegisflow.conformance-install": "p-certify-012345abcdef",
+                                },
+                            },
+                        }
+                    ]
+                )
+            else:
+                value = ""
+            return subprocess.CompletedProcess(args, 0, value.encode(), b"")
+
+    docker = CleanupDocker()
+    Manager(docker).cleanup_certifications()
+    assert ("rm", "-f", "abc123456789") in docker.calls
+    assert "label=aegisflow.install=test-install" in docker.calls[0]
+    assert "label=aegisflow.role=certify" in docker.calls[0]
+    assert any("label=aegisflow.install=p-certify-012345abcdef" in call for call in docker.calls)
+    assert any(call[:3] == ("network", "ls", "-q") for call in docker.calls)
+    assert any(call[:3] == ("volume", "ls", "-q") for call in docker.calls)
+    assert any(call[:3] == ("image", "ls", "-q") for call in docker.calls)
+
+
+def test_inner_cleanup_uses_real_listing_options_and_docker_identifiers():
+    class StrictDocker(RecordingDocker):
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            if args[:2] == ("volume", "ls") and "--no-trunc" in args:
+                raise AssertionError("unsupported volume ls flag")
+            if args[:2] == ("ps", "-aq"):
+                value = "a" * 64
+            elif args[:2] == ("network", "ls"):
+                value = "b" * 12
+            elif args[:2] == ("volume", "ls"):
+                value = "tree-" + "c" * 32
+            elif args[:2] == ("image", "ls"):
+                value = "sha256:" + "d" * 64
+            else:
+                value = ""
+            return subprocess.CompletedProcess(args, 0, value.encode(), b"")
+
+    docker = StrictDocker(())
+    Manager(docker)._cleanup_conformance("p-certify-012345abcdef")
+    assert ("rm", "-f", "a" * 64) in docker.calls
+    assert ("network", "rm", "b" * 12) in docker.calls
+    assert ("volume", "rm", "tree-" + "c" * 32) in docker.calls
+    assert ("image", "rm", "-f", "sha256:" + "d" * 64) in docker.calls
+
+
+def test_cleanup_sweep_failure_does_not_replace_completed_certification(monkeypatch, tmp_path):
+    from aegisflow.runtime.docker import DockerError
+
+    class CleanupFailureDocker(RecordingDocker):
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            if args[:2] == ("image", "inspect"):
+                value = json.dumps(
+                    [{"Id": args[2], "Config": {"Labels": {"aegisflow.install": self.install_id}}}]
+                )
+            elif args[0] == "ps" and any("com.docker.compose.service=worker" in value for value in args):
+                value = "worker123456789"
+            elif args[0] == "inspect" and args[1] == "worker123456789":
+                value = json.dumps(
+                    [
+                        {
+                            "Id": args[1],
+                            "Config": {
+                                "Labels": {
+                                    "aegisflow.install": self.install_id,
+                                    "com.docker.compose.service": "worker",
+                                },
+                                "User": "1000:1000",
+                                "Env": ["YUCREW_HOME=" + str(tmp_path)],
+                            },
+                            "HostConfig": {"NetworkMode": "host"},
+                            "State": {"Running": True},
+                        }
+                    ]
+                )
+            elif args[0] == "run":
+                value = "a" * 64
+            elif args[0] == "inspect" and args[1] == "a" * 64:
+                value = json.dumps([{"Id": args[1], "State": {"Running": False, "ExitCode": 0}}])
+            elif args[0] == "image" and args[1] == "ls":
+                raise DockerError("docker_failed")
+            else:
+                value = ""
+            return subprocess.CompletedProcess(args, 0, value.encode(), b"")
+
+    report = tmp_path / "data/certification/claude/report.json"
+    report.parent.mkdir(parents=True)
+    report.write_text('{"status":"certified"}')
+    monkeypatch.setenv("YUCREW_HOME", str(tmp_path))
+    result = Manager(CleanupFailureDocker(()), "sha256:" + "e" * 64).certify("claude")
+    assert result == {"exitCode": 0, "report": {"status": "certified"}}
+
+
+def test_startup_sweep_failure_keeps_outer_certification_container():
+    from aegisflow.runtime.docker import DockerError
+
+    class SweepFailureDocker(RecordingDocker):
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            if args[:2] == ("ps", "-aq") and any("p-certify-" in value for value in args):
+                raise DockerError("docker_failed")
+            elif args[0] == "ps":
+                value = "a" * 64
+            elif args[0] == "inspect":
+                value = json.dumps(
+                    [
+                        {
+                            "Id": "a" * 64,
+                            "Config": {
+                                "Env": ["YUCREW_CONFORMANCE_INSTALL=p-certify-012345abcdef"],
+                                "Labels": {
+                                    "aegisflow.install": self.install_id,
+                                    "aegisflow.role": "certify",
+                                    "aegisflow.conformance-install": "p-certify-012345abcdef",
+                                },
+                            },
+                        }
+                    ]
+                )
+            elif args[0] == "stop":
+                value = ""
+            else:
+                value = ""
+            return subprocess.CompletedProcess(args, 0, value.encode(), b"")
+
+    docker = SweepFailureDocker(())
+    with pytest.raises(ManagerError, match="docker_error"):
+        Manager(docker).cleanup_certifications()
+    assert ("stop", "--time", "60", "a" * 64) in docker.calls
+    assert not any(call[:2] == ("rm", "-f") for call in docker.calls)
+
+
+@pytest.mark.parametrize(
+    ("stderr", "expected"),
+    [(b"Error: No such image: sha256:gone", "certify_image_missing"), (b"permission denied", "docker_error")],
+)
+def test_certify_distinguishes_missing_image_from_other_docker_errors(stderr, expected):
+    class ImageErrorDocker(RecordingDocker):
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            return subprocess.CompletedProcess(args, 1, b"", stderr)
+
+    with pytest.raises(ManagerError, match=expected):
+        Manager(ImageErrorDocker(()), "sha256:" + "a" * 64).certify("claude")
+
+
+def test_cancel_before_container_id_is_stored_is_observed(monkeypatch, tmp_path):
+    manager = None
+
+    class CancelDuringRunDocker(RecordingDocker):
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            if args[:2] == ("image", "inspect"):
+                value = json.dumps(
+                    [{"Id": args[2], "Config": {"Labels": {"aegisflow.install": self.install_id}}}]
+                )
+            elif args[0] == "ps" and any("com.docker.compose.service=worker" in item for item in args):
+                value = "worker123456789"
+            elif args[0] == "inspect" and args[1] == "worker123456789":
+                value = json.dumps(
+                    [
+                        {
+                            "Id": args[1],
+                            "Config": {
+                                "Labels": {
+                                    "aegisflow.install": self.install_id,
+                                    "com.docker.compose.service": "worker",
+                                },
+                                "User": "1000:1000",
+                                "Env": ["YUCREW_HOME=" + str(tmp_path)],
+                            },
+                            "HostConfig": {"NetworkMode": "host"},
+                            "State": {"Running": True},
+                        }
+                    ]
+                )
+            elif args[0] == "run":
+                assert manager is not None
+                manager.cancel_certification()
+                value = "a" * 64
+            else:
+                value = ""
+            return subprocess.CompletedProcess(args, 0, value.encode(), b"")
+
+    report = tmp_path / "data/certification/claude/report.json"
+    report.parent.mkdir(parents=True)
+    report.write_text('{"status":"certified"}')
+    monkeypatch.setenv("YUCREW_HOME", str(tmp_path))
+    docker = CancelDuringRunDocker(())
+    manager = Manager(docker, "sha256:" + "e" * 64)
+    with pytest.raises(ManagerError, match="certification_stopped"):
+        manager.certify("claude")
+    assert ("rm", "-f", "a" * 64) in docker.calls
+    assert not any(call[:2] == ("inspect", "a" * 64) for call in docker.calls)
+
+
+def test_cancel_with_outer_id_stops_then_sweeps_before_removing_outer(monkeypatch, tmp_path):
+    manager = None
+
+    class CancelAfterRunDocker(RecordingDocker):
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            if args[:2] == ("image", "inspect"):
+                value = json.dumps(
+                    [{"Id": args[2], "Config": {"Labels": {"aegisflow.install": self.install_id}}}]
+                )
+            elif args[0] == "ps" and any("com.docker.compose.service=worker" in item for item in args):
+                value = "worker123456789"
+            elif args[0] == "inspect" and args[1] == "worker123456789":
+                value = json.dumps(
+                    [
+                        {
+                            "Id": args[1],
+                            "Config": {
+                                "Labels": {
+                                    "aegisflow.install": self.install_id,
+                                    "com.docker.compose.service": "worker",
+                                },
+                                "User": "1000:1000",
+                                "Env": ["YUCREW_HOME=" + str(tmp_path)],
+                            },
+                            "HostConfig": {"NetworkMode": "host"},
+                            "State": {"Running": True},
+                        }
+                    ]
+                )
+            elif args[0] == "run":
+                value = "a" * 64
+            elif args[0] == "inspect" and args[1] == "a" * 64:
+                assert manager is not None
+                manager.cancel_certification()
+                value = json.dumps([{"Id": args[1], "State": {"Running": True}}])
+            else:
+                value = ""
+            return subprocess.CompletedProcess(args, 0, value.encode(), b"")
+
+    report = tmp_path / "data/certification/claude/report.json"
+    report.parent.mkdir(parents=True)
+    report.write_text('{"status":"certified"}')
+    monkeypatch.setenv("YUCREW_HOME", str(tmp_path))
+    monkeypatch.setattr("aegisflow.ops.docker.time.sleep", lambda _: None)
+    docker = CancelAfterRunDocker(())
+    manager = Manager(docker, "sha256:" + "e" * 64)
+    with pytest.raises(ManagerError, match="certification_stopped"):
+        manager.certify("claude")
+    stop = docker.calls.index(("stop", "--time", "60", "a" * 64))
+    inner_listing = next(
+        index for index, call in enumerate(docker.calls) if call[:2] == ("volume", "ls") and index > stop
+    )
+    remove = docker.calls.index(("rm", "-f", "a" * 64))
+    assert stop < inner_listing < remove
+
+
+def test_startup_cleanup_rejects_container_with_changed_role():
+    class ChangedRoleDocker(RecordingDocker):
+        def run(self, *args, **kwargs):
+            self.calls.append(args)
+            if args[0] == "ps":
+                value = "abc123456789"
+            elif args[0] == "inspect":
+                value = json.dumps(
+                    [
+                        {
+                            "Id": "abc123456789",
+                            "Config": {
+                                "Labels": {
+                                    "aegisflow.install": self.install_id,
+                                    "aegisflow.role": "worker",
+                                }
+                            },
+                        }
+                    ]
+                )
+            else:
+                value = ""
+            return subprocess.CompletedProcess(args, 0, value.encode(), b"")
+
+    docker = ChangedRoleDocker()
+    with pytest.raises(ManagerError, match="docker_error"):
+        Manager(docker).cleanup_certifications()
+    assert not any(call[0] == "rm" for call in docker.calls)
+
+
+@pytest.mark.docker
+def test_startup_cleanup_removes_real_certification_container(docker, image):
+    identifier = (
+        docker.run(
+            "run",
+            "--detach",
+            "--network",
+            "none",
+            *docker.labels(role="certify"),
+            image,
+            "sleep",
+            "30",
+        )
+        .stdout.decode("ascii")
+        .strip()
+    )
+    assert identifier
+    Manager(docker).cleanup_certifications()
+    assert docker.owned("container", role="certify") == ()
 
 
 def test_status_missing_services_and_logs_are_masked():

@@ -8,6 +8,9 @@ import { duration } from "./messages";
 import { useSystem } from "./use-system";
 import { Services } from "./services";
 import { SystemDialogs } from "./dialogs";
+import { Backups } from "./backups";
+import { Restore, RestoreCommands } from "./restore";
+
 export function System() {
   const system = useSystem();
   const {
@@ -36,8 +39,8 @@ export function System() {
       <PageHeader
         title={t("Docker & hệ thống", "Docker & system")}
         description={t(
-          "Các dịch vụ của YuCrew trên máy này. Container của dự án khác không hiện ở đây.",
-          "YuCrew services on this computer. Containers of other projects are not shown.",
+          "Dịch vụ của YuCrew trên máy này, sao lưu và khôi phục. Container của dự án khác không hiện ở đây.",
+          "YuCrew services on this computer, backup and restore. Containers of other projects are not shown.",
         )}
         actions={
           view ? (
@@ -86,6 +89,41 @@ export function System() {
                 )}
             </p>
           )}
+          {view.pauseReason === "restored" && (
+            <Restore
+              view={view}
+              disabled={disabled}
+              reason={reason}
+              checked={system.restoreChecks}
+              onChecked={(index, value) =>
+                system.setRestoreChecks((current) => {
+                  const next: [boolean, boolean, boolean] = [...current];
+                  next[index] = value;
+                  return next;
+                })
+              }
+              onResume={system.resume}
+              busy={system.restoreBusy}
+              date={date}
+              t={t}
+            />
+          )}
+          <Backups
+            backups={view.backups}
+            storage={view.storage}
+            disabled={disabled}
+            reason={reason}
+            busy={system.backupBusy}
+            action={system.backupAction}
+            retryAction={system.backupRetryAction}
+            message={system.backupMessage}
+            date={date}
+            size={size}
+            t={t}
+            onBackup={() => void system.backup()}
+            onCheck={() => void system.backup(true)}
+          />
+          <RestoreCommands t={t} />
           <Services system={system} />
           <div className="grid min-w-0 gap-4 lg:grid-cols-2">
             <section className="space-y-3 rounded-xl border border-border bg-card p-4">
@@ -96,7 +134,7 @@ export function System() {
                 view.boxes.map((box) => (
                   <div
                     key={box.runId}
-                    className="flex items-start justify-between gap-2 border-t border-border py-2"
+                    className="flex min-w-0 items-start justify-between gap-2 border-t border-border py-2"
                   >
                     <div className="min-w-0">
                       <strong>

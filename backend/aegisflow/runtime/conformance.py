@@ -26,12 +26,14 @@ CASES = {
     "requests-isolated": "Hai request chạy cùng lúc không chạm được file, mạng, database, phiên của nhau",
     "egress-closed": "Chỉ ra được tên miền đã cho, qua proxy; mọi đường khác bị chặn và ghi lại",
     "tools-only-broker": "CLI chỉ có công cụ của broker; thừa hay đổi tên công cụ thì lượt chạy bị dừng",
+    "code-map-tool": "CLI gọi được code_map chỉ đọc qua broker và nhận kết quả đã giới hạn",
     "snapshot-read-only": "Không ghi được vào bản chụp chỉ đọc hay hệ thống file của container",
     "limits": "Vượt trần RAM hoặc số tiến trình thì chỉ sandbox đó chết",
     "processes-extinct": "Sau khi dừng không còn tiến trình con cháu nào",
     "resume-scoped": "Không mở lại được phiên của request khác",
     "preview-isolated": "Bản xem thử không nhận và không đặt được cookie của console hay preview khác",
     "binding-changed": "File CLI bị thay sau khi chứng nhận thì bị từ chối",
+    "usage-format": "Dòng usage và mã thoát khớp format đã biết khi gọi fake model",
 }
 CASE_IDS = tuple(CASES)
 CODEX_CASES = CASES | {
@@ -55,6 +57,40 @@ def _cases_for(profile: dict[str, Any] | None) -> dict[str, str]:
     return PROFILE_CASES.get(identifier, CASES) if isinstance(identifier, str) else CASES
 
 
+def certified_code_map(report: object, digest: object, profile_id: str) -> bool:
+    if (
+        profile_id not in PROFILE_CASES
+        or not isinstance(report, dict)
+        or not isinstance(digest, str)
+        or report.get("digest") != digest
+    ):
+        return False
+    if (
+        hashlib.sha256(canonical_json({k: v for k, v in report.items() if k != "digest"})).hexdigest()
+        != digest
+    ):
+        return False
+    profile = report.get("profile")
+    cases = report.get("cases")
+    if (
+        not isinstance(profile, dict)
+        or profile.get("id") != profile_id
+        or report.get("status") != "certified"
+    ):
+        return False
+    if not isinstance(cases, list) or any(
+        not isinstance(case, dict) or not isinstance(case.get("id"), str) for case in cases
+    ):
+        return False
+    required = _cases_for(profile)
+    return (
+        len(cases) == len(required)
+        and {case.get("id") for case in cases} == set(required)
+        and all(case.get("status") == "pass" for case in cases)
+        and report.get("exceptions", []) == list(EXCEPTIONS.get(profile_id, {}))
+    )
+
+
 def build_report(
     cases: list[dict[str, str]],
     *,
@@ -69,7 +105,24 @@ def build_report(
     failed = any(case.get("status") == "fail" for case in cases)
     passed = complete and all(case.get("status") == "pass" for case in cases)
     status = "failed" if failed else "certified" if available and passed else "blocked"
-    cases = cases + [{"id": case, "status": "blocked"} for case in required_ids if case not in ids]
+    reasons = {"pass": "passed", "fail": "case_failed", "skipped": "case_skipped", "blocked": "not_run"}
+    normalized = []
+    for case in cases:
+        item = dict(case)
+        case_status = item.get("status")
+        if "reason_code" not in item and "reason" not in item:
+            item["reason_code"] = (
+                reasons.get(case_status, "unknown_result")
+                if isinstance(case_status, str)
+                else "unknown_result"
+            )
+        normalized.append(item)
+    cases = normalized
+    cases.extend(
+        {"id": case, "status": "blocked", "reason_code": "not_run"}
+        for case in required_ids
+        if case not in ids
+    )
     report: dict[str, Any] = {
         "profile": profile or {},
         "cases": cases,
@@ -118,6 +171,7 @@ def main() -> int:
     parser.add_argument("--cli", required=True)
     parser.add_argument("--profile", choices=tuple(PROFILE_CASES), default="claude-linux")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--allow-unknown-version", action="store_true")
     args = parser.parse_args()
     cli = Path(args.cli)
     if args.profile == "codex-linux":
@@ -137,10 +191,9 @@ def main() -> int:
     adapter_version = driver_for("codex" if args.profile == "codex-linux" else "claude").adapter_version(
         version or ""
     )
-    unsupported = version is not None and not supports(adapter_version)
+    unsupported = version is not None and not supports(adapter_version) and not args.allow_unknown_version
     if unsupported:
-        cli_name = "codex" if args.profile == "codex-linux" else "claude"
-        print(f"cli version not supported: {cli_name} {version}")
+        print("cli_version_unknown")
     try:
         binary_hash = binary_digest(cli.resolve()) if version else None
     except (OSError, ValueError):
@@ -174,12 +227,14 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     results = out / ".cases.jsonl"
     results.unlink(missing_ok=True)
+    (out / "progress.json").unlink(missing_ok=True)
     if available:
         package_name = "codex" if args.profile == "codex-linux" else "isolation"
         package = Path(__file__).resolve().parents[2] / "tests" / "conformance" / package_name
         env = {
             **os.environ,
             "YUCREW_CONFORMANCE_RESULTS": str(results.resolve()),
+            "YUCREW_CONFORMANCE_TOTAL": str(len(_cases_for(profile))),
             "YUCREW_CONFORMANCE_CLI": str(cli.resolve()),
             "PYTHONDONTWRITEBYTECODE": "1",  # user dịch vụ không ghi được vào nơi cài
         }
@@ -190,7 +245,7 @@ def main() -> int:
                 env=env,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                timeout=900,
+                timeout=840,
                 check=False,
             )
             if result.returncode != 0:

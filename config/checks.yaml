@@ -1,7 +1,7 @@
 gitleaks:
   version: 8.30.1
   ruleset: config/scan/gitleaks.toml
-  sha256: 27630a96d6c55755cc37620f3933d5cab94b1eb78a726a32e11212972525d76e
+  sha256: 33de6e2fb1e614f34d0564e09c5cd67f603143a782c7ae1be5f38ab6a67d26f2
   timeout: 120
 semgrep:
   version: 1.190.0

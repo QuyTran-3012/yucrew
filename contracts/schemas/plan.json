@@ -3,6 +3,18 @@
     "AllowedFile": {
       "type": "string"
     },
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
     "MissingSkill": {
       "additionalProperties": false,
       "properties": {
@@ -93,6 +105,14 @@
             "type": "string"
           },
           "title": "Depends On",
+          "type": "array"
+        },
+        "design_refs": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/DesignId"
+          },
+          "title": "Design Refs",
           "type": "array"
         },
         "file_templates": {
@@ -277,6 +297,23 @@
       "title": "TaskUi",
       "type": "object"
     },
+    "Uncovered": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "reason": {
+          "$ref": "#/$defs/DesignText"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
+      ],
+      "title": "Uncovered",
+      "type": "object"
+    },
     "UrlPath": {
       "type": "string"
     }
@@ -310,6 +347,19 @@
       "pattern": "^[0-9a-f]{64}$",
       "title": "Config Digest",
       "type": "string"
+    },
+    "design_digest": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Design Digest"
     },
     "digest": {
       "pattern": "^[0-9a-f]{64}$",
@@ -372,6 +422,14 @@
       },
       "minItems": 1,
       "title": "Tasks",
+      "type": "array"
+    },
+    "uncovered": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Uncovered"
+      },
+      "title": "Uncovered",
       "type": "array"
     },
     "version": {

@@ -82,6 +82,7 @@ def test_assignment_choices_and_counters_are_checked(db):
         [{"account_id": None, "model": "model"}],
         [{"account_id": "account", "model": ""}],
         [choice | {"other": "field"}],
+        [choice | {"effort": "extreme"}],
         [None],
         ["model"],
         {"account_id": "account"},
@@ -115,3 +116,46 @@ def test_assignment_choices_and_counters_are_checked(db):
             scope="work", item="reserved", level="", choices=[choice] * 20, revision=1, changed_by="owner"
         )
     )
+
+
+def test_assignment_effort_migration_round_trip(engine):
+    from alembic import command
+    from sqlalchemy import text
+
+    from aegisflow.db.migrate import alembic_config
+
+    with engine.begin() as conn:
+        command.downgrade(alembic_config(conn), "0044_code_map_settings")
+        conn.execute(text("DELETE FROM assignment WHERE scope = 'role' AND item = 'effort-roundtrip'"))
+        legacy = '[{"account_id":"old","model":"old-model"}]'
+        conn.execute(
+            text(
+                "INSERT INTO assignment (scope,item,level,choices,revision,changed_by) "
+                "VALUES ('role','effort-roundtrip','', CAST(:choices AS jsonb),1,'test')"
+            ),
+            {"choices": legacy},
+        )
+        command.upgrade(alembic_config(conn), "head")
+        with_effort = '[{"account_id":"old","model":"old-model","effort":"medium"}]'
+        conn.execute(
+            text("UPDATE assignment SET choices = CAST(:choices AS jsonb) WHERE item='effort-roundtrip'"),
+            {"choices": with_effort},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO assignment (scope,item,level,choices,revision,changed_by) "
+                "VALUES ('role','effort-legacy','', CAST(:choices AS jsonb),1,'test')"
+            ),
+            {"choices": legacy},
+        )
+        command.downgrade(alembic_config(conn), "0044_code_map_settings")
+        rows = (
+            conn.execute(text("SELECT choices FROM assignment WHERE item LIKE 'effort-%' ORDER BY item"))
+            .scalars()
+            .all()
+        )
+        assert rows == [
+            [{"account_id": "old", "model": "old-model"}],
+            [{"account_id": "old", "model": "old-model"}],
+        ]
+        command.upgrade(alembic_config(conn), "head")

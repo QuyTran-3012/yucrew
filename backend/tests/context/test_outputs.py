@@ -460,3 +460,18 @@ def test_package_proof_is_bound_to_artifact_scope(tmp_path):
     value = Plan.model_validate(plan())
     other = item.model_copy(update={"ref": item.ref.model_copy(update={"project_id": "other"})})
     assert check_digest(value, item) != check_digest(value, other)
+
+
+def test_intake_facts_requires_all_fields_and_strict_flags():
+    import json
+
+    from aegisflow.context.outputs import OutputRejected, check_draft, draft_schema
+
+    schema = draft_schema("intake_facts")
+    assert schema is not None
+    assert set(schema["required"]) == {"changes_data", "changes_api", "large", "reason"}
+    good = {"changes_data": False, "changes_api": True, "large": False, "reason": "API change"}
+    assert check_draft("intake_facts", json.dumps(good)) == good
+    for bad in ({k: v for k, v in good.items() if k != "large"}, good | {"changes_api": "yes"}):
+        with pytest.raises(OutputRejected):
+            check_draft("intake_facts", json.dumps(bad))

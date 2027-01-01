@@ -64,6 +64,10 @@ def _store_tip(engine: Engine, binding: Row, tip: str) -> bool:
             )
             .values(remote_sha=tip, remote_fetched_at=func.clock_timestamp())
         )
+        if updated.rowcount == 1 and tip != binding.remote_sha:
+            from aegisflow.orchestration.code_graph import queue
+
+            queue(conn, binding.project_id, binding.id, tip, "base_moved")
     return updated.rowcount == 1
 
 

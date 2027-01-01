@@ -22,6 +22,7 @@ def repair_round(conn, request, run):
     ).first()
     if grant is None or grant.cause not in ("review", "browser_qa", "fix", "owner", "manager"):
         return None
+
     failed = conn.execute(
         select(t.stage_run).where(
             t.stage_run.c.project_id == request.project_id,
@@ -89,6 +90,11 @@ def repair_round(conn, request, run):
         if ticket is not None:
             named.add(ticket["target_task"])
     return grant, report, plan, named
+
+
+def design_review_repair_used(request) -> bool:
+    """Use the request's durable marker to prevent a repeated repair after restart."""
+    return request.design_review_repaired_digest is not None
 
 
 def reuse_source(conn, request, run, registry):

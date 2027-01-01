@@ -18,6 +18,7 @@ const codes = new Set([
   "manager_no_choice",
   "stopped",
   "approval_scope",
+  "approval_required",
   "split",
   "security_high",
 ]);

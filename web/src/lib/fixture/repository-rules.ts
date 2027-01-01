@@ -18,7 +18,11 @@ export { normalizeRepositoryUrl } from "./repository-url";
 export type RepositoryInput =
   | { kind: "register"; input: NewRepository & WriteKey }
   | { kind: "command"; input: Versioned & { repositoryId: string; action: RepositoryAction } }
-  | { kind: "profile"; input: Versioned & { repositoryId: string; profileRef: string } }
+  | {
+      kind: "profile";
+      input: Versioned & { repositoryId: string; profileRef?: string; defaultBranch?: string };
+    }
+  | { kind: "map"; input: Versioned & { repositoryId: string; enabled?: boolean } }
   | { kind: "complete"; projectId: string; operationId: string };
 export type RepositoryContext = {
   at: string;
@@ -50,10 +54,17 @@ export function reduceRepository(
   if (action.kind === "register" && !url) return blocked("invalid_repository_url");
   if (
     (action.kind === "register" || action.kind === "profile") &&
+    action.input.profileRef !== undefined &&
     !(context.profiles ?? repositoryProfiles).includes(action.input.profileRef)
   )
     return blocked("profile_unavailable");
   if (action.kind === "register" && !validBranch(action.input.defaultBranch ?? "main"))
+    return blocked("invalid_branch");
+  if (
+    action.kind === "profile" &&
+    action.input.defaultBranch !== undefined &&
+    !validBranch(action.input.defaultBranch)
+  )
     return blocked("invalid_branch");
   const body = canonical(
     action.kind === "register" ? { ...action, input: { ...action.input, url } } : action,
@@ -97,7 +108,17 @@ export function reduceRepository(
       etag: repositoryEtag(repositoryId, 1),
       clonePath: null,
       contextStale: false,
-      graphifyStale: null,
+      canWrite: true,
+      codeMap: {
+        state: "none",
+        commit: null,
+        age: null,
+        builtAt: null,
+        behind: false,
+        codeFiles: null,
+        filesLeftOut: null,
+        errorCode: null,
+      },
       activeRequestKeys: [],
     });
     return commit({ kind: "recorded", value: { repositoryId } });
@@ -111,22 +132,62 @@ export function reduceRepository(
     return unchanged({ kind: "precondition_required", reloadUrl: "/workspace/repositories" });
   if (action.input.revision !== binding.revision || action.input.etag !== repo.etag)
     return unchanged({ kind: "stale", currentRevision: binding.revision });
+  const bump = () => {
+    binding.revision++;
+    repo.etag = repositoryEtag(binding.repository_id, binding.revision);
+  };
+  if (action.kind === "map") {
+    if (binding.status === "archived")
+      return blocked(action.input.enabled === undefined ? "code_map_unavailable" : "repository_disabled");
+    if (action.input.enabled === undefined) {
+      if (repo.codeMap.state === "off" || binding.status !== "ready" || !binding.remote_sha)
+        return blocked("code_map_unavailable");
+      repo.codeMap = {
+        state: "queued",
+        commit: binding.remote_sha,
+        age: null,
+        builtAt: null,
+        behind: false,
+        codeFiles: null,
+        filesLeftOut: null,
+        errorCode: null,
+      };
+    } else {
+      if (!action.input.enabled) {
+        repo.codeMap.state = "off";
+      } else if (binding.status === "ready" && binding.remote_sha) {
+        if (repo.codeMap.builtAt && repo.codeMap.commit === binding.remote_sha) {
+          repo.codeMap.state = "ready";
+          repo.codeMap.behind = false;
+        } else {
+          repo.codeMap.state = "queued";
+          if (!repo.codeMap.behind) repo.codeMap.commit = binding.remote_sha;
+        }
+        repo.codeMap.errorCode = null;
+      } else {
+        repo.codeMap.state = "none";
+      }
+      bump();
+    }
+    return commit({ kind: "recorded", value: { repositoryId: binding.repository_id } });
+  }
   if (
     next.operations.some((o) => o.data.repository_id === binding.repository_id && o.data.status === "running")
   )
     return blocked("repository_busy");
   if (binding.status === "archived") return blocked("repository_disabled");
-  const bump = () => {
-    binding.revision++;
-    repo.etag = repositoryEtag(binding.repository_id, binding.revision);
-  };
   if (action.kind === "profile") {
-    binding.profile_ref = action.input.profileRef;
-    binding.permission_revision++;
+    if (action.input.profileRef === undefined && action.input.defaultBranch === undefined)
+      return blocked("invalid_branch");
+    if (action.input.profileRef !== undefined) {
+      binding.profile_ref = action.input.profileRef;
+      binding.permission_revision++;
+      binding.permissions = { can_read: null, can_push: null, can_open_pr: null };
+      binding.checked_at = null;
+      binding.check_source = null;
+    }
+    if (action.input.defaultBranch !== undefined) binding.default_branch = action.input.defaultBranch;
     binding.epoch++;
-    binding.permissions = { can_read: null, can_push: null, can_open_pr: null };
-    binding.checked_at = null;
-    binding.check_source = null;
     bump();
     return commit({ kind: "recorded", value: { repositoryId: binding.repository_id } });
   }
@@ -272,8 +333,15 @@ function completeRepository(
     repo.clonePath ??= `/worker/clones/${new URL(binding.url).pathname.slice(1)}`;
     if (command === "sync") {
       repo.contextStale = true;
-      if (repo.graphifyStale !== null) repo.graphifyStale = true;
     }
+    repo.codeMap = {
+      state: repo.codeMap.state === "off" ? "off" : "queued",
+      commit: binding.remote_sha,
+      age: null,
+      codeFiles: null,
+      filesLeftOut: null,
+      errorCode: null,
+    };
   }
   operation.data.status = failed || binding.status === "permission_denied" ? "failed" : "succeeded";
   operation.data.error_code = operation.data.status === "failed" ? binding.error_code : null;

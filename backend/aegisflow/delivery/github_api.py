@@ -92,6 +92,8 @@ class GitHubClient:
         client: httpx.Client | None = None,
     ):
         self._token: SecretStr | None = None
+        # None: GitHub không nói, như với token fine-grained.
+        self.last_permissions: tuple[str, ...] | None = None
         self.token_path = token_path
         self.before_request: Callable[[], bool] | None = None
         self.base = base.rstrip("/")
@@ -171,6 +173,12 @@ class GitHubClient:
                     else:
                         code = "unknown_outcome"
                     raise GitHubFailed(code, _seconds(response.headers) if code == "rate_limited" else None)
+                scopes = response.headers.get("x-oauth-scopes")
+                self.last_permissions = (
+                    None
+                    if scopes is None
+                    else tuple(sorted(item.strip() for item in scopes.split(",") if item.strip()))
+                )
                 return json.loads(content)
         except GitHubFailed:
             raise

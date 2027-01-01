@@ -1,0 +1,594 @@
+[
+  {
+    "stage": "system_design",
+    "scope": "delta",
+    "large": false,
+    "database": null,
+    "skills": [
+      "codebase-design",
+      "documentation-and-adrs"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "documentation-and-adrs",
+        "sha256": "807f1150f3905df9b174e00088b643c13cf3e1621f3dd89d38e6732d81b77e86",
+        "summary_tokens": 53,
+        "files": 3,
+        "file_tokens": 4246
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 863,
+    "prompt_on": 956,
+    "prompt_delta": 93,
+    "file_tokens": 7529,
+    "total_added": 7622
+  },
+  {
+    "stage": "system_design",
+    "scope": "delta",
+    "large": true,
+    "database": null,
+    "skills": [
+      "codebase-design",
+      "architecture-patterns",
+      "api-design-principles",
+      "documentation-and-adrs"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "architecture-patterns",
+        "sha256": "52519bc6f7d6165802b9df89a26d073f429d81e8a8e72ed4535d63d045e6cc88",
+        "summary_tokens": 58,
+        "files": 3,
+        "file_tokens": 8085
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      },
+      {
+        "id": "documentation-and-adrs",
+        "sha256": "807f1150f3905df9b174e00088b643c13cf3e1621f3dd89d38e6732d81b77e86",
+        "summary_tokens": 53,
+        "files": 3,
+        "file_tokens": 4246
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 863,
+    "prompt_on": 1070,
+    "prompt_delta": 207,
+    "file_tokens": 29182,
+    "total_added": 29389
+  },
+  {
+    "stage": "system_design",
+    "scope": "full",
+    "large": false,
+    "database": "pg",
+    "skills": [
+      "codebase-design",
+      "senior-architect",
+      "architecture-patterns",
+      "api-design-principles",
+      "supabase-postgres-best-practices",
+      "documentation-and-adrs"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "senior-architect",
+        "sha256": "ad10cdf341b07ced1b5407a4dae4122215c1ee6529e66519499b5ece57808d00",
+        "summary_tokens": 56,
+        "files": 4,
+        "file_tokens": 13867
+      },
+      {
+        "id": "architecture-patterns",
+        "sha256": "52519bc6f7d6165802b9df89a26d073f429d81e8a8e72ed4535d63d045e6cc88",
+        "summary_tokens": 58,
+        "files": 3,
+        "file_tokens": 8085
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      },
+      {
+        "id": "supabase-postgres-best-practices",
+        "sha256": "ccebbce593fa053fbb0b8da86e1b09db9cd4640e17b3b4b73f3e1f8a9e3c8fa4",
+        "summary_tokens": 73,
+        "files": 37,
+        "file_tokens": 21034
+      },
+      {
+        "id": "documentation-and-adrs",
+        "sha256": "807f1150f3905df9b174e00088b643c13cf3e1621f3dd89d38e6732d81b77e86",
+        "summary_tokens": 53,
+        "files": 3,
+        "file_tokens": 4246
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 880,
+    "prompt_on": 1215,
+    "prompt_delta": 335,
+    "file_tokens": 64083,
+    "total_added": 64418
+  },
+  {
+    "stage": "system_design",
+    "scope": "full",
+    "large": false,
+    "database": "pymongo",
+    "skills": [
+      "codebase-design",
+      "senior-architect",
+      "architecture-patterns",
+      "api-design-principles",
+      "mongodb-schema-design",
+      "documentation-and-adrs"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "senior-architect",
+        "sha256": "ad10cdf341b07ced1b5407a4dae4122215c1ee6529e66519499b5ece57808d00",
+        "summary_tokens": 56,
+        "files": 4,
+        "file_tokens": 13867
+      },
+      {
+        "id": "architecture-patterns",
+        "sha256": "52519bc6f7d6165802b9df89a26d073f429d81e8a8e72ed4535d63d045e6cc88",
+        "summary_tokens": 58,
+        "files": 3,
+        "file_tokens": 8085
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      },
+      {
+        "id": "mongodb-schema-design",
+        "sha256": "d76420a82e0a3f2726e0200880c6d14fcfa491c252d36c9142c2c8be56fd88f9",
+        "summary_tokens": 54,
+        "files": 7,
+        "file_tokens": 15728
+      },
+      {
+        "id": "documentation-and-adrs",
+        "sha256": "807f1150f3905df9b174e00088b643c13cf3e1621f3dd89d38e6732d81b77e86",
+        "summary_tokens": 53,
+        "files": 3,
+        "file_tokens": 4246
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 881,
+    "prompt_on": 1197,
+    "prompt_delta": 316,
+    "file_tokens": 58777,
+    "total_added": 59093
+  },
+  {
+    "stage": "system_design",
+    "scope": "full",
+    "large": false,
+    "database": "mysql2",
+    "skills": [
+      "codebase-design",
+      "senior-architect",
+      "architecture-patterns",
+      "api-design-principles",
+      "mysql-patterns",
+      "documentation-and-adrs"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "senior-architect",
+        "sha256": "ad10cdf341b07ced1b5407a4dae4122215c1ee6529e66519499b5ece57808d00",
+        "summary_tokens": 56,
+        "files": 4,
+        "file_tokens": 13867
+      },
+      {
+        "id": "architecture-patterns",
+        "sha256": "52519bc6f7d6165802b9df89a26d073f429d81e8a8e72ed4535d63d045e6cc88",
+        "summary_tokens": 58,
+        "files": 3,
+        "file_tokens": 8085
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      },
+      {
+        "id": "mysql-patterns",
+        "sha256": "41c2adfdecd79c947ff6f5f8e6c10ca446c4c2c7421246aa5fe0126d9f6cf8b8",
+        "summary_tokens": 49,
+        "files": 2,
+        "file_tokens": 3571
+      },
+      {
+        "id": "documentation-and-adrs",
+        "sha256": "807f1150f3905df9b174e00088b643c13cf3e1621f3dd89d38e6732d81b77e86",
+        "summary_tokens": 53,
+        "files": 3,
+        "file_tokens": 4246
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 881,
+    "prompt_on": 1192,
+    "prompt_delta": 311,
+    "file_tokens": 46620,
+    "total_added": 46931
+  },
+  {
+    "stage": "system_design",
+    "scope": "full",
+    "large": false,
+    "database": "redis",
+    "skills": [
+      "codebase-design",
+      "senior-architect",
+      "architecture-patterns",
+      "api-design-principles",
+      "redis-core",
+      "documentation-and-adrs"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "senior-architect",
+        "sha256": "ad10cdf341b07ced1b5407a4dae4122215c1ee6529e66519499b5ece57808d00",
+        "summary_tokens": 56,
+        "files": 4,
+        "file_tokens": 13867
+      },
+      {
+        "id": "architecture-patterns",
+        "sha256": "52519bc6f7d6165802b9df89a26d073f429d81e8a8e72ed4535d63d045e6cc88",
+        "summary_tokens": 58,
+        "files": 3,
+        "file_tokens": 8085
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      },
+      {
+        "id": "redis-core",
+        "sha256": "f11e1c2d2e88905e7ced7f8d6ff02c845c95f8f7fc889c3c51a644961e084a50",
+        "summary_tokens": 39,
+        "files": 3,
+        "file_tokens": 2174
+      },
+      {
+        "id": "documentation-and-adrs",
+        "sha256": "807f1150f3905df9b174e00088b643c13cf3e1621f3dd89d38e6732d81b77e86",
+        "summary_tokens": 53,
+        "files": 3,
+        "file_tokens": 4246
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 881,
+    "prompt_on": 1181,
+    "prompt_delta": 300,
+    "file_tokens": 45223,
+    "total_added": 45523
+  },
+  {
+    "stage": "system_design_review",
+    "scope": "delta",
+    "large": false,
+    "database": null,
+    "skills": [
+      "codebase-design",
+      "api-design-principles"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 768,
+    "prompt_on": 864,
+    "prompt_delta": 96,
+    "file_tokens": 16851,
+    "total_added": 16947
+  },
+  {
+    "stage": "system_design_review",
+    "scope": "delta",
+    "large": true,
+    "database": null,
+    "skills": [
+      "codebase-design",
+      "api-design-principles"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 768,
+    "prompt_on": 864,
+    "prompt_delta": 96,
+    "file_tokens": 16851,
+    "total_added": 16947
+  },
+  {
+    "stage": "system_design_review",
+    "scope": "full",
+    "large": false,
+    "database": "pg",
+    "skills": [
+      "codebase-design",
+      "architecture-patterns",
+      "api-design-principles",
+      "supabase-postgres-best-practices"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "architecture-patterns",
+        "sha256": "52519bc6f7d6165802b9df89a26d073f429d81e8a8e72ed4535d63d045e6cc88",
+        "summary_tokens": 58,
+        "files": 3,
+        "file_tokens": 8085
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      },
+      {
+        "id": "supabase-postgres-best-practices",
+        "sha256": "ccebbce593fa053fbb0b8da86e1b09db9cd4640e17b3b4b73f3e1f8a9e3c8fa4",
+        "summary_tokens": 73,
+        "files": 37,
+        "file_tokens": 21034
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 784,
+    "prompt_on": 1011,
+    "prompt_delta": 227,
+    "file_tokens": 45970,
+    "total_added": 46197
+  },
+  {
+    "stage": "system_design_review",
+    "scope": "full",
+    "large": false,
+    "database": "pymongo",
+    "skills": [
+      "codebase-design",
+      "architecture-patterns",
+      "api-design-principles",
+      "mongodb-schema-design"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "architecture-patterns",
+        "sha256": "52519bc6f7d6165802b9df89a26d073f429d81e8a8e72ed4535d63d045e6cc88",
+        "summary_tokens": 58,
+        "files": 3,
+        "file_tokens": 8085
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      },
+      {
+        "id": "mongodb-schema-design",
+        "sha256": "d76420a82e0a3f2726e0200880c6d14fcfa491c252d36c9142c2c8be56fd88f9",
+        "summary_tokens": 54,
+        "files": 7,
+        "file_tokens": 15728
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 786,
+    "prompt_on": 994,
+    "prompt_delta": 208,
+    "file_tokens": 40664,
+    "total_added": 40872
+  },
+  {
+    "stage": "system_design_review",
+    "scope": "full",
+    "large": false,
+    "database": "mysql2",
+    "skills": [
+      "codebase-design",
+      "architecture-patterns",
+      "api-design-principles",
+      "mysql-patterns"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "architecture-patterns",
+        "sha256": "52519bc6f7d6165802b9df89a26d073f429d81e8a8e72ed4535d63d045e6cc88",
+        "summary_tokens": 58,
+        "files": 3,
+        "file_tokens": 8085
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      },
+      {
+        "id": "mysql-patterns",
+        "sha256": "41c2adfdecd79c947ff6f5f8e6c10ca446c4c2c7421246aa5fe0126d9f6cf8b8",
+        "summary_tokens": 49,
+        "files": 2,
+        "file_tokens": 3571
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 786,
+    "prompt_on": 988,
+    "prompt_delta": 202,
+    "file_tokens": 28507,
+    "total_added": 28709
+  },
+  {
+    "stage": "system_design_review",
+    "scope": "full",
+    "large": false,
+    "database": "redis",
+    "skills": [
+      "codebase-design",
+      "architecture-patterns",
+      "api-design-principles",
+      "redis-core"
+    ],
+    "per_skill": [
+      {
+        "id": "codebase-design",
+        "sha256": "d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0",
+        "summary_tokens": 40,
+        "files": 3,
+        "file_tokens": 3283
+      },
+      {
+        "id": "architecture-patterns",
+        "sha256": "52519bc6f7d6165802b9df89a26d073f429d81e8a8e72ed4535d63d045e6cc88",
+        "summary_tokens": 58,
+        "files": 3,
+        "file_tokens": 8085
+      },
+      {
+        "id": "api-design-principles",
+        "sha256": "301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8",
+        "summary_tokens": 57,
+        "files": 7,
+        "file_tokens": 13568
+      },
+      {
+        "id": "redis-core",
+        "sha256": "f11e1c2d2e88905e7ced7f8d6ff02c845c95f8f7fc889c3c51a644961e084a50",
+        "summary_tokens": 39,
+        "files": 3,
+        "file_tokens": 2174
+      }
+    ],
+    "skipped": [],
+    "prompt_off": 785,
+    "prompt_on": 978,
+    "prompt_delta": 193,
+    "file_tokens": 27110,
+    "total_added": 27303
+  }
+]

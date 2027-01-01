@@ -6,9 +6,10 @@ from pydantic import ValidationError
 from sqlalchemy import Row, insert, select, tuple_
 from sqlalchemy.engine import Connection
 
-from aegisflow.contracts.artifacts import Plan
+from aegisflow.contracts.artifacts import Plan, SystemDesign
 from aegisflow.contracts.base import Contract, GitSha, Id, Revision, Sha256, TaskKey, digest_of
 from aegisflow.db import tables as t
+from aegisflow.manager.design_bundle import bundles, current_design, current_designs
 from aegisflow.manager.refine import Piece, Refused, TaskStates, refine
 
 
@@ -69,8 +70,27 @@ def approved_plans(
         )
     }
     result = {}
+    current_bundles = bundles(conn, keys)
+    designs = current_designs(conn, keys)
     for key, rows in plans.items():
-        accepted = _validate(rows, approvals.get(key), bases.get(key))
+        approval = approvals.get(key)
+        if approval is not None and approval.design_bundle is None and rows[-1].payload.get("design_digest"):
+            continue
+        if (
+            approval is not None
+            and approval.design_bundle is not None
+            and (approval.design_bundle != current_bundles.get(key, {}))
+        ):
+            continue
+        if approval is not None and approval.design_bundle is not None:
+            try:
+                value = Plan.model_validate(rows[-1].payload)
+                if value.digest != rows[-1].digest or digest_of(value, {"digest"}) != value.digest:
+                    continue
+            except (ValidationError, ValueError, TypeError):
+                continue
+        design = designs.get(key) if rows[-1].payload.get("design_digest") else None
+        accepted = _validate(rows, approval, bases.get(key), design)
         if accepted is not None:
             result[key] = accepted
     return result
@@ -85,7 +105,9 @@ def approved_plan(
     )
 
 
-def _validate(plans: list[Row], approval: Row | None, base: str | None) -> ApprovedPlan | None:
+def _validate(
+    plans: list[Row], approval: Row | None, base: str | None, design: SystemDesign | None = None
+) -> ApprovedPlan | None:
     # Không tìm lùi: từ chối/thay thế mới nhất luôn cắt chuỗi.
     latest = plans[-1]
     if approval is None or not approval.active or approval.decision != "approved":
@@ -104,7 +126,7 @@ def _validate(plans: list[Row], approval: Row | None, base: str | None) -> Appro
             or proof.base_sha != base
         ):
             return None
-        root, _ = _replay(plans, latest)
+        root, _ = _replay(plans, latest, design)
         if root.version != proof.root_version or root.digest != proof.derived_from:
             return None
         return ApprovedPlan(latest, root, approval)
@@ -112,7 +134,7 @@ def _validate(plans: list[Row], approval: Row | None, base: str | None) -> Appro
         return None
 
 
-def _replay(plans: list[Row], latest: Row) -> tuple[Row, dict[str, int]]:
+def _replay(plans: list[Row], latest: Row, design: SystemDesign | None = None) -> tuple[Row, dict[str, int]]:
     if latest.derived_from is None:
         value = Plan.model_validate(latest.payload)
         return latest, {task.key: 0 for task in value.tasks}
@@ -124,7 +146,7 @@ def _replay(plans: list[Row], latest: Row) -> tuple[Row, dict[str, int]]:
     if root.digest != proof.derived_from:
         raise ValueError("derivation_invalid")
     # Duyệt mới cắt quyền cũ nhưng không xóa lịch sử khóa hay độ sâu task.
-    _, depths = _replay(plans, root)
+    _, depths = _replay(plans, root, design)
     value = Plan.model_validate(root.payload)
     previous_keys = set(depths)
     for index, link in enumerate(proof.chain):
@@ -140,7 +162,7 @@ def _replay(plans: list[Row], latest: Row) -> tuple[Row, dict[str, int]]:
             history.get(key) is None or history[key].depth != depth for key, depth in depths.items()
         ):
             raise ValueError("derivation_invalid")
-        result = refine(value, link.task_key, link.pieces, link.task_states)
+        result = refine(value, link.task_key, link.pieces, link.task_states, design=design)
         if (
             not isinstance(result, Plan)
             or result.version != following.version
@@ -199,7 +221,8 @@ def persist_refinement(
     if case is None:
         return Refused(code="task_state")
     value = Plan.model_validate(latest.payload)
-    result = refine(value, task_key, pieces, task_states)
+    design = current_design(conn, project_id, request_id) if value.design_digest is not None else None
+    result = refine(value, task_key, pieces, task_states, design=design)
     if not isinstance(result, Plan):
         return result
     base = conn.scalar(
@@ -258,5 +281,6 @@ def inherited_versions(conn: Connection, project_id: str, request_id: str, versi
         return (version,)
     cursor = latest
     while cursor.derived_from is not None:
-        cursor, _ = _replay(list(rows), cursor)
+        design = current_design(conn, project_id, request_id) if cursor.payload.get("design_digest") else None
+        cursor, _ = _replay(list(rows), cursor, design)
     return tuple(row.version for row in rows if cursor.version <= row.version <= version)

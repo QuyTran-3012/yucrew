@@ -1,0 +1,11 @@
+id: system-design-bad-input-invalid
+version: '1'
+stage: system_design
+scope: request
+evidence_kind: contract
+split: holdout
+description: Kiểm hợp đồng thiết kế hệ thống.
+category: bad_input
+fixtures:
+- context.json
+- system_design.json

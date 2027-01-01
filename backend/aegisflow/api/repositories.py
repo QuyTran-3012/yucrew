@@ -27,11 +27,14 @@ from aegisflow.api.security import require_actor, require_project
 from aegisflow.api.sessions import Actor
 from aegisflow.contracts.base import Contract
 from aegisflow.db.engine import etag_of
+from aegisflow.db.tables import project as project_table
+from aegisflow.db.tables import project_member
 from aegisflow.db.tables import repository_binding as binding
 from aegisflow.db.tables import repository_operation as operation
 from aegisflow.db.tables import repository_profile as profile
 from aegisflow.db.tables import request as requests
 from aegisflow.events import append_event, enqueue
+from aegisflow.orchestration.code_graph import repository_state as graph_state
 
 
 class NewRepository(Contract):
@@ -76,6 +79,19 @@ def _register(
                 "source": "profile",
             }
         )
+    existing = conn.execute(select(binding.c.project_id).where(binding.c.identity == url).limit(1)).first()
+    if existing is not None and existing.project_id != ctx.project_id:
+        readable = conn.scalar(
+            select(project_table.c.name)
+            .join(project_member, project_member.c.project_id == project_table.c.id)
+            .where(project_table.c.id == existing.project_id, project_member.c.actor_id == ctx.actor.id)
+        )
+        if readable is not None:
+            return Conflict(
+                "repository_already_bound",
+                {"projectId": existing.project_id, "projectName": readable},
+            )
+        return Conflict("repository_already_bound")
     repo_id, op_id = uuid.uuid4().hex, uuid.uuid4().hex
     try:
         with conn.begin_nested():
@@ -223,7 +239,7 @@ def list_repositories(
 def get_repository(
     project_id: str, repository_id: str, http: Request, actor: Annotated[Actor, Depends(require_actor)]
 ):
-    with http.app.state.engine.connect() as conn:
+    with http.app.state.engine.begin() as conn:
         require_project(actor, project_id, conn)
         row = _find(conn, binding, project_id, repository_id)
         keys = conn.scalars(
@@ -236,7 +252,10 @@ def get_repository(
             "etag": etag_of(row.id, row.revision),
             "clonePath": row.clone_path if row.status in ("ready", "sync_failed") else None,
             "contextStale": row.context_stale,
-            "graphifyStale": row.graphify_stale,
+            "canWrite": actor.kind == "owner",
+            "codeMap": graph_state(
+                conn, http.app.state.settings.data_dir, project_id, repository_id, row.remote_sha
+            ),
             "activeRequestKeys": keys,
         }
 

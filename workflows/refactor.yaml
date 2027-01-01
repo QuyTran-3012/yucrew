@@ -1,5 +1,6 @@
 name: refactor
-planning: [context_pack, intake, plan, gate_plan]
+planning: [context_pack, intake, system_design, system_design_review, plan, gate_plan]
+planning_when: {system_design: request.needs_system_design, system_design_review: request.needs_design_review}
 after_plan: []
 design:
   when: request.needs_design

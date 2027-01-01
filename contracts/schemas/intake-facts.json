@@ -1,0 +1,31 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "changes_api": {
+      "title": "Changes Api",
+      "type": "boolean"
+    },
+    "changes_data": {
+      "title": "Changes Data",
+      "type": "boolean"
+    },
+    "large": {
+      "title": "Large",
+      "type": "boolean"
+    },
+    "reason": {
+      "minLength": 1,
+      "pattern": "\\S",
+      "title": "Reason",
+      "type": "string"
+    }
+  },
+  "required": [
+    "changes_data",
+    "changes_api",
+    "large",
+    "reason"
+  ],
+  "title": "IntakeFacts",
+  "type": "object"
+}

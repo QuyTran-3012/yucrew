@@ -1,14 +1,17 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { AskProvider } from "@/features/ask-manager/ask-provider";
 import { ServiceNotice } from "@/components/service-notice";
 import { ResetNotice } from "@/components/reset-notice";
 import { AppShell } from "@/components/app-shell";
-import { LocaleProvider, rememberDefaultLocale } from "@/lib/i18n/provider";
+import { LocaleProvider, rememberDefaultLocale, useLocale } from "@/lib/i18n/provider";
 import { outsideChanged } from "@/lib/library-outside";
 import { pendingGates } from "@/lib/studio-client";
 import { StudioProvider, useStudio } from "@/lib/studio-provider";
 import { useManagerQuestions } from "@/lib/use-manager-questions";
+import { shouldOpenFirstRun } from "@/features/first-run/routing";
 
 export function ConnectedShell({
   children,
@@ -18,6 +21,44 @@ export function ConnectedShell({
   source: "fixture" | "api";
 }) {
   const { client, snapshot, status, projects, projectId, setProject, refresh } = useStudio();
+  const { locale } = useLocale();
+  const pathname = usePathname();
+  const router = useRouter();
+  const firstRunRedirected = useRef(false);
+  const [firstRunReminder, setFirstRunReminder] = useState(false);
+  const [firstRunAvailable, setFirstRunAvailable] = useState(false);
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    void client
+      .firstRun()
+      .then((view) => {
+        if (!live) return;
+        setFirstRunAvailable(!view.closed);
+        setFirstRunReminder(view.recoveryReminder);
+        let alreadyRedirected = false;
+        try {
+          alreadyRedirected = sessionStorage.getItem("yucrew.first-run-redirected") === "1";
+        } catch {}
+        if (shouldOpenFirstRun(pathname, view, alreadyRedirected || firstRunRedirected.current)) {
+          firstRunRedirected.current = true;
+          try {
+            sessionStorage.setItem("yucrew.first-run-redirected", "1");
+          } catch {}
+          router.replace("/first-run");
+        }
+      })
+      .catch(() => {
+        // A failed read cannot trigger a redirect or preserve a stale reminder.
+        if (live) {
+          setFirstRunReminder(false);
+          setFirstRunAvailable(false);
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [client, pathname, router]);
   const questions = useManagerQuestions();
   useEffect(() => {
     if (!client) return;
@@ -106,6 +147,15 @@ export function ConnectedShell({
     >
       <ResetNotice />
       <ServiceNotice />
+      {firstRunAvailable && pathname !== "/first-run" && (
+        <Link
+          href="/first-run"
+          className={`mx-4 mb-4 mt-3 block rounded-md border bg-card p-3 text-sm text-foreground ${firstRunReminder ? "border-warning" : "border-border"}`}
+        >
+          {firstRunReminder ? (locale === "vi" ? "Cất file khôi phục · " : "Keep the recovery file · ") : ""}
+          {locale === "vi" ? "Mở hướng dẫn lần đầu" : "Open first run guide"}
+        </Link>
+      )}
       {children}
     </AppShell>
   );

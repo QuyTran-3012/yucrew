@@ -1,4 +1,42 @@
 export const en = {
+  "repositories.reason.unauthorized": "Sign in again before recording the current state.",
+  "repositories.reason.password_required":
+    "Set up or enter your password before recording the current state.",
+  "repositories.reason.invalid_origin":
+    "The request origin is not allowed. Open YuCrew at its configured address.",
+  "repositories.reason.invalid_request": "The recording request is invalid. Reload the page and try again.",
+  "repositories.reason.body_too_large":
+    "The request exceeds the allowed size. Reload the page and try again.",
+  "repositories.reason.invalid_host": "This address is not allowed. Open YuCrew at its configured address.",
+
+  "repositories.currentState.title": "Record current state",
+  "repositories.currentState.help":
+    "This action costs tokens. It creates a request to write only missing documentation in these files:",
+  "repositories.currentState.preserve":
+    "Equivalent existing documents are preserved and referenced. The server sets the write ceiling; source code is unchanged.",
+  "repositories.currentState.refused":
+    "The request was refused. Refresh the repository and check your session and permissions before trying again.",
+
+  "repositories.reason.documents_exist":
+    "Equivalent architecture and design system documents already exist. Nothing needs to be written.",
+  "repositories.reason.repository_base_unreadable":
+    "The repository base commit cannot be read. Wait for a successful clone or sync, then try again.",
+  "repositories.reason.empty_repository_use_feature":
+    "The repository has no code. Create a feature request first.",
+
+  "repositories.reason.outside_stack_choice_required": "Choose how to handle the stack outside the Library.",
+  "repositories.reason.stack_replacement_required": "Specify an available stack.",
+  "repositories.reason.library_import_unavailable": "This installation cannot import Library content.",
+  "repositories.reason.new_library_required": "Activate a newer Library before recreating.",
+
+  "repositories.reason.snapshot_incompatible":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+  "repositories.reason.snapshot_missing":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+  "repositories.reason.snapshot_corrupt":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+  "repositories.reason.snapshot_invalid":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
   "repositories.reason.preview_disabled": "Preview is disabled.",
   "repositories.reason.not_allowed": "Preview is not allowed for this gate.",
   "repositories.reason.source_missing": "The preview source is missing.",
@@ -72,6 +110,62 @@ export const en = {
   "repositories.context": "Context and running requests",
   "repositories.a1": "A1 context",
   "repositories.graphify": "Graphify index",
+  "repositories.map.title": "Code graph",
+  "repositories.map.description": "A map of code and its uses for this repository.",
+  "repositories.map.behind": "Behind the main branch",
+  "repositories.map.behindHelp":
+    "The main branch has a newer commit. Requests use the usual checks without the graph until a new map is ready.",
+  "repositories.map.failedHelp": "The map could not be built. Requests continue without the graph.",
+  "repositories.map.buildFailed": "The build failed.",
+  "repositories.map.buildStopped": "The build was stopped.",
+  "repositories.map.interrupted": "The build was interrupted.",
+  "repositories.map.cloneMissing": "The repository clone is unavailable.",
+  "repositories.map.treeBuilding": "A map of the same code is already building.",
+  "repositories.map.invalidConfig": "The graph builder configuration is invalid.",
+  "repositories.map.imageUnavailable": "The graph builder image is unavailable.",
+  "repositories.map.boxUnavailable": "The graph builder could not start.",
+  "repositories.map.snapshotFailed": "The repository snapshot could not be prepared.",
+  "repositories.map.commitMissing": "The commit is unavailable.",
+  "repositories.map.cleanupFailed": "The builder could not clean up.",
+  "repositories.map.invalid": "The generated graph is invalid.",
+  "repositories.map.tooLarge": "The generated graph is too large.",
+  "repositories.map.storeFailed": "The graph could not be stored.",
+  "repositories.map.disabledError": "The graph was turned off.",
+  "repositories.map.timeout": "The build ran out of time.",
+  "repositories.map.missing": "The graph file is missing.",
+  "repositories.map.corrupt": "The graph file is damaged.",
+  "repositories.map.buildingHelp": "Building a map for the latest commit.",
+  "repositories.map.small":
+    "This repository has fewer than 30 code files. Impact is still checked, but the map is not added to prompts.",
+  "repositories.map.built": "Built",
+  "repositories.map.use": "Use code graph",
+  "repositories.map.only": "Control this repository only.",
+  "repositories.map.settingsNote": "Turn the graph on or off for this repository.",
+  "repositories.map.settingsSmall":
+    "Under 30 code files: impact is checked, but the map is not added to prompts.",
+  "repositories.map.saving": "Sending command…",
+  "repositories.map.settingsDescription": "Settings for repository maps",
+  "repositories.map.loadError": "Could not load repository maps.",
+  "repositories.map.tokenHelp": "Maximum map tokens per stage; the default is 1,500.",
+  "repositories.map.prompt": "Add the map to prompts",
+  "repositories.map.promptOn": "On",
+  "repositories.map.promptOff": "Off",
+  "repositories.map.tokenLimit": "Map token limit",
+  "repositories.map.noWrite": "Nothing is written into your repository.",
+  "repositories.map.rebuild": "Rebuild",
+  "repositories.reason.owner_required": "Only the owner can change this setting.",
+  "repositories.reason.code_map_unavailable": "The graph cannot be rebuilt for this repository now.",
+  "repositories.map.ready": "Up to date",
+  "repositories.map.building": "Building",
+  "repositories.map.queued": "Queued",
+  "repositories.map.failed": "Build failed",
+  "repositories.map.off": "Off",
+  "repositories.map.none": "Not built yet",
+  "repositories.map.commit": "Commit",
+  "repositories.map.age": "Age (seconds)",
+  "repositories.map.files": "Code files",
+  "repositories.map.omitted": "Files left out",
+  "repositories.map.error": "Error code",
   "repositories.current": "Current",
   "repositories.outdated": "Outdated — rebuild at the next context boundary",
   "repositories.running": "Active requests",
@@ -164,6 +258,43 @@ export const en = {
   "repositories.reason.budget_exhausted": "The budget is exhausted.",
 };
 export const vi = {
+  "repositories.reason.unauthorized": "Hãy đăng nhập lại trước khi ghi hiện trạng.",
+  "repositories.reason.password_required": "Hãy thiết lập hoặc nhập mật khẩu trước khi ghi hiện trạng.",
+  "repositories.reason.invalid_origin":
+    "Nguồn gửi yêu cầu không được phép. Hãy mở YuCrew tại địa chỉ đã cấu hình.",
+  "repositories.reason.invalid_request":
+    "Yêu cầu ghi hiện trạng không hợp lệ. Hãy tải lại trang rồi thử lại.",
+  "repositories.reason.body_too_large": "Yêu cầu vượt kích thước cho phép. Hãy tải lại trang rồi thử lại.",
+  "repositories.reason.invalid_host": "Địa chỉ này không được phép. Hãy mở YuCrew tại địa chỉ đã cấu hình.",
+
+  "repositories.currentState.title": "Ghi hiện trạng",
+  "repositories.currentState.help":
+    "Thao tác này tốn token. Tạo yêu cầu chỉ ghi tài liệu còn thiếu tại các file sau:",
+  "repositories.currentState.preserve":
+    "Giữ nguyên và dẫn tới tài liệu tương đương đã có. Máy chủ đặt trần ghi; giữ nguyên mã nguồn.",
+  "repositories.currentState.refused":
+    "Yêu cầu bị từ chối. Hãy tải lại kho mã, kiểm tra phiên đăng nhập và quyền trước khi thử lại.",
+
+  "repositories.reason.documents_exist":
+    "Đã có đủ tài liệu kiến trúc và hệ thống thiết kế tương đương. Không cần ghi thêm.",
+  "repositories.reason.repository_base_unreadable":
+    "Không đọc được commit gốc của kho mã. Hãy chờ clone hoặc đồng bộ thành công rồi thử lại.",
+  "repositories.reason.empty_repository_use_feature":
+    "Kho mã chưa có mã nguồn. Hãy tạo yêu cầu tính năng trước.",
+
+  "repositories.reason.outside_stack_choice_required": "Chọn cách xử lý stack ngoài Library.",
+  "repositories.reason.stack_replacement_required": "Nêu stack có sẵn muốn dùng.",
+  "repositories.reason.library_import_unavailable": "Bản cài này chưa nhập được nội dung Library.",
+  "repositories.reason.new_library_required": "Cần kích hoạt Library mới hơn trước khi tạo lại.",
+
+  "repositories.reason.snapshot_incompatible":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+  "repositories.reason.snapshot_missing":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+  "repositories.reason.snapshot_corrupt":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+  "repositories.reason.snapshot_invalid":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
   "repositories.reason.preview_disabled": "Bản xem thử đã tắt.",
   "repositories.reason.not_allowed": "Không được phép xem thử ở cửa này.",
   "repositories.reason.source_missing": "Thiếu nguồn bản xem thử.",
@@ -236,6 +367,60 @@ export const vi = {
   "repositories.context": "Context và yêu cầu đang hoạt động",
   "repositories.a1": "Context A1",
   "repositories.graphify": "Chỉ mục Graphify",
+  "repositories.map.title": "Bản đồ mã",
+  "repositories.map.description": "Bản đồ mã và các nơi sử dụng trong kho này.",
+  "repositories.map.behind": "Cũ hơn nhánh chính",
+  "repositories.map.behindHelp":
+    "Nhánh chính có commit mới hơn. Yêu cầu dùng các bước kiểm thông thường, không có bản đồ cho tới khi dựng xong bản mới.",
+  "repositories.map.failedHelp": "Không dựng được bản đồ. Các yêu cầu vẫn tiếp tục mà không có bản đồ.",
+  "repositories.map.buildFailed": "Dựng bản đồ thất bại.",
+  "repositories.map.buildStopped": "Việc dựng bản đồ đã dừng.",
+  "repositories.map.interrupted": "Việc dựng bản đồ bị gián đoạn.",
+  "repositories.map.cloneMissing": "Không có bản clone của kho.",
+  "repositories.map.treeBuilding": "Bản đồ cho cùng mã đang được dựng.",
+  "repositories.map.invalidConfig": "Cấu hình dựng bản đồ không hợp lệ.",
+  "repositories.map.imageUnavailable": "Không có image dựng bản đồ.",
+  "repositories.map.boxUnavailable": "Không thể khởi động hộp dựng bản đồ.",
+  "repositories.map.snapshotFailed": "Không thể chuẩn bị snapshot của kho.",
+  "repositories.map.commitMissing": "Không tìm thấy commit.",
+  "repositories.map.cleanupFailed": "Không thể dọn hộp dựng bản đồ.",
+  "repositories.map.invalid": "Bản đồ được tạo không hợp lệ.",
+  "repositories.map.tooLarge": "Bản đồ được tạo quá lớn.",
+  "repositories.map.storeFailed": "Không thể lưu bản đồ.",
+  "repositories.map.disabledError": "Bản đồ đã bị tắt.",
+  "repositories.map.timeout": "Quá thời gian dựng.",
+  "repositories.map.missing": "Tệp bản đồ không còn.",
+  "repositories.map.corrupt": "Tệp bản đồ bị hỏng.",
+  "repositories.map.buildingHelp": "Đang dựng bản đồ cho commit mới nhất.",
+  "repositories.map.small": "Repo có dưới 30 file mã. Vẫn kiểm ảnh hưởng, nhưng không đưa bản đồ vào prompt.",
+  "repositories.map.built": "Đã dựng",
+  "repositories.map.use": "Dùng bản đồ mã",
+  "repositories.map.only": "Chỉ áp dụng cho repo này.",
+  "repositories.map.settingsNote": "Bật hoặc tắt bản đồ cho repo này.",
+  "repositories.map.settingsSmall": "Dưới 30 file mã: vẫn kiểm ảnh hưởng, nhưng không đưa bản đồ vào prompt.",
+  "repositories.map.saving": "Đang gửi lệnh…",
+  "repositories.map.settingsDescription": "Cài đặt bản đồ cho repo",
+  "repositories.map.loadError": "Không tải được bản đồ kho mã.",
+  "repositories.map.tokenHelp": "Số token tối đa của bản đồ mỗi stage; mặc định là 1.500.",
+  "repositories.map.prompt": "Đưa bản đồ vào prompt",
+  "repositories.map.promptOn": "Bật",
+  "repositories.map.promptOff": "Tắt",
+  "repositories.map.tokenLimit": "Giới hạn token của bản đồ",
+  "repositories.map.noWrite": "Không ghi gì vào repo của bạn.",
+  "repositories.map.rebuild": "Dựng lại",
+  "repositories.reason.owner_required": "Chỉ chủ sở hữu có thể thay đổi cài đặt này.",
+  "repositories.reason.code_map_unavailable": "Hiện không thể dựng lại bản đồ cho kho này.",
+  "repositories.map.ready": "Mới nhất",
+  "repositories.map.building": "Đang dựng",
+  "repositories.map.queued": "Đang chờ",
+  "repositories.map.failed": "Dựng thất bại",
+  "repositories.map.off": "Đã tắt",
+  "repositories.map.none": "Chưa dựng",
+  "repositories.map.commit": "Commit",
+  "repositories.map.age": "Thời gian đã qua (giây)",
+  "repositories.map.files": "File mã",
+  "repositories.map.omitted": "File bỏ qua",
+  "repositories.map.error": "Mã lỗi",
   "repositories.current": "Hiện hành",
   "repositories.outdated": "Đã cũ — tạo lại tại ranh giới context tiếp theo",
   "repositories.running": "Yêu cầu đang hoạt động",

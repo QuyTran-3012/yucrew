@@ -1,6 +1,7 @@
 import getpass
 import hashlib
 import json
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select, update
@@ -166,7 +167,7 @@ def test_certify_rejects_unsupported_cli_version_without_writes(engine, db, tmp_
     ).hexdigest()
     path = tmp_path / "unsupported.json"
     path.write_text(json.dumps(value))
-    with pytest.raises(OwnerError, match=f"cli version not supported: {cli} {version}"):
+    with pytest.raises(OwnerError, match="cli_version_unknown"):
         certify(engine, path)
     assert db.execute(select(runtime_profile).where(runtime_profile.c.id == profile_id)).one_or_none() is None
     assert db.execute(select(audit_log).where(audit_log.c.action == "runtime.certify")).all() == []
@@ -188,7 +189,7 @@ def test_unknown_certified_version_cannot_enable_but_can_disable(engine, db, tmp
     before = db.execute(
         select(runtime_profile.c.revision).where(runtime_profile.c.id == profile_id)
     ).scalar_one()
-    message = f"cli version not supported: {cli} 99.0.0"
+    message = "cli_version_unknown"
     with pytest.raises(OwnerError, match=message):
         runtime.set_enabled(
             engine,
@@ -243,6 +244,55 @@ def test_codex_certify_enable_requires_exception_acceptance_and_recertify_resets
         db.execute(select(runtime_profile.c.status).where(runtime_profile.c.id == "codex-linux")).scalar_one()
         == "certified"
     )
+
+
+def test_ops_certification_report_is_saved_through_runtime_admin(engine, db):
+    from aegisflow.contracts.base import canonical_json
+    from aegisflow.ops.loop import Loop
+
+    value = report()
+    value["profile"]["id"] = "claude-linux"
+    value.pop("digest")
+    value["digest"] = hashlib.sha256(canonical_json(value)).hexdigest()
+
+    class FakeBox:
+        def certify(self, cli, progress):
+            assert cli == "claude"
+            progress(12, 12)
+            return {"exitCode": 0, "report": value}
+
+    loop = Loop(engine, FakeBox(), lambda: datetime.now(UTC))
+    code, output = loop._execute({"id": "box-cert", "action": "certify", "input": {"cli": "claude"}})
+    assert code is None
+    assert output["report"] == value
+    stored = (
+        db.execute(select(runtime_profile).where(runtime_profile.c.id == "claude-linux")).mappings().one()
+    )
+    assert stored["status"] == "certified"
+    assert stored["report"] == value
+
+    failed = dict(value)
+    failed["profile"] = dict(value["profile"])
+    failed["cases"] = [dict(case) for case in value["cases"]]
+    failed["cases"][0]["status"] = "fail"
+    failed["status"] = "failed"
+    failed.pop("digest")
+    failed["digest"] = hashlib.sha256(canonical_json(failed)).hexdigest()
+
+    class FailedBox:
+        def certify(self, cli, progress):
+            return {"exitCode": 1, "report": failed}
+
+    code, output = Loop(engine, FailedBox(), lambda: datetime.now(UTC))._execute(
+        {"id": "box-cert-failed", "action": "certify", "input": {"cli": "claude"}}
+    )
+    assert code == "certification_failed"
+    assert output["report"] == failed
+    stored = (
+        db.execute(select(runtime_profile).where(runtime_profile.c.id == "claude-linux")).mappings().one()
+    )
+    assert stored["status"] == "certified"
+    assert stored["report"] == value
 
 
 def test_account_audit_has_id_and_invalid_tokens_write_nothing(engine, db, tmp_path):

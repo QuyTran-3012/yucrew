@@ -9,6 +9,7 @@ from aegisflow.orchestration.policy import EnginePolicy
 from aegisflow.orchestration.relay import redeliver
 from aegisflow.orchestration.worker import run_until_idle
 from tests.context.test_agent_versions import product as product
+from tests.orchestration.conftest import expanded_stage
 from tests.orchestration.test_claim_route import llm_seed as llm_seed
 
 
@@ -20,11 +21,7 @@ def test_quota_wake_uses_pinned_cli_rules(engine, db, product, llm_seed):
 
     bundle = av.installed_bundle(*product)
     installed = av.materialize(bundle)
-    stage = next(
-        key
-        for key in installed.registry.workflows["feature"].planning
-        if installed.registry.stages[key].role == "planner"
-    )
+    stage, _ = expanded_stage("planner", registry=installed.registry)
     role = installed.registry.stages[stage].role
     edited = av.apply_changes(bundle, av.Changes(cli_order={role: ("codex",)}))
     with engine.begin() as conn:

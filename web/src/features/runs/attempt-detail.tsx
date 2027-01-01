@@ -69,6 +69,7 @@ export function AttemptDetail({
                 <ArtifactContent
                   content={item.content}
                   artifactKind={item.data.kind}
+                  artifactId={item.data.id}
                   client={client}
                   projectId={projectId}
                   requestId={item.data.request_id}
@@ -266,6 +267,7 @@ export function AttemptDetail({
           <p>
             {t("runs.model")}: {attempt.data.model ?? missing} · {t("runs.cli")}:{" "}
             {attempt.data.cli ?? missing}
+            {attempt.data.effort && ` · ${t(`runs.effort.${attempt.data.effort}`)}`}
             {attempt.accountLabel && (
               <>
                 {" "}

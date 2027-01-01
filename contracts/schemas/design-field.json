@@ -1,0 +1,40 @@
+{
+  "$defs": {
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/DesignId"
+    },
+    "key": {
+      "title": "Key",
+      "type": "boolean"
+    },
+    "name": {
+      "$ref": "#/$defs/DesignText"
+    },
+    "type": {
+      "$ref": "#/$defs/DesignText"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "type",
+    "key"
+  ],
+  "title": "DesignField",
+  "type": "object"
+}

@@ -1,11 +1,11 @@
 """Cấu hình công khai cho chủ sở hữu."""
 
 import math
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import Field, ValidationError
+from pydantic import Field, StrictBool, ValidationError
 from sqlalchemy import JSON, delete, func, insert, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -18,7 +18,17 @@ from aegisflow.api.views import View
 from aegisflow.contracts.base import Contract
 from aegisflow.db import tables as t
 from aegisflow.db.engine import etag_of
-from aegisflow.effective_settings import active_knowledge, effective, knowledge_for
+from aegisflow.effective_settings import (
+    RUN_KEYS,
+    RUN_VALUES,
+    active_knowledge,
+    effective,
+    knowledge_for,
+    run_contradictions,
+    run_requirements,
+    run_revision,
+    run_values,
+)
 from aegisflow.manager.settings import ManagerFix
 from aegisflow.manager.settings import read as read_manager_fix
 from aegisflow.settings import Settings
@@ -35,6 +45,9 @@ DISCLOSED_FIELDS = {
     "preview_install_id",
     "bootstrap",
     "knowledge",
+    "code_map_prompt",
+    "impact_check",
+    "code_map_prompt_tokens",
     "timezone",
     "claude_model_cheap",
     "claude_model_strong",
@@ -63,8 +76,31 @@ WITHHELD_FIELDS = {
     "claude_account",
     "skill_roots",
     "library",
+    "library_content_import",
     "library_tools",
+    "graph_image",
+    "diagram_image",
 }
+
+
+class SettingRequirement(View):
+    code: str
+    met: bool
+
+
+class SettingApplied(View):
+    service: Literal["api", "worker", "preview"]
+    revision: int | None
+    when: datetime | None
+    current: bool
+
+
+class SettingChange(View):
+    who: str | None
+    when: datetime
+    fromValue: str | None
+    toValue: str | None
+    revision: int
 
 
 class SettingDetail(View):
@@ -74,9 +110,13 @@ class SettingDetail(View):
     reason: str | None
     default: str | int | bool | ManagerFix | None
     changeAt: str | None = None
+    requirements: tuple[SettingRequirement, ...] = Field(default_factory=tuple)
+    applied: tuple[SettingApplied, ...] = Field(default_factory=tuple)
+    changes: tuple[SettingChange, ...] = Field(default_factory=tuple)
 
 
 class SettingsView(View):
+    runRevision: int = Field(default_factory=int)
     managerFix: ManagerFix = Field(default_factory=ManagerFix)
     settingDetails: dict[str, SettingDetail] = Field(default_factory=dict)
     execution: str
@@ -108,6 +148,7 @@ def settings(http: Request, actor: Annotated[Actor, Depends(require_actor)]) -> 
     if actor.kind != "owner":
         raise ApiError(404, "not_found", "Not found")
     with http.app.state.engine.connect() as conn:
+        _lock_setting(conn, "dependencies", exclusive=False)
         s = effective(conn, http.app.state.settings)
         certified = active_knowledge(conn, http.app.state.settings, http.app.state.agent_bundle)
         policy = active_policy(conn, http.app.state.budget_policy, None)
@@ -117,10 +158,13 @@ def settings(http: Request, actor: Annotated[Actor, Depends(require_actor)]) -> 
             is not None
         )
         details = _details(s, http.app.state.settings, overrides, certified, policy, budget_owner)
+        _run_details(conn, http.app.state.settings, s, details)
+        revision = run_revision(conn)
         manager_fix = read_manager_fix(conn)
         details["manager_fix"] = _manager_detail(manager_fix, "manager_fix" in overrides)
     knowledge = knowledge_for(s, certified)
     return SettingsView(
+        runRevision=revision,
         settingDetails=details,
         managerFix=manager_fix,
         execution=s.execution,
@@ -148,11 +192,27 @@ def settings(http: Request, actor: Annotated[Actor, Depends(require_actor)]) -> 
     )
 
 
-_KEYS = frozenset(("timezone", "language", "dependencies", "knowledge", "previews", "manager_fix"))
+_KEYS = frozenset(
+    (
+        "timezone",
+        "language",
+        "execution",
+        "github",
+        "merge",
+        "bootstrap",
+        "dependencies",
+        "knowledge",
+        "previews",
+        "manager_fix",
+        "code_map_prompt",
+        "code_map_prompt_tokens",
+    )
+)
 _ACTION = "settings.changed"
 
 
 class SettingBody(Contract):
+    realExecutionConfirmed: StrictBool = False
     value: Any
     revision: Annotated[int, Field(strict=True, ge=0)]
 
@@ -177,7 +237,19 @@ def _manager_detail(value: ManagerFix, overridden: bool) -> SettingDetail:
 
 def _details(current, base, overrides, certified, policy, budget_owner):
     result = {}
-    for key in ("timezone", "language", "dependencies", "knowledge", "previews"):
+    for key in (
+        "timezone",
+        "language",
+        "execution",
+        "github",
+        "merge",
+        "bootstrap",
+        "dependencies",
+        "knowledge",
+        "previews",
+        "code_map_prompt",
+        "code_map_prompt_tokens",
+    ):
         source = "owner" if key in overrides else "environment" if key in base.model_fields_set else "default"
         reason = (
             "locked_by_version"
@@ -195,10 +267,7 @@ def _details(current, base, overrides, certified, policy, budget_owner):
             default=Settings.model_fields[key].default,
         )
     for name, field in (
-        ("execution", "execution"),
-        ("github", "github"),
-        ("merge", "merge"),
-        ("bootstrap", "bootstrap"),
+        ("impact_check", "impact_check"),
         ("claudeModelCheap", "claude_model_cheap"),
         ("claudeModelStrong", "claude_model_strong"),
         ("codexModelCheap", "codex_model_cheap"),
@@ -230,12 +299,90 @@ def _details(current, base, overrides, certified, policy, budget_owner):
     return result
 
 
+def _lock_setting(conn, key: str, *, exclusive: bool) -> None:
+    names = ("run-settings", key) if key in RUN_KEYS else (key,)
+    function = "pg_advisory_xact_lock" if exclusive else "pg_advisory_xact_lock_shared"
+    for name in names:
+        conn.execute(text(f"SELECT {function}(:lock)"), {"lock": lock_key("settings", "", "setting", name)})
+
+
+def _run_changes_query():
+    ranked = (
+        select(
+            t.audit_log.c.actor_id,
+            t.audit_log.c.at,
+            t.audit_log.c.detail,
+            func.row_number()
+            .over(partition_by=t.audit_log.c.detail["key"].astext, order_by=t.audit_log.c.id.desc())
+            .label("position"),
+            t.audit_log.c.id,
+        )
+        .where(t.audit_log.c.action == _ACTION, t.audit_log.c.detail["key"].astext.in_(RUN_KEYS))
+        .subquery()
+    )
+    return (
+        select(ranked.c.at, ranked.c.detail, t.actor.c.name)
+        .outerjoin(t.actor, t.actor.c.id == ranked.c.actor_id)
+        .where(ranked.c.position <= 10)
+        .order_by(ranked.c.id.desc())
+    )
+
+
+def _run_details(conn, base, current, details) -> None:
+    revision = run_revision(conn)
+    requirements = run_requirements(conn, base, run_values(conn, base))
+    receipts = {row.service: row for row in conn.execute(select(t.settings_applied))}
+    applied = tuple(
+        SettingApplied(
+            service=service,
+            revision=receipts[service].revision if service in receipts else None,
+            when=receipts[service].applied_at if service in receipts else None,
+            current=service in receipts
+            and receipts[service].revision == revision
+            and not current.run_settings_invalid,
+        )
+        for service in ("api", "worker", "preview")
+    )
+    changes = {key: [] for key in RUN_KEYS}
+    for row in conn.execute(_run_changes_query()):
+        detail = row.detail
+        key = detail["key"]
+        before = detail.get("from_value", detail.get("old"))
+        after = detail.get("to_value", detail.get("new"))
+        # Nếu audit cũ sai kiểu, không đưa nội dung tùy ý ra view.
+        if (before is not None and before not in RUN_VALUES[key]) or (
+            after is not None and after not in RUN_VALUES[key]
+        ):
+            continue
+        changes[key].append(
+            SettingChange(
+                who=row.name, when=row.at, fromValue=before, toValue=after, revision=detail["revision"]
+            )
+        )
+    for key in RUN_KEYS:
+        if key in details:
+            details[key] = details[key].model_copy(
+                update={
+                    "requirements": tuple(
+                        SettingRequirement(code=code, met=met) for code, met in requirements[key]
+                    ),
+                    "applied": applied,
+                    "changes": tuple(changes[key]),
+                    "reason": "stored_settings_invalid"
+                    if current.run_settings_invalid
+                    else details[key].reason,
+                }
+            )
+
+
 def _ensure_key(key: str) -> None:
     if key not in _KEYS:
         raise ApiError(404, "not_found", "Not found")
 
 
 def _revision(conn, key: str) -> int:
+    if key in RUN_KEYS:
+        return run_revision(conn)
     row = conn.execute(
         select(t.audit_log.c.detail)
         .where(t.audit_log.c.action == _ACTION, t.audit_log.c.detail["key"].astext == key)
@@ -393,10 +540,7 @@ def setting(
         raise ApiError(404, "not_found", "Not found")
     _ensure_key(key)
     with http.app.state.engine.connect() as conn:
-        conn.execute(
-            text("SELECT pg_advisory_xact_lock_shared(:lock)"),
-            {"lock": lock_key("settings", "", "setting", key)},
-        )
+        _lock_setting(conn, key, exclusive=False)
         revision = _revision(conn, key)
         current = effective(conn, http.app.state.settings)
         certified = active_knowledge(conn, http.app.state.settings, http.app.state.agent_bundle)
@@ -411,6 +555,7 @@ def setting(
         )
         if key == "manager_fix":
             detail[key] = _manager_detail(read_manager_fix(conn), bool(override))
+        _run_details(conn, http.app.state.settings, current, detail)
         selected = detail[key]
     response.headers["ETag"] = etag_of(f"setting:{key}", revision)
     return SettingView(**selected.model_dump(), revision=revision)
@@ -428,9 +573,15 @@ def _change(key: str, body: SettingBody | ResetBody, http: Request, actor: Actor
         valid = (
             key == "language"
             and (value is None or type(value) is str and value in ("vi", "en"))
-            or key in ("dependencies", "knowledge", "previews")
+            or key in RUN_KEYS
+            and type(value) is str
+            and value in RUN_VALUES[key]
+            or key in ("knowledge", "previews", "code_map_prompt")
             and type(value) is str
             and value in ("on", "off")
+            or key == "code_map_prompt_tokens"
+            and type(value) is int
+            and 1 <= value <= 1500
             or key == "timezone"
             and type(value) is str
         )
@@ -474,9 +625,7 @@ def _change(key: str, body: SettingBody | ResetBody, http: Request, actor: Actor
             from aegisflow.usage.policy_rows import policy_lock
 
             policy_lock(conn, exclusive=True)
-        conn.execute(
-            text("SELECT pg_advisory_xact_lock(:lock)"), {"lock": lock_key("settings", "", "setting", key)}
-        )
+        _lock_setting(conn, key, exclusive=True)
         revision = _revision(conn, key)
         if failure := check_version(
             f"setting:{key}", body.revision, if_match=ctx.if_match, seen_revision=revision
@@ -486,6 +635,34 @@ def _change(key: str, body: SettingBody | ResetBody, http: Request, actor: Actor
             select(t.safe_setting.c.value).where(t.safe_setting.c.key == key)
         ).scalar_one_or_none()
         value = body.value if isinstance(body, SettingBody) else None
+        before = None
+        after = None
+        if key in RUN_KEYS:
+            base = http.app.state.settings
+            values = run_values(conn, base)
+            before = values[key] if values[key] in RUN_VALUES[key] else None
+            old = old if old in RUN_VALUES[key] else None
+            next_value = getattr(base, key) if reset else value
+            assert isinstance(next_value, str)
+            values[key] = next_value
+            after = values[key]
+            if key == "execution" and before == "simulated" and after != "simulated":
+                if not isinstance(body, SettingBody) or not body.realExecutionConfirmed:
+                    return Conflict("real_execution_confirmation_required")
+            contradictions = run_contradictions(values)
+            if contradictions:
+                raise ApiError(
+                    409,
+                    contradictions[0],
+                    contradictions[0],
+                    dependents=tuple(reason.split("_requires_", 1)[0] for reason in contradictions),
+                    reasons=contradictions,
+                )
+            requirements = run_requirements(conn, base, values, lock=True)
+            if values[key] == RUN_VALUES[key][1]:
+                for code, met in requirements[key]:
+                    if not met:
+                        return Conflict(code)
         if reset:
             conn.execute(delete(t.safe_setting).where(t.safe_setting.c.key == key))
         else:
@@ -518,6 +695,12 @@ def _change(key: str, body: SettingBody | ResetBody, http: Request, actor: Actor
                     "revision": revision + 1,
                     "old": old,
                     "new": value,
+                    **(
+                        {"real_execution_confirmed": True}
+                        if key == "execution" and before == "simulated" and after != "simulated"
+                        else {}
+                    ),
+                    **({"from_value": before, "to_value": after} if key in RUN_KEYS else {}),
                     "command_key": ctx.idempotency_key,
                     "fingerprint": fingerprint,
                 },

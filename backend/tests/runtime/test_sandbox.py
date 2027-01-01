@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from aegisflow.runtime.docker import DockerError
-from aegisflow.runtime.sandbox import Grant, Limits, Snapshot, build_spec
+from aegisflow.runtime.sandbox import Grant, Limits, Sandbox, Snapshot, build_spec
 
 
 def test_spec_is_pure_and_restrictive():
@@ -92,6 +92,51 @@ for path in ['/forbidden','/workspace/forbidden']:
     writable = sandbox_factory(writable=True)
     assert writable.write_file("/workspace/test", "hello").exit_code == 0
     assert writable.read_file("/workspace/test").stdout == "hello"
+
+
+def test_late_sandbox_creation_is_removed(docker, image, monkeypatch):
+    import subprocess
+    import threading
+    from uuid import uuid4
+
+    from aegisflow.runtime import docker as module
+
+    grant = Grant(
+        install_id=docker.install_id,
+        attempt_id=uuid4().hex,
+        request_id=uuid4().hex,
+        generation=1,
+        policy_epoch=1,
+        writable=False,
+    )
+    volume = (
+        docker.run("volume", "create", *docker.labels(role="snapshot"), "late-" + uuid4().hex)
+        .stdout.decode()
+        .strip()
+    )
+    original = module.capture
+    delayed = []
+
+    def capture(argv, *args, **kwargs):
+        if argv[1] in ("create", "run") and not delayed:
+            delayed.append(
+                threading.Thread(target=lambda: (time.sleep(0.3), original(argv, *args, **kwargs)))
+            )
+            delayed[0].start()
+            return subprocess.CompletedProcess(argv, -9, b"", b""), False, True
+        return original(argv, *args, **kwargs)
+
+    monkeypatch.setattr(module, "capture", capture)
+    try:
+        with pytest.raises(DockerError, match="docker_timeout"):
+            Sandbox.start(
+                docker,
+                build_spec(grant, Snapshot(volume=volume, tree_digest="a" * 64), Limits(), image=image),
+            )
+        delayed[0].join()
+        assert docker.owned("container", attempt=grant.attempt_id) == ()
+    finally:
+        docker.run("volume", "rm", volume)
 
 
 @pytest.mark.parametrize("mode", ("memory", "pids", "fsize"))

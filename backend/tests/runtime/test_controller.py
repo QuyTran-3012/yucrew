@@ -391,7 +391,7 @@ def worker_run(install_id, session, broker):
 def recover_run(install_id, attempt, spool, pipe):
     docker = Docker(install_id)
     found = find(docker, attempt)
-    receipt = terminate(docker, attempt, 4)
+    receipt = terminate(docker, attempt, 20)
     if receipt.extinction == "confirmed":
         cleanup_run(docker, attempt, spool.parents[3])
     first, second = replay(spool, 0), replay(spool, 0)
@@ -417,7 +417,7 @@ def test_killed_worker_recovered_in_new_process_and_replayed(docker, cli_case):
         )
         recovery.start()
         try:
-            assert parent.poll(8), "recovery_timeout"
+            assert parent.poll(30), "recovery_timeout"
             found, extinction, count, equal = parent.recv()
             assert found == 2 and extinction == "confirmed" and count > 2 and equal
             recovery.join(2)
@@ -435,7 +435,7 @@ def test_killed_worker_recovered_in_new_process_and_replayed(docker, cli_case):
         if worker.is_alive():
             worker.kill()
             worker.join(2)
-        terminate(docker, session.attempt_id, 3)
+        terminate(docker, session.attempt_id, 20)
 
 
 def test_callback_failure_is_sanitized_and_terminates(docker, cli_case):

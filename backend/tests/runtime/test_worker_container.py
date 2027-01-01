@@ -353,3 +353,15 @@ def test_home_images_package_pinned_runtimes():
     assert "npm ci" in web
     assert "YUCREW_DATA_SOURCE=api" in web
     assert "USER " in web
+
+
+def test_diagram_image_configuration_reaches_worker(tmp_path, monkeypatch):
+    from aegisflow.settings import Settings
+
+    values = config(tmp_path)
+    image = "sha256:" + "d" * 64
+    values["YUCREW_DIAGRAM_IMAGE"] = image
+    monkeypatch.setattr(container, "socket_group", lambda: 987)
+    args = container.launch_arguments(values, "local-worker", "test-install")
+    assert f"YUCREW_DIAGRAM_IMAGE={image}" in args
+    assert Settings.from_env({"YUCREW_DATABASE_URL": "unused", **values}).diagram_image == image

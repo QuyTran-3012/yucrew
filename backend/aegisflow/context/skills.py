@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+from collections.abc import Mapping
 from typing import Literal
 
 import yaml
@@ -14,6 +15,7 @@ from aegisflow.context.source_tree import SourceRejected, SourceTree, TreeEntry,
 from aegisflow.context.stack import _PACKAGES, declared_packages
 from aegisflow.contracts.artifacts import MissingSkill, Stack
 from aegisflow.contracts.base import Contract
+from aegisflow.contracts.skills import MAX_STAGE_SKILLS, Fact
 
 
 def missing_skills(stack: Stack, config: ContextConfig) -> tuple[MissingSkill, ...]:
@@ -77,8 +79,16 @@ def check_condition(
     task_files: tuple[str, ...] | None,
     request_tags: frozenset[str],
     signals: frozenset[str],
+    *,
+    facts: Mapping[Fact, bool] | None = None,
 ) -> str | None:
     if condition:
+        if condition.facts_any and not any((facts or {}).get(fact) is True for fact in condition.facts_any):
+            return (
+                "facts_unknown"
+                if any(fact not in (facts or {}) for fact in condition.facts_any)
+                else "facts_any"
+            )
         if condition.deps_any and not packages.intersection(condition.deps_any):
             return "deps_any"
         if condition.task_files_any and not any(
@@ -101,24 +111,37 @@ def skill_in_project(skill: Skill, project_id: str | None) -> bool:
 def most_skills(
     stage_id: str, config: ContextConfig, project_id: str | None, extra: Skill | None = None
 ) -> int:
+    selection = possible_skills(stage_id, config, project_id, extra)
+    return len(selection.chosen) + sum(item.reason == "over_limit" for item in selection.skipped)
+
+
+def possible_skills(
+    stage_id: str, config: ContextConfig, project_id: str | None, extra: Skill | None = None
+) -> SkillSelection:
     skills = {skill.id: skill for skill in config.skills}
     if extra is not None:
         skills[extra.id] = extra
-
-    selected: set[str] = set()
-
-    def add(skill: Skill) -> None:
-        if skill.id in selected or not skill_in_project(skill, project_id):
-            return
-        selected.add(skill.id)
-        for dependency in skill.requires:
-            if dependency in skills:
-                add(skills[dependency])
-
-    for skill in skills.values():
-        if stage_id in skill.stages:
-            add(skill)
-    return len(selected)
+    # Dự báo trường hợp mọi điều kiện khớp và nguồn trong repo đều có mặt.
+    possible = tuple(
+        skill.model_copy(
+            update={
+                "when": {},
+                "repository": None,
+                "projects": None if skill_in_project(skill, project_id) else (),
+                "available": True,
+            }
+        )
+        for skill in skills.values()
+    )
+    return select_skills(
+        stage_id,
+        config.model_copy(update={"skills": possible}),
+        Stack(lang=(), framework=(), ui=(), db=(), test=(), signals=()),
+        None,
+        frozenset(),
+        (),
+        project_id=project_id,
+    )
 
 
 def select_skills(
@@ -132,10 +155,12 @@ def select_skills(
     project_id: str | None = None,
     folder_files: tuple[str, ...] | None = None,
     rejected: tuple[SkippedSkill, ...] = (),
+    facts: Mapping[Fact, bool] | None = None,
 ) -> SkillSelection:
     skills = {skill.id: skill for skill in config.skills}
     chosen: dict[str, SelectedSkill] = {}
     skipped: dict[str, SkippedSkill] = {}
+    unavailable: list[str] = []
     packages = declared_packages(stack)
     signals = {signal.source.rsplit("/", 1)[-1] for signal in stack.signals}
     prefixes = tuple(
@@ -187,7 +212,7 @@ def select_skills(
         if replacement is None:
             replacement = next((item for item in candidates if not item.folder), None)
         if not replacement and not skill.available:
-            raise SkillBlocked("skill_unavailable", (skill.id,))
+            unavailable.append(skill.id)
         for dependency in sorted(skill.requires):
             add(dependency, f"required_by:{skill.id}")
         selected = SelectedSkill(
@@ -203,21 +228,34 @@ def select_skills(
         if replacement:
             skipped[skill.id] = SkippedSkill(id=skill.id, reason="replaced_by_repo")
 
-    for skill in sorted(config.skills, key=lambda item: item.id):
+    for skill in sorted(
+        config.skills,
+        key=lambda item: (item.order.get(stage_id) is None, item.order.get(stage_id, 0), item.id),
+    ):
         if stage_id not in skill.stages:
             continue
         if not skill_in_project(skill, project_id):
             skipped[skill.id] = SkippedSkill(id=skill.id, reason="other_project")
             continue
         condition = skill.when.get(stage_id)
-        reason = check_condition(condition, packages, task_files, request_tags, frozenset(signals))
+        reason = check_condition(
+            condition, packages, task_files, request_tags, frozenset(signals), facts=facts
+        )
         if reason:
-            if skill.id not in chosen:
+            if skill.id not in chosen and skill.id not in skipped:
                 skipped[skill.id] = SkippedSkill(id=skill.id, reason=reason)
         else:
+            # Cả cụm (skill và phần nó cần) phải vừa chỗ, không thì bỏ cả cụm.
+            before, previous = dict(chosen), dict(skipped)
+            unavailable.clear()
             add(skill.id, "applies")
-    if len(chosen) > 6:
-        raise SkillBlocked("skill_limit", tuple(sorted(item.id for item in chosen.values())))
+            if len(chosen) > MAX_STAGE_SKILLS:
+                left_out = {key: value for key, value in chosen.items() if key not in before}
+                chosen, skipped = before, previous
+                for key, value in left_out.items():
+                    skipped[key] = SkippedSkill(id=value.id, reason="over_limit", folder=value.folder)
+            elif unavailable:
+                raise SkillBlocked("skill_unavailable", (unavailable[0],))
     return SkillSelection(
         chosen=tuple(chosen.values()), skipped=tuple(skipped[key] for key in sorted(skipped))
     )

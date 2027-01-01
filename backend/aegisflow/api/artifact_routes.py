@@ -10,6 +10,7 @@ from starlette.responses import Response
 
 from aegisflow.api.blobs import BlobStore
 from aegisflow.api.decisions import missing
+from aegisflow.api.design_diagrams import router as diagram_router
 from aegisflow.api.errors import ApiError
 from aegisflow.api.paging import page
 from aegisflow.api.security import require_actor, require_project
@@ -112,3 +113,6 @@ def list_artifacts(
                 }
             )
         return {"items": items, "nextCursor": next_cursor}
+
+
+router.include_router(diagram_router)

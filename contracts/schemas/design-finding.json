@@ -1,0 +1,48 @@
+{
+  "$defs": {
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/DesignId"
+    },
+    "level": {
+      "enum": [
+        "must_fix",
+        "consider"
+      ],
+      "title": "Level",
+      "type": "string"
+    },
+    "reason": {
+      "$ref": "#/$defs/DesignText"
+    },
+    "section": {
+      "$ref": "#/$defs/DesignId"
+    },
+    "suggestion": {
+      "$ref": "#/$defs/DesignText"
+    }
+  },
+  "required": [
+    "id",
+    "level",
+    "section",
+    "reason",
+    "suggestion"
+  ],
+  "title": "DesignFinding",
+  "type": "object"
+}

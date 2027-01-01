@@ -280,6 +280,7 @@ def test_llm_permissions_allow_commands_only_for_llm():
 def test_prompts_cover_workflow_outputs_and_are_distinct():
     from itertools import combinations
 
+    from aegisflow.execution.stage_context import _intake_facts_instruction
     from aegisflow.orchestration.registry import workflow_outputs
 
     registry = load_registry(ROOT)
@@ -290,9 +291,11 @@ def test_prompts_cover_workflow_outputs_and_are_distinct():
         assert "sha256" not in prompt.lower()
         assert 25 <= len(prompt.splitlines()) <= 45
         for workflow in registry.workflows.values():
-            for output in workflow_outputs(registry.stages[key], workflow.name):
+            outputs = workflow_outputs(registry.stages[key], workflow.name)
+            effective_prompt = prompt + _intake_facts_instruction(frozenset(item.name for item in outputs))
+            for output in outputs:
                 if output.owner == "llm" and output.name not in {"diff", "patch"}:
-                    assert output.name in prompt
+                    assert output.name in effective_prompt
     for first, second in combinations(config.prompts.values(), 2):
         assert (
             len(

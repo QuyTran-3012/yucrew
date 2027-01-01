@@ -16,6 +16,7 @@ from aegisflow.delivery.git import GitFailed
 from aegisflow.delivery.locks import repository_lock
 from aegisflow.delivery.repositories import _retry_read, _Stopped
 from aegisflow.delivery.transport import Remote, Transport, TransportFailed
+from aegisflow.orchestration.code_graph import queue
 
 log = logging.getLogger(__name__)
 _WINDOW = timedelta(seconds=60)
@@ -161,10 +162,9 @@ def refresh_one(
                 if error is None:
                     values.update(remote_sha=sha, remote_fetched_at=finished)
                     if sha != current.remote_sha:
-                        values.update(
-                            context_stale=True,
-                            graphify_stale=True if current.graphify_stale is not None else None,
-                        )
+                        values.update(context_stale=True)
                 change(conn, t.repository_binding, current, **values)
+                if error is None and sha is not None and sha != current.remote_sha:
+                    queue(conn, current.project_id, current.id, sha, "base_moved")
             return True
     return False

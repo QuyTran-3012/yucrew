@@ -45,6 +45,8 @@ def running(
     store_raw=None,
     outputs=None,
     on_activity=None,
+    code_map=None,
+    code_map_stop=lambda: False,
 ):
     from aegisflow.runtime.broker import Broker, BrokerScope
 
@@ -67,6 +69,8 @@ def running(
             store_raw=store_raw,
             outputs=outputs,
             on_activity=on_activity,
+            code_map=code_map,
+            code_map_stop=code_map_stop,
         )
         with (
             broker,
@@ -531,3 +535,107 @@ def test_agent_package_message_also_has_vietnamese(code, words):
     from aegisflow.context.package_messages import MESSAGES
 
     assert words in MESSAGES[code]
+
+
+def test_code_map_tool_limits_and_revocation():
+    calls = []
+    activities = []
+    with running(
+        code_map=lambda kind, name: calls.append((kind, name)) or ToolOutput(0, "map", "", False, False),
+        on_activity=activities.append,
+    ) as (broker, client, _, receipts, epoch):
+        assert "mcp__broker__code_map" in broker.offered_tools
+        assert call(client, "code_map", {"kind": "cycles", "name": "x"})["result"]["isError"]
+        for _ in range(20):
+            response = call(client, "code_map", {"kind": "def", "name": "x"})
+            assert not response["result"].get("isError", False)
+            assert "an empty answer is not proof that nothing uses it" in str(response)
+        assert call(client, "code_map", {"kind": "def", "name": "x"})["result"]["isError"]
+        assert len(calls) == 20
+        assert activities and receipts[-1][0].error_code == "question_limit"
+        epoch[0] = 2
+        assert call(client, "code_map", {"kind": "def", "name": "x"})["result"]["isError"]
+        assert len(calls) == 20
+
+
+def test_code_map_absent_without_callback():
+    with running() as (broker, client, *_):
+        assert "mcp__broker__code_map" not in broker.offered_tools
+        assert call(client, "code_map", {"kind": "def", "name": "x"})["result"]["isError"]
+
+
+def test_code_map_result_is_limited_masked_and_records_only_metadata():
+    secret = "sk-" + "x" * 48
+    activities = []
+    with running(
+        code_map=lambda *_: ToolOutput(0, secret + "\n" + "z" * 40000, "", False, False),
+        on_activity=activities.append,
+    ) as (_, client, _, receipts, _):
+        response = call(client, "code_map", {"kind": "def", "name": "work"})
+        rendered = str(response)
+        assert secret not in rendered
+        assert len(rendered) < 20000
+        assert "an empty answer is not proof that nothing uses it" in rendered
+        assert receipts[-1][0].kind == "file_read"
+        assert activities[-1].label == "code map" and activities[-1].ended is not None
+        assert secret not in str(activities)
+
+
+def test_code_map_limit_applies_to_parallel_questions():
+    from concurrent.futures import ThreadPoolExecutor
+
+    invoked = []
+    with running(
+        code_map=lambda kind, name: invoked.append(name) or ToolOutput(0, "ok", "", False, False)
+    ) as (_, client, _, _, _):
+        with ThreadPoolExecutor(max_workers=24) as pool:
+            responses = list(
+                pool.map(lambda _: call(client, "code_map", {"kind": "def", "name": "work"}), range(24))
+            )
+    assert len(invoked) == 20
+    assert sum(bool(response["result"].get("isError")) for response in responses) == 4
+
+
+def test_code_map_masks_secret_split_between_streams():
+    secret = "sk-" + "a" * 24
+    with running(code_map=lambda *_: ToolOutput(0, secret[:10], secret[10:], False, False)) as (
+        _,
+        client,
+        _,
+        _,
+        _,
+    ):
+        response = call(client, "code_map", {"kind": "def", "name": "work"})
+        text = str(response)
+        assert secret[:10] not in text and secret[10:] not in text
+        assert "output withheld" in text
+
+
+def test_waiting_code_map_question_stops_with_stage():
+    entered, release, stopped = threading.Event(), threading.Event(), threading.Event()
+    responses = []
+
+    def query(kind, name):
+        entered.set()
+        assert release.wait(5)
+        return ToolOutput(0, "ok", "", False, False)
+
+    with running(code_map=query, code_map_stop=stopped.is_set) as (_, client, _, _, _):
+        first = threading.Thread(target=lambda: call(client, "code_map", {"kind": "def", "name": "one"}))
+        second = threading.Thread(
+            target=lambda: responses.append(call(client, "code_map", {"kind": "def", "name": "two"}))
+        )
+        first.start()
+        try:
+            assert entered.wait(2)
+            second.start()
+            stopped.set()
+            second.join(2)
+            assert not second.is_alive()
+            assert responses[0]["result"]["isError"]
+        finally:
+            release.set()
+            first.join(5)
+            if second.ident is not None:
+                second.join(5)
+        assert not first.is_alive() and not second.is_alive()

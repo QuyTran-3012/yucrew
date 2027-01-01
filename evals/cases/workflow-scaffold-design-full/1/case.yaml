@@ -1,0 +1,9 @@
+id: workflow-scaffold-design-full
+version: '1'
+workflow: scaffold-design
+evidence_kind: contract
+split: holdout
+description: Dựng khung có thiết kế đầy đủ.
+category: accept
+fixtures:
+- context.json

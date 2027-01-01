@@ -27,7 +27,7 @@ from tests.k22.test_c05 import STAGE_KINDS
     ],
 )
 def test_legacy_digest(stage, digest):
-    assert compile_full(stage).digest == digest
+    assert compile_full(stage, factory={"design_choice": None}).digest == digest
 
 
 def library(stage):
@@ -134,8 +134,20 @@ def test_library_stands_between_the_stage_prompt_and_the_repository_rules():
     assert kinds == sorted(
         kinds, key=["rule", "syntax", "structure", "test_template", "file_templates"].index
     )
-    assert "Precedence: safety policy and frame, repository rules, stack rules, foundation." in result.text
-    assert "Precedence:" not in packet("implement", None).text
+    assert (
+        "Authority: safety rules and permissions, repository rules, approved design and plan, "
+        "Library rules, base rules, then skills by number in listed order."
+    ) in result.text
+    assert "Library rules are required unless marked advisory; cite them by id." in result.text
+    _, manifest, sources, inputs = full_input("implement", design_choice=None)
+    legacy = compile_prompt(
+        manifest,
+        sources,
+        inputs.model_copy(update={"library": library("implement")}),
+        window_tokens=100_000,
+    )
+    assert "Precedence: safety policy and frame, repository rules, stack rules, foundation." in legacy.text
+    assert "Precedence:" not in compile_full("implement", factory={"design_choice": None}).text
 
 
 def test_rules_show_id_level_and_where_they_apply():

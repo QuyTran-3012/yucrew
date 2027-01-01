@@ -3,7 +3,10 @@ import { expect, it, vi } from "vitest";
 import { useStudio } from "@/lib/studio-provider";
 import { createHarness } from "@/lib/fixture/test-harness";
 import ConsoleLayout from "./layout";
-vi.mock("next/navigation", () => ({ usePathname: () => "/overview" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/overview",
+  useRouter: () => ({ replace: vi.fn() }),
+}));
 vi.mock("@/lib/studio-provider", () => ({
   StudioProvider: ({ children }: { children: React.ReactNode }) => children,
   useStudio: vi.fn(),

@@ -4,9 +4,11 @@ import pytest
 from sqlalchemy import delete, insert, select
 
 from aegisflow.db import tables as t
+from aegisflow.db.engine import etag_of
 from aegisflow.orchestration.health import beat
 from aegisflow.runtime.gates import profile_reasons
 from tests.api.test_agent_activation import ready as ready
+from tests.orchestration.conftest import expanded_stage
 
 
 def test_runtime_requires_session(client):
@@ -88,7 +90,8 @@ def add_profile(conn, status="enabled"):
     ("status", "version", "reason", "expected"),
     [
         ("enabled", "2.1.332", None, []),
-        ("enabled", "2.1.333", None, ["version_changed"]),
+        ("enabled", "2.1.333", None, ["cli_version_unknown"]),
+        ("enabled", "99.0.0", None, ["cli_version_unknown"]),
         ("enabled", None, "binary_changed", ["binary_changed"]),
         ("enabled", None, "not_found", ["not_found"]),
         ("enabled", None, "binary_unsafe", ["binary_unsafe"]),
@@ -99,7 +102,7 @@ def add_profile(conn, status="enabled"):
         ("certified", None, "binary_changed", ["not_enabled", "binary_changed"]),
     ],
 )
-def test_every_lock_reason_is_visible(client, signed_in, engine, status, version, reason, expected):
+def test_every_lock_reason_is_visible(client, signed_in, engine, db, status, version, reason, expected):
     with engine.begin() as conn:
         add_profile(conn, status)
         conn.execute(
@@ -253,6 +256,7 @@ def test_quota_reports_ended_attempts(client, signed_in, member_project, seed_ga
         )
     result = next(item for item in client.get("/api/v1/runtime").json()["quota"] if item["cli"] == "codex")
     assert result["state"] == "unknown" and result["lastSucceededAt"] is None
+
     with engine.begin() as conn:
         conn.execute(
             update(t.stage_run).where(t.stage_run.c.project_id == project).values(status="succeeded")
@@ -260,6 +264,268 @@ def test_quota_reports_ended_attempts(client, signed_in, member_project, seed_ga
     result = next(item for item in client.get("/api/v1/runtime").json()["quota"] if item["cli"] == "codex")
     assert result["state"] == "ok"
     assert result["lastSucceededAt"] is not None
+
+
+def _certified_report(cli="claude"):
+    from aegisflow.runtime.conformance import CASES, CODEX_CASES, EXCEPTIONS, build_report
+
+    profile_id = f"{cli}-linux"
+    cases = [
+        {"id": case_id, "status": "pass", "reason": "passed"}
+        for case_id in (CODEX_CASES if cli == "codex" else CASES)
+    ]
+    report = build_report(
+        cases,
+        available=True,
+        profile={
+            "id": profile_id,
+            "cli": cli,
+            "version": "2.1.332" if cli == "claude" else "0.64.0",
+            "os": "linux",
+            "backend": "docker",
+            "binary_sha256": "a" * 64,
+        },
+    )
+    if cli == "codex":
+        report["exceptions"] = list(EXCEPTIONS[profile_id])
+    return report
+
+
+def test_runtime_profile_view_exposes_report_recheck_and_running_count(client, signed_in, engine):
+    now = datetime.now(UTC)
+    report = _certified_report()
+    with engine.begin() as conn:
+        conn.execute(
+            insert(t.runtime_profile).values(
+                id="claude-linux",
+                cli="claude",
+                cli_version="2.1.332",
+                os="linux",
+                backend="docker",
+                binary_sha256="a" * 64,
+                status="certified",
+                report=report,
+                report_digest=report["digest"],
+                certified_at=now,
+            )
+        )
+        conn.execute(
+            insert(t.runtime_probe).values(
+                profile_id="claude-linux",
+                path_found=True,
+                sha256="c" * 64,
+                version="2.1.333",
+                checked_at=now,
+            )
+        )
+    profile = next(
+        item for item in client.get("/api/v1/runtime").json()["profiles"] if item["id"] == "claude-linux"
+    )
+    assert profile["recheckNeeded"] is True
+    assert profile["runningStages"] == 0
+    assert profile["report"]["status"] == "certified"
+    assert profile["report"]["version"] == "2.1.332"
+    assert profile["report"]["cases"][0] == {
+        "name": "secrets-not-in-sandbox",
+        "result": "pass",
+        "reasonCode": "passed",
+    }
+    assert profile["etag"] == etag_of("claude-linux", profile["revision"])
+
+
+def test_runtime_profile_enable_disable_use_revision_idempotency_and_actor_audit(
+    client, signed_in, engine, owner
+):
+    now = datetime.now(UTC)
+    report = _certified_report()
+    with engine.begin() as conn:
+        conn.execute(
+            insert(t.runtime_profile).values(
+                id="claude-linux",
+                cli="claude",
+                cli_version="2.1.332",
+                os="linux",
+                backend="docker",
+                binary_sha256="a" * 64,
+                status="certified",
+                report=report,
+                report_digest=report["digest"],
+                certified_at=now,
+            )
+        )
+        conn.execute(
+            insert(t.runtime_probe).values(
+                profile_id="claude-linux",
+                path_found=True,
+                sha256="a" * 64,
+                version="2.1.332",
+                checked_at=now,
+            )
+        )
+    path = "/api/v1/runtime/profiles/claude-linux"
+    headers = signed_in | {"If-Match": etag_of("claude-linux", 1), "Idempotency-Key": "runtime-enable"}
+    enabled = client.post(
+        path + "/enable", json={"revision": 1, "acceptTerms": True, "acceptExceptions": []}, headers=headers
+    )
+    assert enabled.status_code == 200
+    assert enabled.json()["value"]["revision"] == 2
+    replay = client.post(
+        path + "/enable", json={"revision": 1, "acceptTerms": True, "acceptExceptions": []}, headers=headers
+    )
+    assert replay.status_code == 200 and replay.json() == enabled.json()
+    conflict = client.post(
+        path + "/enable", json={"revision": 1, "acceptTerms": False, "acceptExceptions": []}, headers=headers
+    )
+    assert conflict.status_code == 409 and conflict.json()["code"] == "idempotency_conflict"
+    with engine.connect() as conn:
+        assert (
+            conn.scalar(select(t.runtime_profile.c.status).where(t.runtime_profile.c.id == "claude-linux"))
+            == "enabled"
+        )
+        audit = (
+            conn.execute(select(t.audit_log).where(t.audit_log.c.action == "runtime.enable")).mappings().one()
+        )
+        assert audit["actor_id"] == owner
+    disabled = client.post(
+        path + "/disable",
+        json={"revision": 2},
+        headers=signed_in | {"If-Match": etag_of("claude-linux", 2), "Idempotency-Key": "runtime-disable"},
+    )
+    assert disabled.status_code == 200
+    assert disabled.json()["value"]["revision"] == 3
+    with engine.connect() as conn:
+        assert (
+            conn.scalar(select(t.runtime_profile.c.status).where(t.runtime_profile.c.id == "claude-linux"))
+            == "disabled"
+        )
+
+
+@pytest.mark.parametrize(
+    ("profile_status", "probe_version", "accept_terms", "accept_exceptions", "expected"),
+    [
+        ("blocked", "2.1.332", True, [], "profile_not_certified"),
+        ("certified", "2.1.332", False, [], "terms_not_accepted"),
+        ("certified", "2.1.333", True, [], "version_changed"),
+        ("certified", "2.1.332", True, ["unlisted"], "exceptions_not_accepted"),
+    ],
+)
+def test_runtime_profile_enable_refusals_are_explicit(
+    client, signed_in, engine, profile_status, probe_version, accept_terms, accept_exceptions, expected
+):
+    now = datetime.now(UTC)
+    report = _certified_report()
+    with engine.begin() as conn:
+        conn.execute(
+            insert(t.runtime_profile).values(
+                id="claude-linux",
+                cli="claude",
+                cli_version="2.1.332",
+                os="linux",
+                backend="docker",
+                binary_sha256="a" * 64,
+                status=profile_status,
+                report=report if profile_status != "blocked" else None,
+                report_digest=report["digest"] if profile_status != "blocked" else None,
+                certified_at=now if profile_status != "blocked" else None,
+            )
+        )
+        conn.execute(
+            insert(t.runtime_probe).values(
+                profile_id="claude-linux",
+                path_found=True,
+                sha256="a" * 64,
+                version=probe_version,
+                checked_at=now,
+            )
+        )
+    response = client.post(
+        "/api/v1/runtime/profiles/claude-linux/enable",
+        json={"revision": 1, "acceptTerms": accept_terms, "acceptExceptions": accept_exceptions},
+        headers=signed_in | {"If-Match": etag_of("claude-linux", 1), "Idempotency-Key": "runtime-refusal"},
+    )
+    assert response.status_code == 422
+    assert response.json()["reasons"] == [expected]
+    with engine.connect() as conn:
+        assert (
+            conn.scalar(select(t.runtime_profile.c.status).where(t.runtime_profile.c.id == "claude-linux"))
+            == profile_status
+        )
+
+
+def test_runtime_profile_concurrent_enables_serialize_by_revision(client, signed_in, engine):
+    from concurrent.futures import ThreadPoolExecutor
+
+    now = datetime.now(UTC)
+    report = _certified_report()
+    with engine.begin() as conn:
+        conn.execute(
+            insert(t.runtime_profile).values(
+                id="claude-linux",
+                cli="claude",
+                cli_version="2.1.332",
+                os="linux",
+                backend="docker",
+                binary_sha256="a" * 64,
+                status="certified",
+                report=report,
+                report_digest=report["digest"],
+                certified_at=now,
+            )
+        )
+        conn.execute(
+            insert(t.runtime_probe).values(
+                profile_id="claude-linux",
+                path_found=True,
+                sha256="a" * 64,
+                version="2.1.332",
+                checked_at=now,
+            )
+        )
+
+    def enable(key):
+        return client.post(
+            "/api/v1/runtime/profiles/claude-linux/enable",
+            json={"revision": 1, "acceptTerms": True, "acceptExceptions": []},
+            headers=signed_in | {"If-Match": etag_of("claude-linux", 1), "Idempotency-Key": key},
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = tuple(executor.map(enable, ("enable-race-one", "enable-race-two")))
+    assert sorted(response.status_code for response in responses) == [200, 412]
+
+
+def test_runtime_profile_enable_requires_current_revision(client, signed_in, engine):
+    with engine.begin() as conn:
+        conn.execute(
+            insert(t.runtime_profile).values(
+                id="claude-linux",
+                cli="claude",
+                cli_version="2.1.332",
+                os="linux",
+                backend="docker",
+                binary_sha256="a" * 64,
+                status="blocked",
+            )
+        )
+    response = client.post(
+        "/api/v1/runtime/profiles/claude-linux/enable",
+        json={"revision": 1, "acceptTerms": True, "acceptExceptions": []},
+        headers=signed_in | {"Idempotency-Key": "runtime-no-match"},
+    )
+    assert response.status_code == 428
+
+
+def test_runtime_profile_routes_deny_non_owner(client, signed_in, app, owner):
+    from aegisflow.api.security import require_actor
+    from aegisflow.api.sessions import Actor
+
+    app.dependency_overrides[require_actor] = lambda: Actor(id=owner, kind="manager")
+    response = client.post(
+        "/api/v1/runtime/profiles/claude-linux/disable",
+        json={"revision": 1},
+        headers=signed_in | {"If-Match": etag_of("claude-linux", 1), "Idempotency-Key": "runtime-manager"},
+    )
+    assert response.status_code == 404
 
 
 def test_runtime_is_owner_only(client, app, signed_in):
@@ -353,7 +619,7 @@ def test_real_runtime_route_uses_active_account(client, app, signed_in, engine):
             )
         )
     registry = app.state.registry
-    stage = next(k for k, s in registry.stages.items() if s.kind == "llm" and s.role == "planner")
+    stage, _ = expanded_stage("planner", registry=registry)
     route = next(r for r in client.get("/api/v1/runtime").json()["routes"] if r["id"] == stage)
     assert route["cli"] == "claude"
     assert route["account"]["label"] == "Route"
@@ -382,7 +648,7 @@ def test_real_runtime_uses_codex_model_without_binary_path(client, app, signed_i
                 checked_at=datetime.now(UTC),
             )
         )
-    stage = next(k for k, s in app.state.registry.stages.items() if s.kind == "llm" and s.role == "planner")
+    stage, _ = expanded_stage("planner", registry=app.state.registry)
     route = next(r for r in client.get("/api/v1/runtime").json()["routes"] if r["id"] == stage)
     assert route["cli"] == "codex"
     assert route["account"]["label"] == "Codex"

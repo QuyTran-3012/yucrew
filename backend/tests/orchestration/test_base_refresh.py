@@ -88,6 +88,13 @@ def test_refresh_is_before_base_and_copies_evidence(engine, case):
     assert relay(engine, REGISTRY, follow_base=True)
     with engine.connect() as conn:
         row = conn.execute(select(t.request).where(t.request.c.id == case.request)).one()
+        graph = conn.execute(select(t.code_graph)).one()
+        assert (graph.repository_id, graph.commit_sha, graph.reason, graph.state) == (
+            case.repo,
+            case.tip,
+            "base_moved",
+            "queued",
+        )
     assert row.base_sha == case.tip
     assert row.base_fetched_at == case.at
     assert row.base_refresh_error is None

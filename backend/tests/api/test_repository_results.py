@@ -51,6 +51,26 @@ def test_success_and_idempotent_completion(engine, make_project, bind_repository
     assert again.revision == 2
 
 
+def test_clone_queues_one_code_graph(engine, make_project, bind_repository):
+    from sqlalchemy import text
+
+    project = make_project("one")
+    repo = bind_repository(project, status="cloning", clone_path=None)
+    seed(engine, project, repo)
+    result = GitResult(ok=True, github_repo_id=42, remote_sha="a" * 40, permissions=PERMISSIONS)
+    finish(engine, project, result)
+    finish(engine, project, result)
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT commit_sha, reason, state FROM code_graph "
+                "WHERE project_id = :project AND repository_id = :repo"
+            ),
+            {"project": project, "repo": repo},
+        ).all()
+    assert rows == [("a" * 40, "connected", "queued")]
+
+
 def test_result_with_an_old_epoch_is_not_applied(engine, make_project, bind_repository):
     project = make_project("one")
     repo = bind_repository(project, status="syncing", epoch=1)
@@ -111,9 +131,7 @@ def test_repository_reason_holds_a_share_lock(engine, make_project, bind_reposit
 )
 def test_success_statuses(engine, make_project, bind_repository, action, previous, expected):
     project = make_project("one")
-    repo = bind_repository(
-        project, status="checking" if action == "check-access" else "syncing", graphify_stale=False
-    )
+    repo = bind_repository(project, status="checking" if action == "check-access" else "syncing")
     seed(engine, project, repo, action=action, previous=previous)
     row, op = finish(
         engine, project, GitResult(ok=True, github_repo_id=42, remote_sha="b" * 40, permissions=PERMISSIONS)
@@ -125,7 +143,12 @@ def test_success_statuses(engine, make_project, bind_repository, action, previou
         "succeeded",
     )
     if action == "sync":
-        assert row.context_stale and row.graphify_stale
+        assert row.context_stale
+        from aegisflow.db.tables import code_graph
+
+        with engine.connect() as conn:
+            graph = conn.execute(select(code_graph)).one()
+            assert (graph.commit_sha, graph.reason, graph.state) == ("b" * 40, "base_moved", "queued")
 
 
 @pytest.mark.parametrize(

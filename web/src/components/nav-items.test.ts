@@ -45,7 +45,14 @@ it("has a page for every menu link and accounts for every app route", () => {
   );
   const links = [...workspaceItems, ...knowledgeItems, ...systemItems].map((item) => item.href);
   for (const link of links) expect(routes).toContain(link);
-  const standalone = ["/", "/login", "/projects/new", "/projects/[projectId]/library"];
+  const standalone = [
+    "/",
+    "/login",
+    "/diagnostics",
+    "/first-run",
+    "/projects/new",
+    "/projects/[projectId]/library",
+  ];
   for (const route of routes) {
     expect(
       standalone.includes(route) ||

@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pytest
 
-from aegisflow.runtime.docker import DockerError, capture
+from aegisflow.runtime.docker import Docker, DockerError, capture
 from aegisflow.runtime.network import HARDENING, Allow, NetworkError, NetworkPool, RequestNetwork
 
 PROXY_PATH = Path(__file__).resolve().parents[3] / "deploy/runtime/egress_proxy.py"
@@ -263,8 +263,9 @@ def test_close_retry_removed_database_and_sweep_preserve_other_request(docker, p
         return original(*args, **kwargs)
 
     monkeypatch.setattr(docker, "run", fail_once)
-    with pytest.raises(DockerError, match="docker_unavailable"):
-        net.close()
+    net.close()
+    assert docker.owned("container", request=net.request_id) == ()
+    assert docker.owned("network", request=net.request_id) == ()
     assert reached
     net.close()
     net.close()
@@ -532,3 +533,35 @@ print(json.dumps([r.status,r.read().decode()]))
         assert net.relay_url is None
     finally:
         RequestNetwork.sweep(docker, net.request_id)
+
+
+def test_remove_retries_a_transient_docker_error(docker, image, monkeypatch):
+    net = RequestNetwork(
+        docker, uuid4().hex, (Allow(host="example.com", port=443),), pool=NetworkPool()
+    ).start()
+    original = docker.run
+    failed = []
+
+    def once(*args, **kwargs):
+        if args[:2] == ("rm", "-f") and not failed:
+            failed.append(True)
+            raise DockerError("docker_timeout")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(docker, "run", once)
+    net.close()
+    assert docker.owned("container", network=net._stem) == ()
+    assert docker.owned("network", network=net._stem) == ()
+
+
+def test_remove_reports_what_it_could_not_remove():
+    from types import SimpleNamespace
+    from typing import cast
+
+    def refuse(*args):
+        raise DockerError("docker_timeout")
+
+    stuck = SimpleNamespace(owned=lambda kind, **labels: ("left",), run=refuse)
+    with pytest.raises(DockerError) as error:
+        RequestNetwork._remove(cast(Docker, stuck), role="relay")
+    assert error.value.code == "docker_timeout"

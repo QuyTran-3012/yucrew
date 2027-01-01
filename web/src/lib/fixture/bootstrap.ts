@@ -148,6 +148,10 @@ function read(storage: Storage): Data {
 function write(storage: Storage, data: Data) {
   storage.setItem(storageKey, JSON.stringify(data));
 }
+export async function previewForIntent(storage: Storage, id: string): Promise<BootstrapPreview | null> {
+  const receipt = Object.values(read(storage).keys).find((entry) => entry.id === id);
+  return receipt ? preview(JSON.parse(receipt.body) as BootstrapInput) : null;
+}
 export function advanceBootstrapIntent(
   id: string,
   status: "active" | "done" | "stopped",

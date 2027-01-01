@@ -17,7 +17,13 @@ const recorded = <T>(value: T): AccountResult<T> => ({ kind: "recorded", value }
 const stale = { kind: "stale" } as const;
 const missing = { kind: "refused", code: "missing" } as const;
 function seed(): State {
-  const account = (id: string, label: string, kind: "claude_login" | "chatgpt", quota: boolean) => ({
+  const account = (
+    id: string,
+    label: string,
+    kind: "claude_login" | "chatgpt",
+    quota: boolean,
+    haiku = false,
+  ) => ({
     id,
     label,
     kind,
@@ -57,6 +63,18 @@ function seed(): State {
         source: "check",
         checkedAt: "2026-01-01T00:00:00Z",
       },
+      ...(haiku
+        ? [
+            {
+              model: "claude-haiku-4",
+              status: "available" as const,
+              allowed: true,
+              reasonCode: null,
+              source: "check" as const,
+              checkedAt: "2026-01-01T00:00:00Z",
+            },
+          ]
+        : []),
     ],
   });
   return {
@@ -70,7 +88,7 @@ function seed(): State {
           revision: 1,
           etag: tag("claude", 1),
           accounts: [
-            account("claude-1", "Claude", "claude_login", false),
+            account("claude-1", "Claude", "claude_login", false, true),
             account("claude-2", "Claude quota", "claude_login", true),
           ],
         },

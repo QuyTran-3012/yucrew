@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import Field, ValidationError
 
 from aegisflow.contracts.base import Contract, FrozenMap, Id, Sha256, canonical_json
+from aegisflow.contracts.skills import Fact
 from aegisflow.design.errors import DesignRejected
 from aegisflow.design.ui_config import load_ui
 from aegisflow.orchestration.registry import Registry, RegistryError, read_yaml
@@ -39,6 +40,7 @@ class Condition(Contract):
     task_files_any: tuple[str, ...] = ()
     request_any: tuple[Literal["api", "db", "ui"], ...] = ()
     signals_any: tuple[str, ...] = ()
+    facts_any: tuple[Fact, ...] = Field(default=(), exclude_if=lambda value: not value)
 
 
 class SkillSource(Contract):
@@ -52,6 +54,9 @@ class Skill(Contract):
     stages: tuple[Id, ...]
     when: FrozenMap[Id, Condition]
     requires: tuple[Id, ...]
+    order: FrozenMap[Id, Annotated[int, Field(strict=True, ge=1)]] = Field(
+        default_factory=dict, validate_default=True, exclude_if=lambda value: not value
+    )
     source: SkillSource
     sha256: Sha256
     summary: Annotated[str, Field(min_length=1, max_length=160, pattern=r"^[^\r\n]+$")]
@@ -176,7 +181,11 @@ def load_context_config(root: Path, registry: Registry, skill_roots: Mapping[str
     for skill in skill_model.skills:
         if any(dep not in ids for dep in skill.requires):
             raise ConfigError("unknown_skill", "config/skills.yaml")
-        if set(skill.stages) - set(registry.stages) or set(skill.when) - set(skill.stages):
+        if (
+            set(skill.stages) - set(registry.stages)
+            or set(skill.when) - set(skill.stages)
+            or set(skill.order) - set(skill.stages)
+        ):
             raise ConfigError("unknown_stage", "config/skills.yaml")
         if skill.repository is not None:
             if skill.source.root == "added":

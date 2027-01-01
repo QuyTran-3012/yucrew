@@ -1,6 +1,8 @@
 """Request scaffold từ lúc mở tới PR nháp, trên remote bare chỉ có seed."""
 
 import json
+import subprocess
+import sys
 
 import pytest
 from sqlalchemy import insert, select, update
@@ -8,8 +10,10 @@ from sqlalchemy import insert, select, update
 from aegisflow.bootstrap.contracts import TemplateRegistry
 from aegisflow.bootstrap.scaffold import NO_BROWSER
 from aegisflow.context.source_tree import SourceTree
+from aegisflow.contracts.artifacts import Acceptance, Plan, SystemDesign, digest_of, validate_plan
 from aegisflow.contracts.entities import ErrorKind
 from aegisflow.db import tables as t
+from aegisflow.db.engine import etag_of
 from aegisflow.delivery.credentials import credential_ref, save_token
 from aegisflow.execution.checks import CheckOutcome
 from aegisflow.orchestration.outputs import adapter_outputs
@@ -342,3 +346,357 @@ def test_worker_without_template_access_never_invents_a_plan(scaffold_lab):
     row = ours.jobs()
     assert (row.status, row.blocked_reason) == ("blocked", "environment_missing")
     assert "plan" not in ours.kinds()
+
+
+@pytest.fixture
+def design_lab(scaffold_lab, request):
+    profile = getattr(request, "param", "P1")
+    ours = scaffold_lab(profile, **({"domains": ["billing"]} if profile == "P3" else {}))
+    lab = ours.lab
+    cli = lab.root / "planning-cli.py"
+    cli.write_text(
+        "import json, sys\n"
+        "name = sys.argv[1]\n"
+        "drafts = json.load(sys.stdin)\n"
+        "print(json.dumps(drafts[name]))\n"
+    )
+    drafts = {
+        "requirements": "Create an application from the agreed Next.js template.",
+        "acceptance": {
+            "criteria": [
+                {
+                    "id": "AC-1",
+                    "text": "The agreed application shell is available.",
+                    "how_to_check": "manual",
+                    "required": True,
+                    "expected": "The shell opens.",
+                    "scope": "request",
+                    "manual": {
+                        "authorized_actor": "owner",
+                        "observation": "Open the application shell.",
+                        "receipt_scope": "head",
+                    },
+                }
+            ]
+        },
+        "intake_facts": {
+            "changes_data": False,
+            "changes_api": False,
+            "large": False,
+            "reason": "Create an application on an empty repository.",
+        },
+        "system_design": {
+            "stack": [
+                {
+                    "id": "nextjs",
+                    "name": "Next.js",
+                    "version": "16.4.6",
+                    "library_id": None,
+                    "in_library": False,
+                    "reason": "Use the version pinned in the agreed template.",
+                }
+            ],
+            "components": [],
+            "connections": [],
+            "data": [],
+            "api": [],
+            "layout": [],
+            "decisions": [
+                {
+                    "id": "template-choice",
+                    "choice": "Use the agreed Next.js shell.",
+                    "alternatives": "A custom application shell.",
+                    "reason": "Preserve the agreed preview.",
+                }
+            ],
+            "assumptions": [],
+        },
+        "system_design_review": {"findings": []},
+    }
+    calls = []
+
+    def answer(name):
+        def run(data, work):
+            calls.append((data.stage_id, name))
+            result = subprocess.run(
+                (sys.executable, str(cli), name),
+                input=json.dumps(drafts),
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+            )
+            return json.loads(result.stdout)
+
+        return run
+
+    lab.script.update({name: answer(name) for name in drafts})
+    return ours, drafts, calls
+
+
+def start_design(ours):
+    lab = ours.lab
+    response = lab.client.post(
+        f"/api/v1/projects/{lab.project}/bootstrap/scaffold",
+        headers=lab.signed_in | {"Idempotency-Key": "scaffold-design"},
+        json={"designChoice": "auto"},
+    )
+    assert response.status_code == 201, response.text
+    lab.github.intent.branch = "aegisflow/" + response.json()["value"]["key"]
+    return ours.request()
+
+
+def test_scaffold_design_from_created_request_to_waiting_plan_gate(design_lab):
+    ours, drafts, calls = design_lab
+    lab = ours.lab
+    start_design(ours)
+    row = ours.jobs()
+    assert (row.workflow, row.status, row.blocked_reason) == (
+        "scaffold-design",
+        "waiting_approval",
+        None,
+    ), ours.runs()
+    assert row.design_scope == "full" and row.design_review_state == "reviewed"
+    planning = REGISTRY.workflows[row.workflow].planning
+    assert ours.runs() == [
+        (stage, "waiting_approval" if index == len(planning) - 1 else "succeeded")
+        for index, stage in enumerate(planning)
+    ]
+    assert [data.stage_id for data, _ in lab.prompts] == list(planning[1:4])
+    assert sorted(name for _, name in calls) == sorted(drafts)
+    with ours.engine.connect() as conn:
+        artifacts = conn.execute(select(t.artifact).where(t.artifact.c.request_id == row.id)).all()
+        plan = Plan.model_validate(conn.scalar(select(t.plan.c.payload).where(t.plan.c.request_id == row.id)))
+        gate = conn.execute(select(t.gate).where(t.gate.c.request_id == row.id)).one()
+    intake = next(item for item in artifacts if item.kind == "acceptance")
+    acceptance = Acceptance.model_validate(intake.content)
+    design_ref = next(item for item in artifacts if item.kind == "system_design")
+    design = SystemDesign.model_validate(design_ref.content)
+    validate_plan(plan, acceptance, design)
+    assert plan.acceptance_digest == digest_of(acceptance)
+    assert plan.design_digest == digest_of(design)
+    assert gate.digest == plan.digest
+    assert gate.design_bundle["system_design"] == design_ref.sha256
+    review = next(item for item in artifacts if item.kind == "system_design_review")
+    assert gate.design_bundle["system_design_review"] == review.sha256
+    assert len([item for item in artifacts if item.kind == "acceptance"]) == 1
+    requirements = [item for item in artifacts if item.kind == "requirements"]
+    assert len(requirements) == 1
+    with lab.store.open(requirements[0].blob_sha256) as handle:
+        assert handle.read().decode() == drafts["requirements"]
+    assert plan.tasks[0].criteria == ("AC-1",)
+    assert plan.tasks[-1].design_refs == ("template-choice",)
+    assert plan.tasks[-1].allowed_files == ("docs/architecture/design-decisions.md",)
+    assert not {"diff", "handoff"} & set(ours.kinds())
+    assert not lab.pushes and ours.verified == 0
+    assert ours.jobs().status == "waiting_approval"
+    assert len(calls) == len(drafts)
+
+
+def template_acceptance(drafts):
+    drafts["acceptance"] = {
+        "criteria": [
+            {
+                "id": "AC-1",
+                "text": "The template welcome action renders.",
+                "how_to_check": "test",
+                "required": True,
+                "expected": "The template test passes.",
+                "scope": "request",
+                "test": {
+                    "suite": "vitest",
+                    "test_id": (
+                        "src/features/welcome/welcome-feature.test.tsx::"
+                        "welcome feature > renders the welcome action"
+                    ),
+                },
+            }
+        ]
+    }
+
+
+def complete_design(ours, drafts):
+    template_acceptance(drafts)
+    start_design(ours)
+    row = ours.jobs()
+    assert row.status == "waiting_approval", row.blocked_reason
+    with ours.engine.connect() as conn:
+        gate = conn.execute(select(t.gate).where(t.gate.c.request_id == row.id)).one()
+    response = ours.lab.client.post(
+        f"/api/v1/projects/{ours.lab.project}/requests/{row.id}/approvals",
+        headers=ours.lab.signed_in
+        | {"Idempotency-Key": "approve-design", "If-Match": etag_of(gate.gate_run_id, gate.revision)},
+        json={
+            "gateRunId": gate.gate_run_id,
+            "gate": "plan",
+            "revision": gate.revision,
+            "digest": gate.digest,
+            "decision": "approve",
+            # Fixture không nhập Library; chủ sở hữu chọn tiếp tục với stack đã nêu.
+            "outsideStackChoice": "continue",
+        },
+    )
+    assert response.status_code == 200, response.text
+    row = ours.lab.resume(row)
+    assert row.status == "pr_open", (row.blocked_reason, ours.runs())
+    return row
+
+
+@pytest.mark.parametrize("design_lab", ["P1", "P3"], indirect=True)
+def test_scaffold_design_after_approval_preserves_preview_bytes(design_lab):
+    ours, drafts, calls = design_lab
+    row = complete_design(ours, drafts)
+    lab = ours.lab
+    pushed = SourceTree(lab.remote, row.head_sha)
+    expected = {file.path: file.content.encode() for file in ours.tree.files}
+    assert {path: pushed.read(path) for path in expected} == expected
+    assert {entry.path for entry in pushed.paths()} == set(expected) | {
+        "docs/architecture/design-decisions.md"
+    }
+    assert b"Use the agreed Next.js shell." in pushed.read("docs/architecture/design-decisions.md")
+    assert [data.stage_id for data, _ in lab.prompts] == [
+        *REGISTRY.workflows["scaffold-design"].planning[1:4],
+        "review",
+    ]
+    assert len(calls) == len(drafts)
+
+
+def test_unsupported_template_design_returns_to_designer(design_lab):
+    ours, drafts, calls = design_lab
+    original = ours.lab.script["system_design"]
+    count = 0
+
+    def design(data, work):
+        nonlocal count
+        count += 1
+        if count == 2:
+            assert data.last_error.code == "template_design_unsupported"
+            assert data.last_error.items == ("rust",)
+        value = original(data, work)
+        if count == 1:
+            value["stack"] = [
+                {
+                    "id": "rust",
+                    "name": "Rust",
+                    "version": "1.90",
+                    "library_id": None,
+                    "in_library": False,
+                    "reason": "Use a Rust application instead of the template.",
+                }
+            ]
+        return value
+
+    ours.lab.script["system_design"] = design
+    start_design(ours)
+    row = ours.jobs()
+    assert row.status == "waiting_approval", row.blocked_reason
+    assert count == 2
+    assert ours.runs() == [
+        ("context_pack", "succeeded"),
+        ("intake", "succeeded"),
+        ("system_design", "succeeded"),
+        ("system_design_review", "succeeded"),
+        ("scaffold_plan", "failed"),
+        ("system_design", "succeeded"),
+        ("system_design_review", "succeeded"),
+        ("scaffold_plan", "succeeded"),
+        ("gate_plan", "waiting_approval"),
+    ]
+    with ours.engine.connect() as conn:
+        grants = conn.execute(select(t.retry_grant).where(t.retry_grant.c.request_id == row.id)).all()
+    assert len(grants) == 1 and grants[0].cause == "design_check"
+    assert not {"diff", "handoff"} & set(ours.kinds())
+
+
+def test_unsupported_template_design_exhausts_its_own_retry_limit(design_lab):
+    ours, drafts, calls = design_lab
+    drafts["system_design"]["stack"] = [
+        {
+            "id": "wrong-next-version",
+            "name": "Next.js",
+            "version": "15.0.0",
+            "library_id": None,
+            "in_library": False,
+            "reason": "Choose a different Next.js version.",
+        }
+    ]
+    start_design(ours)
+    row = ours.jobs()
+    assert (row.status, row.blocked_reason) == ("failed", "retry_limit")
+    assert sum(name == "system_design" for _, name in calls) == 3
+    with ours.engine.connect() as conn:
+        grants = conn.execute(select(t.retry_grant).where(t.retry_grant.c.request_id == row.id)).all()
+    assert len(grants) == 2 and all(grant.cause == "design_check" for grant in grants)
+    assert not {"plan", "diff", "handoff"} & set(ours.kinds())
+
+
+def test_first_feature_reads_the_approved_scaffold_design(design_lab):
+    ours, drafts, calls = design_lab
+    row = complete_design(ours, drafts)
+    lab = ours.lab
+    drafts["system_design"]["change_reason"] = "Preserve the existing stack; only add a feature boundary."
+    drafts["system_design"]["components"] = [
+        {"id": "first-feature", "name": "First feature", "responsibility": "Handle the new feature."}
+    ]
+    lab.script["plan"] = lambda data, work: {
+        "tasks": [
+            {
+                "key": "TASK-001",
+                "title": "Add the first feature",
+                "goal": "Implement the feature using the existing shell and record the decision.",
+                "allowed_files": [
+                    "src/features/welcome/welcome-feature.tsx",
+                    "docs/architecture/feature-decisions.md",
+                ],
+                "depends_on": [],
+                "tests": [],
+                "criteria": ["AC-1"],
+                "touches_ui": False,
+                "touches_backend": False,
+                "risk": "low",
+                "design_refs": ["template-choice"],
+            }
+        ],
+        "required_suites": ["vitest"],
+    }
+    # Giả lập remote đã gộp PR; các blob và quyết định duyệt vẫn do worker/API tạo.
+    lab.git(lab.remote, "update-ref", "refs/heads/main", row.head_sha)
+    lab.git(lab.clone, "fetch", str(lab.remote), "main:main")
+    with ours.engine.begin() as conn:
+        conn.execute(
+            update(t.repository_binding)
+            .where(t.repository_binding.c.project_id == lab.project)
+            .values(remote_sha=row.head_sha)
+        )
+    response = lab.client.post(
+        f"/api/v1/projects/{lab.project}/requests",
+        headers=lab.signed_in | {"Idempotency-Key": "first-feature"},
+        json={
+            "title": "Add the first feature",
+            "workflow": "feature",
+            "designChoice": "always",
+            "touchesUi": False,
+        },
+    )
+    assert response.status_code == 201, response.text
+    run_jobs(lab.engine, lab.store, lab.adapter)
+    with ours.engine.connect() as conn:
+        feature = conn.execute(
+            select(t.request).where(t.request.c.project_id == lab.project, t.request.c.id != row.id)
+        ).one()
+    assert feature.status == "waiting_approval", feature.blocked_reason
+    feature_calls = [(data, prompt) for data, prompt in lab.prompts if data.request_id != row.id]
+    design_input, prompt = next(
+        (data, prompt) for data, prompt in feature_calls if data.stage_id == "system_design"
+    )
+    approved = SystemDesign.model_validate_json(design_input.artifacts["approved_system_design"].content)
+    with ours.engine.connect() as conn:
+        design_id = conn.scalar(
+            select(t.artifact.c.id).where(
+                t.artifact.c.request_id == row.id, t.artifact.c.kind == "system_design"
+            )
+        )
+    assert design_input.artifacts["approved_system_design"].id == design_id
+    assert approved.decisions[0].choice == "Use the agreed Next.js shell."
+    assert "Use the agreed Next.js shell." in str(prompt)
+    assert len([stage for stage, name in calls if stage == "system_design" and name == "system_design"]) == 2

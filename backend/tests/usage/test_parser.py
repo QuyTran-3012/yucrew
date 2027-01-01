@@ -42,8 +42,72 @@ def test_versions_and_identity():
         CODEX, {"type": "turn.completed", "usage": {"output_tokens": 1}}, call_id="fallback"
     )
     assert fallback is not None and fallback.call_key == "fallback"
-    with pytest.raises(UnsupportedVersion, match="unsupported_version"):
+    with pytest.raises(UnsupportedVersion, match="cli_version_unknown"):
         parse_receipt("unknown", {})
+
+
+def test_parser_version_added_to_registry_works_without_parser_changes(monkeypatch, tmp_path):
+    from aegisflow.usage import parser
+    from aegisflow.usage.cli_versions import load_versions
+
+    path = tmp_path / "versions.json"
+    path.write_text(
+        json.dumps(
+            [
+                {
+                    "cli": "claude",
+                    "version": "99.1.2",
+                    "format": "claude-result-v1",
+                    "date": "2026-12-31",
+                    "note": "fake conformance version",
+                }
+            ]
+        )
+    )
+    monkeypatch.setattr(parser, "_VERSIONS", load_versions(path))
+    sample = parse_receipt("claude/99.1.2", {"type": "result", "usage": {"input_tokens": 5}})
+    assert sample is not None and sample.counters.input_tokens == 5
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        [{"cli": "claude", "version": "9", "format": "missing", "date": "2026-12-31", "note": "x"}],
+        [
+            {
+                "cli": "claude",
+                "version": "9",
+                "format": "claude-result-v1",
+                "date": "2026-12-31",
+                "note": "x",
+            },
+            {
+                "cli": "claude",
+                "version": "9",
+                "format": "claude-result-v1",
+                "date": "2026-12-31",
+                "note": "y",
+            },
+        ],
+        [
+            {
+                "cli": "claude",
+                "version": "9",
+                "format": "claude-result-v1",
+                "date": "2026-12-31",
+                "note": "x",
+                "surprise": True,
+            }
+        ],
+    ],
+)
+def test_cli_version_registry_rejects_broken_entries(tmp_path, document):
+    from aegisflow.usage.cli_versions import load_versions
+
+    path = tmp_path / "versions.json"
+    path.write_text(json.dumps(document))
+    with pytest.raises(ValueError):
+        load_versions(path)
 
 
 @pytest.mark.parametrize("bad", [-1, 1.5, True, "private-value"])

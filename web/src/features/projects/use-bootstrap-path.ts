@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useStudio } from "@/lib/studio-provider";
-import type { BootstrapIntent, StudioClient } from "@/lib/studio-client";
+import type { BootstrapIntent, BootstrapScaffoldInput, StudioClient } from "@/lib/studio-client";
 
 type Repository = Awaited<ReturnType<StudioClient["getRepository"]>>;
 export type PathState = {
@@ -14,7 +14,7 @@ export type Action =
   | { kind: "project"; name: string }
   | { kind: "connect"; profileRef: string }
   | { kind: "repository"; action: "clone" | "check-access" | "sync" | "enable" }
-  | { kind: "scaffold" };
+  | { kind: "scaffold"; input: BootstrapScaffoldInput };
 
 const RUNNING = ["checking", "cloning", "syncing"];
 
@@ -105,7 +105,7 @@ export function useBootstrapPath(id: string) {
     if (action.kind === "project") await client!.bootstrapProject(id, { name: action.name }, key);
     else if (action.kind === "connect")
       await client!.bootstrapRepository(project, { profileRef: action.profileRef }, key);
-    else if (action.kind === "scaffold") await client!.bootstrapScaffold(project, key);
+    else if (action.kind === "scaffold") await client!.bootstrapScaffold(project, action.input, key);
     else {
       const repositoryId = data!.repository!.repository_id;
       const view = await client!.getRepositoryView(project, repositoryId);

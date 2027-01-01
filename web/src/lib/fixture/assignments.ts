@@ -9,7 +9,11 @@ import type {
 import { accountsFixture } from "./accounts";
 import type { Storage } from "./storage";
 
-type Stored = { revision: number; choices: { accountId: string; model: string }[] };
+type Effort = "low" | "medium" | "high";
+type Stored = {
+  revision: number;
+  choices: { accountId: string; model: string; effort?: Effort | null }[];
+};
 type State = {
   rows: Record<string, Stored>;
   automatic: Record<string, { revision: number; model: string }>;
@@ -62,7 +66,7 @@ export function assignmentsFixture(options: { storage: Storage; online(): boolea
           };
         }),
       );
-      const choice = (accountId: string, model: string): AssignmentChoice => {
+      const choice = (accountId: string, model: string, effort?: Effort | null): AssignmentChoice => {
         const account = all.find((a) => a.id === accountId);
         const code = !account
           ? "no_account"
@@ -75,7 +79,14 @@ export function assignmentsFixture(options: { storage: Storage; online(): boolea
                 : account.state === "off"
                   ? "account_disabled"
                   : account.state;
-        return { accountId, accountLabel: account?.label ?? null, cli: account?.cli ?? null, model, code };
+        return {
+          accountId,
+          accountLabel: account?.label ?? null,
+          cli: account?.cli ?? null,
+          model,
+          effort: effort ?? null,
+          code,
+        };
       };
       const now = (choices: AssignmentChoice[]): AssignmentRow["now"] => {
         const index = choices.findIndex((c) => c.code === null);
@@ -83,6 +94,7 @@ export function assignmentsFixture(options: { storage: Storage; online(): boolea
         return {
           cli: picked?.cli ?? null,
           model: picked?.model ?? null,
+          effort: picked?.effort ?? null,
           account: picked ? { id: picked.accountId, label: picked.accountLabel ?? "" } : null,
           reason: picked
             ? index
@@ -112,7 +124,7 @@ export function assignmentsFixture(options: { storage: Storage; online(): boolea
               const rowLevel = index ? "" : level;
               const own = state.rows[id(scope, item, rowLevel)];
               const used = own?.choices.length ? own : parent?.choices.length ? parent : null;
-              const choices = used ? used.choices.map((c) => choice(c.accountId, c.model)) : [];
+              const choices = used ? used.choices.map((c) => choice(c.accountId, c.model, c.effort)) : [];
               return {
                 scope,
                 item,
@@ -135,7 +147,7 @@ export function assignmentsFixture(options: { storage: Storage; online(): boolea
       for (const item of ["ask", "report", "skill_search", "manager"]) {
         const name = id("work", item, "");
         const own = state.rows[name];
-        const choices = own?.choices.map((c) => choice(c.accountId, c.model)) ?? [];
+        const choices = own?.choices.map((c) => choice(c.accountId, c.model, c.effort)) ?? [];
         const tier = item === "manager" ? "strong" : "cheap";
         const auto = (["claude", "codex"] as const).flatMap((cli) => {
           const model = automatic.find((a) => a.cli === cli && a.tier === tier)!.model!;
@@ -197,6 +209,8 @@ export function assignmentsFixture(options: { storage: Storage; online(): boolea
         if (!account) return { kind: "refused", code: "unknown_account" };
         if (!account.models.some((m) => m.model === choice.model && m.allowed && m.status === "available"))
           return { kind: "refused", code: "model_not_allowed" };
+        if (choice.effort && choice.model.startsWith("claude-haiku"))
+          return { kind: "refused", code: "effort_not_supported" };
       }
       const generation = (state.generations?.[name] ?? state.rows[name]?.revision ?? 0) + 1;
       state.generations ??= {};

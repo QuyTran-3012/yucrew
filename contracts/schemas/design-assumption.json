@@ -1,0 +1,31 @@
+{
+  "$defs": {
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/DesignId"
+    },
+    "text": {
+      "$ref": "#/$defs/DesignText"
+    }
+  },
+  "required": [
+    "id",
+    "text"
+  ],
+  "title": "DesignAssumption",
+  "type": "object"
+}

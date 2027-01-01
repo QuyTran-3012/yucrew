@@ -1,5 +1,9 @@
+import hashlib
 import json
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 import pytest
 from sqlalchemy import JSON, select
@@ -105,6 +109,96 @@ def test_local_signin_and_revoke_only_passwordless(client, engine, owner, passwo
             select(t.audit_log.c.detail).where(t.audit_log.c.action == "settings.changed")
         ).all()
     assert len(rows) == 2 and password not in json.dumps([r.detail for r in rows])
+
+
+def test_local_signin_reuses_live_passwordless_session_and_keeps_cookie_expiry(
+    client, engine, clock, owner, password
+):
+    csrf = signin(client, password)
+    assert change(client, csrf, False, password).status_code == 200
+    logout = client.delete("/api/v1/session", headers={"Origin": ORIGIN, "X-CSRF-Token": csrf})
+    assert logout.status_code == 204
+    client.cookies.clear()
+    first = client.post(LOCAL, headers=DIRECT)
+    assert first.status_code == 200
+    token = first.headers["set-cookie"].split("=", 1)[1].split(";", 1)[0]
+    clock.advance(days=10)
+    second = client.post(LOCAL, headers=DIRECT)
+    assert second.status_code == 200
+    assert second.headers["set-cookie"].split("=", 1)[1].split(";", 1)[0] == token
+    assert second.json() == first.json()
+    assert "max-age=1728000" in second.headers["set-cookie"].lower()
+    assert client.get("/api/v1/session").status_code == 200
+    with engine.connect() as conn:
+        rows = conn.execute(select(t.session)).all()
+    live_rows = [row for row in rows if row.revoked_at is None]
+    assert len(live_rows) == 1
+    local = live_rows[0]
+    assert local.passwordless
+    assert local.revoked_at is None and local.token_sha256
+    assert local.last_seen_at == clock.now
+
+
+@pytest.mark.parametrize("state", ["expired", "revoked", "idle", "password"])
+def test_local_signin_replaces_non_reusable_presented_session(client, engine, clock, owner, password, state):
+    csrf = signin(client, password)
+    first_token = client.cookies.get("__Host-aegisflow", domain="console.yucrew.localhost")
+    if state == "password":
+        presented = first_token
+        assert change(client, csrf, False, password).status_code == 200
+    else:
+        assert change(client, csrf, False, password).status_code == 200
+        client.cookies.clear()
+        assert client.post(LOCAL, headers=DIRECT).status_code == 200
+        presented = client.cookies.get("__Host-aegisflow", domain="console.yucrew.localhost")
+        with engine.begin() as conn:
+            values = {"revoked_at": clock.now} if state == "revoked" else {}
+            if state == "expired":
+                values["expires_at"] = clock.now
+            if state == "idle":
+                values["last_seen_at"] = clock.now - timedelta(days=31)
+            if values:
+                conn.execute(
+                    t.session.update()
+                    .where(t.session.c.token_sha256 == hashlib.sha256(presented.encode()).hexdigest())
+                    .values(**values)
+                )
+    client.cookies.clear()
+    client.cookies.set("__Host-aegisflow", presented, domain="console.yucrew.localhost", path="/")
+    replacement = client.post(LOCAL, headers=DIRECT)
+    assert replacement.status_code == 200
+    replacement_token = replacement.headers["set-cookie"].split("=", 1)[1].split(";", 1)[0]
+    assert replacement_token != presented
+    assert client.get("/api/v1/session").status_code == 200
+    with engine.connect() as conn:
+        old = conn.execute(
+            select(t.session).where(
+                t.session.c.token_sha256 == hashlib.sha256(presented.encode()).hexdigest()
+            )
+        ).one()
+    assert old.revoked_at is not None
+
+
+def test_two_simultaneous_local_signins_reuse_the_same_live_session(client, app, engine, owner, password):
+    csrf = signin(client, password)
+    assert change(client, csrf, False, password).status_code == 200
+    client.cookies.clear()
+    assert client.post(LOCAL, headers=DIRECT).status_code == 200
+    token = client.cookies.get("__Host-aegisflow", domain="console.yucrew.localhost")
+    store = app.state.sessions
+    start = threading.Barrier(2)
+
+    def call():
+        start.wait(timeout=5)
+        return store.local_login(token)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = [future.result(timeout=10) for future in (pool.submit(call), pool.submit(call))]
+    assert first is not None and second is not None
+    assert first[0] == second[0] == token
+    with engine.connect() as conn:
+        rows = conn.execute(select(t.session).where(t.session.c.passwordless.is_(True))).all()
+    assert len(rows) == 1 and rows[0].revoked_at is None
 
 
 @pytest.mark.parametrize(
@@ -273,6 +367,7 @@ def test_passwordless_caller_is_revoked_when_enabling(client, owner, password):
     assert local.status_code == 200
     assert change(client, local.json()["csrfToken"], True).status_code == 200
     assert client.get("/api/v1/session").status_code == 401
+    assert client.post(LOCAL, headers=DIRECT).json()["code"] == "password_required"
 
 
 def test_terminal_change_invalidates_previous_setting_revision(client, engine, owner, password):

@@ -10,9 +10,16 @@ Mở thư mục YuCrew đã được cấp quyền và chạy:
 ./yucrew install
 ```
 
-Bản mới mặc định chạy giả lập, không cần tài khoản model. Tạo mật khẩu chủ sở hữu khi được hỏi; không đưa mật khẩu vào dòng lệnh. Mở địa chỉ được in sau khi cài, mặc định là `https://console.yucrew.localhost:18443/login`. Trước khi đăng nhập, thêm chứng chỉ công khai `caddy/caddy/pki/authorities/local/root.crt` trong thư mục dữ liệu YuCrew vào danh sách tin cậy của máy hoặc trình duyệt. Thư mục mặc định là `~/.local/share/yucrew`. Lưu riêng `backups/owner-recovery` để dùng khi cần khôi phục mật khẩu.
+Bản mới mặc định lấy `YUCREW_EXECUTION=simulated`, không cần tài khoản model; biến môi trường là giá trị mặc định lúc tạo bản cài. Sau đó đổi chế độ chạy và các chế độ GitHub, merge, bootstrap, dependencies trong **Cài đặt** trên trang. Các thay đổi có hiệu lực ngay trong API; worker nhận revision mới, dừng nhận stage, đợi stage đang chạy kết thúc rồi tự khởi động lại. Tạo mật khẩu chủ sở hữu khi được hỏi; không đưa mật khẩu vào dòng lệnh. Mở địa chỉ được in sau khi cài, mặc định là `https://console.yucrew.localhost:18443/login`. Trước khi đăng nhập, thêm chứng chỉ công khai `caddy/caddy/pki/authorities/local/root.crt` trong thư mục dữ liệu YuCrew vào danh sách tin cậy của máy hoặc trình duyệt. Thư mục mặc định là `~/.local/share/yucrew`. Lưu riêng `backups/owner-recovery` để dùng khi cần khôi phục.
 
-Để chuyển sang chạy thật, cấu hình công cụ trên máy theo [hướng dẫn vận hành lần đầu](first-run.md), sau đó dùng `./yucrew install --execution claude`. Kiểm chứng từng công cụ bằng `./yucrew certify claude` hoặc `./yucrew certify codex`, rồi bật công cụ đã kiểm bằng `./yucrew enable claude` hoặc `./yucrew enable codex` sau khi đọc và đồng ý các điều kiện hiển thị. Khi công cụ thay đổi, kiểm chứng lại trước khi dùng. Sau đó thêm tài khoản trên trang.
+Để chuyển sang chạy thật, cấu hình công cụ trên máy theo [hướng dẫn vận hành lần đầu](first-run.md), rồi kiểm chứng từng công cụ bằng `./yucrew certify claude` hoặc `./yucrew certify codex`. Bật công cụ đã kiểm bằng `./yucrew enable claude` hoặc `./yucrew enable codex` sau khi đọc và đồng ý các điều kiện hiển thị. Khi công cụ thay đổi, kiểm chứng lại trước khi dùng. Sau đó thêm tài khoản và đổi chế độ **Thực thi** trong Cài đặt trên trang.
+
+Lệnh cài dựng thêm image kiểm chứng từ target `certify` và bộ test trong
+`backend/tests`. Image được gắn nhãn bản cài và ID image được ghi vào
+`compose-vars` để dịch vụ `ops` chạy lượt kiểm tra. Nếu bước dựng image này lỗi,
+cài đặt vẫn tiếp tục; `certify` sẽ báo `certify_image_missing` cho tới lần cài
+hoặc cập nhật dựng thành công. Cập nhật lưu ID cũ cùng cấu hình Compose; khi
+rollback, `start` dùng lại ID cũ. `uninstall` chỉ xóa image mang nhãn bản cài.
 
 ## Docker và hệ thống
 
@@ -22,7 +29,7 @@ Khi khởi động lại dịch vụ xử lý có việc đang chạy, đọc c�
 
 ## Cài đặt
 
-Mở **Cài đặt** để đổi múi giờ, ngôn ngữ mặc định, hạn mức và các tính năng được phép; **Về mặc định** khôi phục giá trị mặc định sau khi xác nhận. Múi giờ dùng để tính hạn mức theo ngày. Model tự động được đặt ở **Phân công**. Những tùy chọn có ảnh hưởng lớn chỉ hiển thị để xem; trang không hiện khóa bí mật hay đường dẫn trên máy. Xem thêm [Chi phí và hạn mức](cost-and-limits.md).
+Mở **Cài đặt** để đổi múi giờ, ngôn ngữ mặc định, hạn mức, thực thi, GitHub, merge, bootstrap, dependencies và các tính năng được phép; **Về mặc định** khôi phục giá trị mặc định sau khi xác nhận. Chế độ thực thi và các chế độ chạy áp dụng ngay cho API; worker tự khởi động lại an toàn khi thấy revision mới. Preview luôn chạy như một dịch vụ, nhưng không nhận việc khi thực thi đang mô phỏng. Múi giờ dùng để tính hạn mức theo ngày. Model tự động được đặt ở **Phân công**. Trang không hiện khóa bí mật hay đường dẫn trên máy. Xem thêm [Chi phí và hạn mức](cost-and-limits.md).
 
 ## Đăng nhập trên máy cá nhân
 
@@ -181,13 +188,22 @@ cho worker/preview; không sao chép quy tắc S1 sang một bộ kiểm tra đ�
 
 Target `certify` của `backend.Dockerfile` có dev dependency khóa và test suite
 qua BuildKit named context, tách khỏi context allowlist của image phục vụ.
-`./yucrew certify claude` hoặc `codex` dựng target đó, chạy ca cách ly bằng
-CLI thật/model giả qua Docker, rồi mới `runtime-certify`. Tài nguyên chứng
-nhận có nhãn `p-certify-…` riêng và được dọn; báo cáo ở
-`data/certification/<cli>/report.json`. Không có tài khoản model thật tham gia.
-Đổi binary hoặc companion làm chứng nhận cũ hết hiệu lực: chạy lại chứng nhận.
-Chứng nhận không tự bật CLI. `enable` phải có đồng ý riêng; Codex hiện có ngoại
-lệ `codex-mcp-resources`, được in ra trước khi hỏi. Đăng nhập và tạo tài khoản qua trang sau khi chứng nhận.
+`install` và `update` dựng image này cùng image dịch vụ; lỗi dựng chỉ in một
+dòng và không dừng cài đặt/cập nhật. `ops` dùng ID image trong `compose-vars`
+để chạy `./yucrew certify claude` hoặc `codex`, với cấu hình người dùng, giới
+hạn, mount và network mode lấy từ container worker đang chạy. Hộp ngoài dùng
+cùng mạng với worker để positive control của `egress-closed` tới listener qua
+gateway; các hộp được kiểm tra bên trong vẫn áp dụng mạng riêng theo bài test.
+Lượt kiểm có giới hạn manager 15 phút, pytest bên trong tối đa 14 phút, và dọn
+hộp cùng tài nguyên mang install label riêng khi xong, timeout, dừng ops hoặc
+ops khởi động lại. Manager tự xác thực report rồi lưu profile khi mọi case
+đạt; lượt lỗi vẫn trả report theo từng case và không thay profile đã chứng
+nhận. Trang đọc tiến độ và report từ command status. Report file nằm ở
+`data/certification/<cli>/report.json`.
+Không có tài khoản model thật tham gia. Đổi binary hoặc companion làm chứng
+nhận cũ hết hiệu lực: chạy lại chứng nhận. Chứng nhận không tự bật CLI.
+`enable` phải có đồng ý riêng; Codex hiện có ngoại lệ `codex-mcp-resources`,
+được in ra trước khi hỏi. Đăng nhập và tạo tài khoản qua trang sau khi chứng nhận.
 
 Chuyển khỏi giả lập bằng `./yucrew install --execution claude`; đây là tên
 chế độ chạy thật hiện tại của backend. Codex được chọn qua cấu hình CLI/tài

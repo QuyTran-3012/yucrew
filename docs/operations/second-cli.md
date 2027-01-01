@@ -47,6 +47,11 @@ nếu chấp nhận cách ly đó, bật bằng lệnh:
 admin runtime-enable --profile codex-linux --accept-terms --accept-exception codex-mcp-resources
 ```
 
+Để agent dùng công cụ `code_map`, chạy lại bộ chứng nhận Codex ở trên bằng binary
+đang dùng, nhập báo cáo mới và bật lại profile với ngoại lệ như trên. Báo cáo mới
+phải có mục `code-map-tool` đạt; báo cáo cũ vẫn dùng được cho lượt không có công cụ
+này. Công cụ chỉ hiện khi `code_map_prompt` bật và bản đồ đúng commit sẵn sàng.
+
 `--accept-terms` xác nhận chủ sở hữu đã kiểm tra điều khoản hiện hành của nhà cung cấp.
 
 ## Tài khoản

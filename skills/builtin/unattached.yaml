@@ -1,0 +1,41 @@
+skills:
+- id: karpathy-guidelines
+  path: karpathy-guidelines
+  sha256: 6064d3a55cfe1db8728f0d3811e8e9cb67f9bc910a9982262fbab9b0263b2753
+  summary: Use when writing, reviewing, or refactoring code to avoid overcomplication and define verifiable success criteria.
+- id: spec-assumptions
+  path: spec-assumptions
+  sha256: a9e953fd0d8910b87e67d1f3df76d7cb8b2d258e0db59db5d812ca25f3b62076
+  summary: Use when surfacing assumptions and clarifying success criteria for a request.
+- id: spec-task-split
+  path: spec-task-split
+  sha256: eeb06bed71e727c223f4c8fe0581242c56a66568dd3c8a12f970d1ab15829730
+  summary: Use when splitting a request into capabilities and implementable tasks.
+- id: fastapi
+  path: fastapi
+  sha256: dfa432e95df78cc71340a35edd3f4c2dbf3bddd1a7fd518e5758814fec469e69
+  summary: Use when writing or upgrading FastAPI path operations, dependencies, responses, and streaming.
+- id: nestjs-best-practices
+  path: nestjs-best-practices
+  sha256: dfb5e227722f0cd7107d7e28051d4972260b9802db50fd667ea2fc1154d75898
+  summary: Use when writing or reviewing NestJS 11 modules, dependency injection, request validation, and API boundaries.
+- id: vue-best-practices
+  path: vue-best-practices
+  sha256: faca3b31d7c00957ac6532b99816fd8a8c287a09447a0d930f1aea857e20e9ca
+  summary: Use when writing or reviewing Vue 3 components, reactivity, composables, and component data flow.
+- id: rust-best-practices
+  path: rust-best-practices
+  sha256: 67e4fdf60eed5cd3eac912384957b525ce82375b4fde35e3c6e1fdc7fd25454e
+  summary: Use when writing or reviewing Rust ownership, APIs, errors, concurrency, unsafe code, and performance.
+- id: design-system-patterns
+  path: design-system-patterns
+  sha256: 794b4c4799b1d854de65c5f81065b03d4b51486f2dcf40ec409879aaa6572191
+  summary: Use when establishing design tokens, theming, and component architecture for an application without a design system.
+- id: ui-ux-pro-max
+  path: ui-ux-pro-max
+  sha256: 2eb2bfb73e85e77c1c30e3a0af58b947be8db35677e2a917d41d49d1a1c78ead
+  summary: Use when choosing visual styles, colors, and typography for a web app without a design system.
+- id: ui-ux-rules
+  path: ui-ux-rules
+  sha256: 51f6cdb11ab8df59474f64b5cbc3707addc17b914346d5748a8eb6b80281418d
+  summary: Use when reviewing web interfaces for usability, accessibility, interaction, and responsive behavior.

@@ -2,17 +2,21 @@
 
 from typing import Literal
 
+from pydantic import Field
+
 from aegisflow.context.config import ContextConfig, Skill
-from aegisflow.context.skills import most_skills
+from aegisflow.context.skills import most_skills, possible_skills
 from aegisflow.contracts.base import Contract
+from aegisflow.contracts.skills import MAX_STAGE_SKILLS
 
 
 class StageCount(Contract):
     stage: str
     projectId: str | None
+    leftOut: tuple[str, ...] = ()
     now: int
     after: int
-    limit: Literal[6] = 6
+    limit: int = Field(default=MAX_STAGE_SKILLS, ge=MAX_STAGE_SKILLS, le=MAX_STAGE_SKILLS)
 
 
 class SkillImportPreview(Contract):
@@ -44,6 +48,11 @@ def preview(
             projectId=project,
             now=most_skills(stage, config, project),
             after=most_skills(stage, extended, project),
+            leftOut=tuple(
+                item.id
+                for item in possible_skills(stage, extended, project).skipped
+                if item.reason == "over_limit"
+            ),
         )
         for stage in stages
         for project in projects
@@ -51,8 +60,6 @@ def preview(
     blocked: list[
         Literal["skill_limit", "dangerous", "same_name", "mcp_not_supported", "stale_revision"]
     ] = []
-    if any(count.after > 6 for count in counts):
-        blocked.append("skill_limit")
     if dangerous:
         blocked.append("dangerous")
     names = [item.id.casefold() for item in additions]

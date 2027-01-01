@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 test("compares profiles and validates domains on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/projects/new");
+  await page.getByRole("button", { name: /Create a new repository|Tạo repository mới/ }).click();
   await page.getByLabel("Project name").fill("Demo");
   await page.getByLabel("Package name").fill("demo");
   await page.getByRole("button", { name: "Preview", exact: true }).click();
@@ -30,6 +31,7 @@ test("compares profiles and validates domains on a phone", async ({ page }) => {
 });
 test("shows that repository creation is disabled after preview", async ({ page }) => {
   await page.goto("/projects/new");
+  await page.getByRole("button", { name: /Create a new repository|Tạo repository mới/ }).click();
   await page.getByLabel("Project name").fill("Demo");
   await page.getByLabel("Package name").fill("demo");
   await page.getByRole("button", { name: "Preview", exact: true }).click();
@@ -40,6 +42,7 @@ test("shows that repository creation is disabled after preview", async ({ page }
 
 test("creates, reloads and follows a fixture intent with the keyboard", async ({ page }) => {
   await page.goto("/projects/new?scenario=pending");
+  await page.getByRole("button", { name: /Create a new repository|Tạo repository mới/ }).click();
   await page.getByLabel("Project name").fill("Demo");
   await page.getByLabel("Package name").fill("demo");
   await page.getByRole("button", { name: "Preview", exact: true }).focus();
@@ -82,6 +85,7 @@ test("creates, reloads and follows a fixture intent with the keyboard", async ({
 
 test("refuses an invalid target", async ({ page }) => {
   await page.goto("/projects/new?scenario=pending");
+  await page.getByRole("button", { name: /Create a new repository|Tạo repository mới/ }).click();
   await page.getByLabel("Project name").fill("Demo");
   await page.getByLabel("Package name").fill("demo");
   await page.getByRole("button", { name: "Preview", exact: true }).click();
@@ -98,6 +102,7 @@ for (const width of [1440, 390])
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
         await page.goto("/projects/new?scenario=pending");
+        await page.getByRole("button", { name: /Create a new repository|Tạo repository mới/ }).click();
         if (language === "vi") await page.getByRole("button", { name: /Switch to Vietnamese/ }).click();
         const vi = language === "vi";
         await page.getByLabel(vi ? "Tên dự án" : "Project name", { exact: true }).fill("Demo");
@@ -172,6 +177,7 @@ async function server(page: Page, change: { status?: string; baseMoved?: boolean
 
 async function createdRepository(page: Page) {
   await page.goto("/projects/new?scenario=pending");
+  await page.getByRole("button", { name: /Create a new repository|Tạo repository mới/ }).click();
   await page.getByLabel("Project name").fill("Demo");
   await page.getByLabel("Package name").fill("demo");
   await page.getByRole("button", { name: "Preview", exact: true }).click();
@@ -224,7 +230,9 @@ for (const width of [1440, 390])
     await keyboard(page, "Clone the repository");
     await expect(steps.nth(3)).toContainText("In progress");
     await server(page, { status: "ready" });
-    await expect(steps.nth(4)).toContainText("nothing is written before you approve it", { timeout: 10000 });
+    await expect(steps.nth(4)).toContainText(/nothing is written before you approve it/i, {
+      timeout: 10000,
+    });
     await clean(page);
     await keyboard(page, "Open the first request");
     const link = page.getByRole("link", { name: /Go to the request REQ-001/ });

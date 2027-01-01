@@ -3,15 +3,18 @@
 import asyncio
 import hashlib
 import json
+import re
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BeforeValidator
-from sqlalchemy import and_, insert, select, text
+from sqlalchemy import and_, func, insert, or_, select, text
 from starlette.concurrency import run_in_threadpool
 
+from aegisflow.admin.owner import OwnerError
+from aegisflow.admin.restore import resume_service_in_connection
 from aegisflow.api.budget_policy import _context
 from aegisflow.api.commands import Conflict, Recorded, _fingerprint, lock_key, run_command
 from aegisflow.api.errors import ApiError
@@ -19,12 +22,15 @@ from aegisflow.api.security import writer
 from aegisflow.api.sessions import Actor
 from aegisflow.api.system_contracts import (
     AgentBox,
+    SystemCertifyRequest,
     SystemCleanupList,
     SystemCleanupRequest,
     SystemCommandReceipt,
     SystemCommandRequest,
     SystemCommandStatus,
     SystemLogs,
+    SystemResumeReceipt,
+    SystemResumeRequest,
     SystemView,
 )
 from aegisflow.api.system_logs import mask_system_logs
@@ -101,6 +107,31 @@ def _view(conn):
     row = conn.execute(select(t.system_status)).mappings().one_or_none()
     boxes = _boxes(conn)
     report = row["report"] if row else {}
+    backup = report.get("backup") or {}
+    service = conn.execute(select(t.service_state)).mappings().one_or_none()
+    paused = bool(service["paused"]) if service else False
+    pause_reason = service["pause_reason"] if service else None
+    restore_bundle = conn.scalar(
+        select(t.audit_log.c.detail["bundle"].as_string())
+        .where(t.audit_log.c.action == "backup.restore")
+        .order_by(t.audit_log.c.at.desc())
+        .limit(1)
+    )
+    restored_at = None
+    if isinstance(restore_bundle, str) and re.fullmatch(r"aegisflow-\d{8}T\d{6}Z", restore_bundle):
+        restored_at = datetime.strptime(restore_bundle.removeprefix("aegisflow-"), "%Y%m%dT%H%M%SZ").replace(
+            tzinfo=UTC
+        )
+    open_pr = conn.scalar(
+        select(func.count())
+        .select_from(t.request)
+        .where(or_(t.request.c.status == "pr_open", t.request.c.previous_status == "pr_open"))
+    )
+    unfinished_github = conn.scalar(
+        select(func.count(func.distinct(t.external_operation.c.request_id))).where(
+            t.external_operation.c.status.in_(("intended", "unknown"))
+        )
+    )
     checked = row["checked_at"] if row else None
     stale = checked is None or datetime.now(UTC) - checked > timedelta(seconds=60)
     install = report.get("install", {"kind": "host", "canManage": False})
@@ -164,7 +195,25 @@ def _view(conn):
             "services": services,
             "boxes": boxes,
             "boxLimit": 3,
-            "storage": report.get("storage"),
+            "storage": (
+                {
+                    "imagesBytes": None,
+                    "dataBytes": None,
+                    "cleanableBytes": None,
+                    **(report.get("storage") or {}),
+                }
+                | {"freeBytes": backup.get("freeBytes"), "backupEstimateBytes": backup.get("estimateBytes")}
+                if report.get("storage") is not None or backup
+                else None
+            ),
+            "backups": tuple(backup.get("backups", ())),
+            "paused": paused,
+            "pauseReason": pause_reason,
+            "restoredAt": restored_at if pause_reason == "restored" else None,
+            "restoreReview": {
+                "requestsWithOpenPullRequests": open_pr or 0,
+                "requestsWithUnfinishedGithubOperations": unfinished_github or 0,
+            },
             "tools": report.get(
                 "tools",
                 [
@@ -222,6 +271,48 @@ def _ask(http, actor, action, service, mode, body, require_match=False):
                 raise ApiError(428, "precondition_required", "If-Match is required")
             if ctx.if_match != view.etag:
                 return Conflict("stale_revision")
+        if action in ("backup", "backup_check"):
+            status = conn.execute(select(t.system_status.c.report)).scalar_one_or_none() or {}
+            timer = status.get("backup") or {}
+            seen_at = timer.get("seenAt")
+            try:
+                timer_seen = (
+                    datetime.fromisoformat(seen_at.replace("Z", "+00:00"))
+                    if isinstance(seen_at, str)
+                    else None
+                )
+            except ValueError:
+                timer_seen = None
+            if not timer.get("busy") and (
+                timer_seen is None or datetime.now(UTC) - timer_seen > timedelta(minutes=2)
+            ):
+                return Conflict("timer_offline")
+        if (
+            action in ("backup", "backup_check")
+            and conn.scalar(
+                select(t.system_command.c.id)
+                .where(
+                    t.system_command.c.action.in_(("backup", "backup_check")),
+                    t.system_command.c.state.in_(("waiting", "running")),
+                )
+                .limit(1)
+            )
+            is not None
+        ):
+            return Conflict("already_running")
+        if (
+            action == "certify"
+            and conn.scalar(
+                select(t.system_command.c.id)
+                .where(
+                    t.system_command.c.action == "certify",
+                    t.system_command.c.state.in_(("waiting", "running")),
+                )
+                .limit(1)
+            )
+            is not None
+        ):
+            return Conflict("already_running")
         if service and action in ("restart", "stop", "start"):
             entry = next(x for x in view.services if x.id == service)
             if entry.pending:
@@ -274,6 +365,11 @@ def check(http: Request, actor: Owner):
     return _ask(http, actor, "check", None, None, SystemEmpty())
 
 
+@router.post(BASE + "/certify", response_model=SystemCommandReceipt)
+def certify(body: SystemCertifyRequest, http: Request, actor: Owner):
+    return _ask(http, actor, "certify", None, None, body)
+
+
 @router.post(BASE + "/services/{service}/{action}", response_model=SystemCommandReceipt)
 def service_command(
     service: ServiceId,
@@ -290,6 +386,70 @@ def cleanup(body: SystemCleanupRequest, http: Request, actor: Owner):
     return _ask(http, actor, "cleanup", None, None, body)
 
 
+@router.post(BASE + "/backups", response_model=SystemCommandReceipt)
+def backup(http: Request, actor: Owner):
+    return _ask(http, actor, "backup", None, None, SystemEmpty(), True)
+
+
+@router.post(BASE + "/backups/check", response_model=SystemCommandReceipt)
+def backup_check(http: Request, actor: Owner):
+    return _ask(http, actor, "backup_check", None, None, SystemEmpty(), True)
+
+
+@router.post(BASE + "/resume", response_model=SystemResumeReceipt)
+def resume(http: Request, actor: Owner, body: SystemResumeRequest):
+    ctx = _context(None, http, actor)
+    fingerprint = _fingerprint("resume", body, ctx.if_match)
+    key = hashlib.sha256(canonical_json([actor.id, ctx.idempotency_key])).hexdigest()
+
+    def replay(conn):
+        detail = conn.scalar(
+            select(t.audit_log.c.detail)
+            .where(t.audit_log.c.action == "service.resume", t.audit_log.c.detail["commandKey"].astext == key)
+            .limit(1)
+        )
+        if detail is None:
+            return None
+        return (
+            Recorded(detail["response"])
+            if detail.get("fingerprint") == fingerprint
+            else Conflict("idempotency_conflict")
+        )
+
+    def execute(conn):
+        conn.execute(
+            text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key("system", "", "resume", "all")}
+        )
+        view = _view(conn)
+        if view.paused is not True or view.pause_reason != "restored":
+            return Conflict("not_supported")
+        if not ctx.if_match:
+            raise ApiError(428, "precondition_required", "If-Match is required")
+        if ctx.if_match != view.etag:
+            return Conflict("stale_revision")
+        if not (body.data_checked and body.github_checked and body.accounts_checked):
+            return Conflict("restore_checks_required")
+        try:
+            resume_service_in_connection(
+                conn,
+                http.app.state.settings,
+                http.app.state.settings.data_dir,
+                actor_id=actor.id,
+                github_checked=body.github_checked,
+                command_key=key,
+                fingerprint=fingerprint,
+            )
+        except OwnerError as error:
+            return Conflict(str(error))
+        return Recorded({"resumed": True})
+
+    result = run_command(ctx, "system-resume", "resume", body, execute, replay=replay)
+    payload = json.loads(bytes(result.body))
+    if result.status_code != 200:
+        raise ApiError(result.status_code, payload.get("code", "not_supported"), "Resume failed")
+    return payload["value"]
+
+
 def _read_command(engine, command_id):
     with engine.connect() as conn:
         return (
@@ -304,7 +464,12 @@ def command_status(command_id: str, http: Request, actor: Owner):
     row = _read_command(http.app.state.engine, command_id)
     if row is None:
         raise ApiError(404, "not_found", "Not found")
-    return {"state": row["state"], "code": row["code"]}
+    return {
+        "state": row["state"],
+        "code": row["code"],
+        "progress": (row["output"] or {}).get("progress"),
+        "report": (row["output"] or {}).get("report"),
+    }
 
 
 async def _list(http, actor, action, service, body):

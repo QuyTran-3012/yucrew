@@ -8,6 +8,20 @@ from aegisflow.runtime.docker import Docker, DockerError
 from aegisflow.runtime.sandbox import Grant, Limits, Sandbox, Snapshot, build_spec, ensure_image
 
 
+def supported_cli_version(cli: str) -> str:
+    from aegisflow.usage.cli_versions import load_versions
+
+    prefix = f"{cli}/"
+    return next(key.removeprefix(prefix) for key in load_versions() if key.startswith(prefix))
+
+
+def supported_cli_versions(cli: str) -> tuple[str, ...]:
+    from aegisflow.usage.cli_versions import load_versions
+
+    prefix = f"{cli}/"
+    return tuple(key.removeprefix(prefix) for key in load_versions() if key.startswith(prefix))
+
+
 @pytest.fixture(scope="module")
 def docker() -> Iterator[Docker]:
     client = Docker(os.environ.get("YUCREW_CONFORMANCE_INSTALL", uuid4().hex))

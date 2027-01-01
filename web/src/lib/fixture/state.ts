@@ -13,6 +13,7 @@ export type Receipt = {
 };
 export type FixtureSnapshot = StudioSnapshot & {
   receipts: Receipt[];
+  scaffoldPreview?: import("../studio-client").BootstrapPreview;
   designThreads?: import("./design-threads").Thread[];
 };
 export function canonical(value: unknown): string {
@@ -30,7 +31,11 @@ export function receiptsOf(state: StudioSnapshot): Receipt[] {
   return [];
 }
 export function publicSnapshot(state: FixtureSnapshot): StudioSnapshot {
-  const { receipts, designThreads, ...result } = structuredClone(state);
+  const { receipts, designThreads, scaffoldPreview, ...result } = structuredClone(state);
+  for (const r of result.requests) {
+    if (r.outsideStackChoice && r.plans.at(-1)?.data.digest !== r.outsideStackChoice.digest)
+      r.outsideStackChoice = null;
+  }
   for (const gate of result.gates) {
     if (
       gate.gate === "design" &&
@@ -40,6 +45,7 @@ export function publicSnapshot(state: FixtureSnapshot): StudioSnapshot {
       gate.blockers = [...new Set([...gate.blockers, "design_threads_open" as const])];
   }
   void receipts;
+  void scaffoldPreview;
   return result;
 }
 // Non-cryptographic, content-derived hashes for simulated fixture identifiers only.
@@ -67,6 +73,7 @@ export function emptySnapshot(projectId: string): FixtureSnapshot {
   return {
     projectId,
     projectName: projectId === "fixture-sandbox" ? "Agent Kit" : "Notes",
+    repositoryHasCode: null,
     streamSeq: 0,
     requests: [],
     tasks: [],

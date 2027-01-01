@@ -817,8 +817,14 @@ def test_runtime_send_boundary_and_usage(
         assert row.status == "blocked" and row.blocked_reason == "library_conflict"
 
 
-def test_system_legacy_none_has_one_query_and_identical_statements(engine, system_lab):
+def test_system_legacy_none_has_one_query_and_identical_statements(engine, system_lab, monkeypatch):
+    from aegisflow.execution import system_stages
+
+    # Bản đồ mã và phần Ảnh hưởng có câu lệnh riêng, được kiểm ở bài của chúng; ở đây chỉ đếm phần Library.
+    monkeypatch.setattr(system_stages, "queue_task_graph", lambda *a: None)
+    monkeypatch.setattr(system_stages, "queue_dependent_graphs", lambda *a: None)
     system_lab.stages.library = None
+    monkeypatch.setattr(system_stages, "VerifyImpact", lambda *a, **k: None)
     system_lab.adapter.library = None
     statements = []
 

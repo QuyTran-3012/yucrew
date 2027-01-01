@@ -29,6 +29,30 @@ export function reviewedPlan(review: ReviewData) {
     return review.request.plans.find((p) => p.data.digest === review.gate.digest);
   return review.request.plans.findLast((p) => p.createdAt <= review.gate.openedAt);
 }
+export function systemDesignEvidence(review: ReviewData) {
+  const digest = reviewedPlan(review)?.data.design_digest;
+  if (!digest) return null;
+  const design = review.snapshot.artifacts.findLast(
+    (a) =>
+      a.data.request_id === review.request.data.request_id &&
+      a.content.kind === "system_design" &&
+      // The plan carries the digest of the normalised design, not of the stored file: match by time.
+      a.data.created_at <= review.gate.openedAt,
+  );
+  if (design?.content.kind !== "system_design") return null;
+  const checked = review.snapshot.artifacts.findLast(
+    (a) =>
+      a.data.request_id === review.request.data.request_id &&
+      a.content.kind === "system_design_review" &&
+      a.content.value.design_digest === digest &&
+      a.data.created_at <= review.gate.openedAt,
+  );
+  return {
+    artifactId: design.data.id,
+    design: design.content.value,
+    review: checked?.content.kind === "system_design_review" ? checked.content.value : null,
+  };
+}
 export function Section({
   title,
   id,

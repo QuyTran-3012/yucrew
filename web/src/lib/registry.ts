@@ -3,7 +3,13 @@ const id = z.string().min(1);
 const budget = z
   .object({ max_minutes: z.number().positive(), max_tokens: z.number().int().positive().nullable() })
   .strict();
-const condition = z.enum(["request.touches_ui", "request.touches_backend", "request.needs_design"]);
+const condition = z.enum([
+  "request.touches_ui",
+  "request.touches_backend",
+  "request.needs_design",
+  "request.needs_system_design",
+  "request.needs_design_review",
+]);
 const output = z
   .object({
     name: id,
@@ -35,6 +41,7 @@ const workflow = z
   .object({
     name: id,
     planning: z.array(id),
+    planning_when: z.record(id, condition).default({}),
     after_plan: z.array(id),
     design: z.object({ when: condition, stages: z.array(id) }).strict(),
     per_task: z.array(id),
@@ -93,11 +100,20 @@ function deepFreeze<T>(value: T): T {
 }
 export const registry: Registry = deepFreeze(parseRegistry(registrySource));
 export type Workflow = keyof typeof registrySource.workflows;
-export type RequestFlags = { touches_ui: boolean; touches_backend: boolean; has_approved_baseline: boolean };
+export type RequestFlags = {
+  touches_ui: boolean;
+  touches_backend: boolean;
+  has_approved_baseline: boolean;
+  design_choice?: "auto" | "always" | "skip" | null;
+  design?: "none" | "delta" | "full" | null;
+  design_large?: boolean | null;
+};
 export type SkipReason =
   | "condition_false_ui"
   | "condition_false_backend"
   | "condition_false_design"
+  | "condition_false_system_design"
+  | "condition_false_design_review"
   | "refactor_keeps_look"
   | "approved_baseline";
 export type ResolvedStep = {
@@ -141,7 +157,7 @@ export function resolveStages(
   if (workflow === "ui-feature" && !flags.touches_ui) throw new Error("missing_ui_task");
   if (new Set(taskKeys).size !== taskKeys.length) throw new Error("duplicate_task");
   const definition = registry.workflows[workflow];
-  function condition(when: Condition): boolean {
+  function condition(when: Condition): boolean | null {
     switch (when) {
       case "request.touches_ui":
         return flags.touches_ui;
@@ -149,6 +165,12 @@ export function resolveStages(
         return flags.touches_backend;
       case "request.needs_design":
         return needsDesign(workflow, flags);
+      case "request.needs_system_design":
+        return flags.design == null ? null : flags.design !== "none";
+      case "request.needs_design_review":
+        return flags.design == null
+          ? null
+          : flags.design === "full" || (flags.design === "delta" && flags.design_large === true);
     }
   }
   function reason(when: Condition, design: boolean): SkipReason {
@@ -161,6 +183,10 @@ export function resolveStages(
         return "condition_false_backend";
       case "request.needs_design":
         return "condition_false_design";
+      case "request.needs_system_design":
+        return "condition_false_system_design";
+      case "request.needs_design_review":
+        return "condition_false_design_review";
     }
   }
   const result: ResolvedStep[] = [];
@@ -174,7 +200,7 @@ export function resolveStages(
     for (const id of ids) {
       const def = stageDefinition(id);
       const actualScope = scope ?? def.scope;
-      const skipped = when !== undefined && !condition(when);
+      const skipped = when !== undefined && condition(when) === false;
       result.push({
         stageId: stageId(id),
         scope: actualScope,
@@ -184,7 +210,15 @@ export function resolveStages(
       });
     }
   }
-  add(definition.planning);
+  for (const id of definition.planning) {
+    const when = definition.planning_when?.[id];
+    if (
+      (when === "request.needs_system_design" || when === "request.needs_design_review") &&
+      flags.design_choice == null
+    )
+      continue;
+    add([id], undefined, null, when);
+  }
   for (const id of definition.after_plan ?? []) {
     if (stageDefinition(id).scope === "task") for (const key of taskKeys) add([id], "task", key);
     else add([id]);

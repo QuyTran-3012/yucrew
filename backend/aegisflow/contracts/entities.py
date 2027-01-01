@@ -125,6 +125,7 @@ class Attempt(Contract):
     lease_expires_at: datetime | None = None
     cli: Id | None
     model: Id | None
+    effort: Literal["low", "medium", "high"] | None = None
     error_kind: ErrorKind | None = None
 
 

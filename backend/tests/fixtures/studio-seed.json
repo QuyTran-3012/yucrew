@@ -2,9 +2,11 @@
   {
     "projectId": "fixture-workspace",
     "projectName": "Notes",
+    "repositoryHasCode": null,
     "streamSeq": 30,
     "requests": [
       {
+        "canImportLibrary": false,
         "data": {
           "project_id": "fixture-workspace",
           "request_id": "fixture-workspace-1-request",
@@ -450,6 +452,12 @@
           }
         ],
         "designFeedback": null,
+        "designReview": {
+          "state": "not_needed",
+          "findings": [],
+          "leftAfterRepair": false,
+          "sameCli": null
+        },
         "designs": [],
         "carryovers": [],
         "headSha": "17e52f783df08879d178e4860fd21c379c17fd34",
@@ -460,6 +468,7 @@
         "merge": null
       },
       {
+        "canImportLibrary": false,
         "data": {
           "project_id": "fixture-workspace",
           "request_id": "fixture-workspace-3-request",
@@ -678,6 +687,12 @@
           }
         ],
         "designFeedback": null,
+        "designReview": {
+          "state": "not_needed",
+          "findings": [],
+          "leftAfterRepair": false,
+          "sameCli": null
+        },
         "designs": [],
         "carryovers": [],
         "headSha": "4469be84ce46852f909713d2fb241c951c828a28",
@@ -688,6 +703,7 @@
         "merge": null
       },
       {
+        "canImportLibrary": false,
         "data": {
           "project_id": "fixture-workspace",
           "request_id": "fixture-workspace-7-request",
@@ -892,6 +908,12 @@
           }
         ],
         "designFeedback": null,
+        "designReview": {
+          "state": "not_needed",
+          "findings": [],
+          "leftAfterRepair": false,
+          "sameCli": null
+        },
         "designs": [],
         "carryovers": [],
         "headSha": "8fb6731c7d5c2403ff8d3662f5c4ffe9fbb81e80",
@@ -902,6 +924,7 @@
         "merge": null
       },
       {
+        "canImportLibrary": false,
         "data": {
           "project_id": "fixture-workspace",
           "request_id": "fixture-workspace-15-request",
@@ -1120,6 +1143,12 @@
           }
         ],
         "designFeedback": "Keep the existing note editor unchanged; add a separate regression test for long Vietnamese titles and keyboard navigation.",
+        "designReview": {
+          "state": "not_needed",
+          "findings": [],
+          "leftAfterRepair": false,
+          "sameCli": null
+        },
         "designs": [
           {
             "revision": 3,
@@ -1161,6 +1190,7 @@
         "merge": null
       },
       {
+        "canImportLibrary": false,
         "data": {
           "project_id": "fixture-workspace",
           "request_id": "fixture-workspace-24-request",
@@ -1373,6 +1403,12 @@
           }
         ],
         "designFeedback": null,
+        "designReview": {
+          "state": "not_needed",
+          "findings": [],
+          "leftAfterRepair": false,
+          "sameCli": null
+        },
         "designs": [],
         "carryovers": [],
         "headSha": "aaf18574db987273a3731d82b31855c93db0a0f8",
@@ -1383,6 +1419,7 @@
         "merge": null
       },
       {
+        "canImportLibrary": false,
         "data": {
           "project_id": "fixture-workspace",
           "request_id": "fixture-workspace-33-request",
@@ -1587,6 +1624,12 @@
           }
         ],
         "designFeedback": null,
+        "designReview": {
+          "state": "not_needed",
+          "findings": [],
+          "leftAfterRepair": false,
+          "sameCli": null
+        },
         "designs": [],
         "carryovers": [
           {
@@ -1615,6 +1658,7 @@
         "merge": null
       },
       {
+        "canImportLibrary": false,
         "data": {
           "project_id": "fixture-workspace",
           "request_id": "fixture-workspace-35-request",
@@ -1826,6 +1870,12 @@
           }
         ],
         "designFeedback": null,
+        "designReview": {
+          "state": "not_needed",
+          "findings": [],
+          "leftAfterRepair": false,
+          "sameCli": null
+        },
         "designs": [],
         "carryovers": [],
         "headSha": "896d873872d66aef258235da190920e9de365294",
@@ -1836,6 +1886,7 @@
         "merge": null
       },
       {
+        "canImportLibrary": false,
         "data": {
           "project_id": "fixture-workspace",
           "request_id": "fixture-workspace-37-request",
@@ -2054,6 +2105,12 @@
           }
         ],
         "designFeedback": null,
+        "designReview": {
+          "state": "not_needed",
+          "findings": [],
+          "leftAfterRepair": false,
+          "sameCli": null
+        },
         "designs": [],
         "carryovers": [],
         "headSha": "423edf896725fef43abf81cb87a996c6b1d8dde5",
@@ -2064,6 +2121,7 @@
         "merge": null
       },
       {
+        "canImportLibrary": false,
         "data": {
           "project_id": "fixture-workspace",
           "request_id": "fixture-workspace-38-request",
@@ -2282,6 +2340,12 @@
           }
         ],
         "designFeedback": null,
+        "designReview": {
+          "state": "not_needed",
+          "findings": [],
+          "leftAfterRepair": false,
+          "sameCli": null
+        },
         "designs": [],
         "carryovers": [],
         "headSha": "710fe2a10467f26a212701e7621b44408abb1bd5",
@@ -2593,6 +2657,8 @@
     ],
     "gates": [
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "decided",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-1-request",
@@ -2634,6 +2700,8 @@
         }
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "pending",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-1-request",
@@ -2652,6 +2720,8 @@
         }
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "decided",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-3-request",
@@ -2693,6 +2763,8 @@
         }
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "decided",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-7-request",
@@ -2734,6 +2806,8 @@
         }
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "pending",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-7-request",
@@ -2749,6 +2823,8 @@
         ]
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "decided",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-15-request",
@@ -2790,6 +2866,8 @@
         }
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "decided",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-15-request",
@@ -2828,6 +2906,8 @@
         "closedReason": "superseded"
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "pending",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-15-request",
@@ -2841,6 +2921,8 @@
         "blockers": []
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "decided",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-24-request",
@@ -2882,6 +2964,8 @@
         }
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "pending",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-24-request",
@@ -2895,6 +2979,8 @@
         "blockers": []
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "decided",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-33-request",
@@ -2936,6 +3022,8 @@
         }
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "decided",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-35-request",
@@ -2977,6 +3065,8 @@
         }
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "pending",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-37-request",
@@ -2995,6 +3085,8 @@
         }
       },
       {
+        "outsideStacks": [],
+        "canImportLibrary": false,
         "state": "decided",
         "projectId": "fixture-workspace",
         "requestId": "fixture-workspace-38-request",
@@ -4501,7 +4593,8 @@
         ],
         "outputArtifactIds": [
           "fixture-workspace-3-run-6-attempt-requirements",
-          "fixture-workspace-3-run-6-attempt-acceptance"
+          "fixture-workspace-3-run-6-attempt-acceptance",
+          "fixture-workspace-3-run-6-attempt-intake_facts"
         ],
         "checkpoint": null,
         "commands": [
@@ -4562,7 +4655,8 @@
         "inputArtifactIds": [
           "fixture-workspace-3-run-5-attempt-context_pack",
           "fixture-workspace-3-run-6-attempt-requirements",
-          "fixture-workspace-3-run-6-attempt-acceptance"
+          "fixture-workspace-3-run-6-attempt-acceptance",
+          "fixture-workspace-3-run-6-attempt-intake_facts"
         ],
         "outputArtifactIds": [
           "fixture-workspace-3-run-7-attempt-plan",
@@ -4628,6 +4722,7 @@
           "fixture-workspace-3-run-5-attempt-context_pack",
           "fixture-workspace-3-run-6-attempt-requirements",
           "fixture-workspace-3-run-6-attempt-acceptance",
+          "fixture-workspace-3-run-6-attempt-intake_facts",
           "fixture-workspace-3-run-7-attempt-plan",
           "fixture-workspace-3-run-7-attempt-plan_md"
         ],
@@ -4674,6 +4769,7 @@
           "fixture-workspace-3-run-5-attempt-context_pack",
           "fixture-workspace-3-run-6-attempt-requirements",
           "fixture-workspace-3-run-6-attempt-acceptance",
+          "fixture-workspace-3-run-6-attempt-intake_facts",
           "fixture-workspace-3-run-7-attempt-plan",
           "fixture-workspace-3-run-7-attempt-plan_md",
           "fixture-workspace-4-run-13-attempt-diff",
@@ -4719,6 +4815,7 @@
           "fixture-workspace-3-run-5-attempt-context_pack",
           "fixture-workspace-3-run-6-attempt-requirements",
           "fixture-workspace-3-run-6-attempt-acceptance",
+          "fixture-workspace-3-run-6-attempt-intake_facts",
           "fixture-workspace-3-run-7-attempt-plan",
           "fixture-workspace-3-run-7-attempt-plan_md",
           "fixture-workspace-4-run-13-attempt-diff",
@@ -4779,6 +4876,7 @@
           "fixture-workspace-3-run-5-attempt-context_pack",
           "fixture-workspace-3-run-6-attempt-requirements",
           "fixture-workspace-3-run-6-attempt-acceptance",
+          "fixture-workspace-3-run-6-attempt-intake_facts",
           "fixture-workspace-3-run-7-attempt-plan",
           "fixture-workspace-3-run-7-attempt-plan_md",
           "fixture-workspace-4-run-13-attempt-diff",
@@ -4886,7 +4984,8 @@
         ],
         "outputArtifactIds": [
           "fixture-workspace-7-run-17-attempt-requirements",
-          "fixture-workspace-7-run-17-attempt-acceptance"
+          "fixture-workspace-7-run-17-attempt-acceptance",
+          "fixture-workspace-7-run-17-attempt-intake_facts"
         ],
         "checkpoint": null,
         "commands": [
@@ -4947,7 +5046,8 @@
         "inputArtifactIds": [
           "fixture-workspace-7-run-16-attempt-context_pack",
           "fixture-workspace-7-run-17-attempt-requirements",
-          "fixture-workspace-7-run-17-attempt-acceptance"
+          "fixture-workspace-7-run-17-attempt-acceptance",
+          "fixture-workspace-7-run-17-attempt-intake_facts"
         ],
         "outputArtifactIds": [
           "fixture-workspace-7-run-18-attempt-plan",
@@ -5013,6 +5113,7 @@
           "fixture-workspace-7-run-16-attempt-context_pack",
           "fixture-workspace-7-run-17-attempt-requirements",
           "fixture-workspace-7-run-17-attempt-acceptance",
+          "fixture-workspace-7-run-17-attempt-intake_facts",
           "fixture-workspace-7-run-18-attempt-plan",
           "fixture-workspace-7-run-18-attempt-plan_md"
         ],
@@ -5059,6 +5160,7 @@
           "fixture-workspace-7-run-16-attempt-context_pack",
           "fixture-workspace-7-run-17-attempt-requirements",
           "fixture-workspace-7-run-17-attempt-acceptance",
+          "fixture-workspace-7-run-17-attempt-intake_facts",
           "fixture-workspace-7-run-18-attempt-plan",
           "fixture-workspace-7-run-18-attempt-plan_md",
           "fixture-workspace-8-run-24-attempt-diff",
@@ -5119,6 +5221,7 @@
           "fixture-workspace-7-run-16-attempt-context_pack",
           "fixture-workspace-7-run-17-attempt-requirements",
           "fixture-workspace-7-run-17-attempt-acceptance",
+          "fixture-workspace-7-run-17-attempt-intake_facts",
           "fixture-workspace-7-run-18-attempt-plan",
           "fixture-workspace-7-run-18-attempt-plan_md",
           "fixture-workspace-8-run-24-attempt-diff",
@@ -5181,6 +5284,7 @@
           "fixture-workspace-7-run-16-attempt-context_pack",
           "fixture-workspace-7-run-17-attempt-requirements",
           "fixture-workspace-7-run-17-attempt-acceptance",
+          "fixture-workspace-7-run-17-attempt-intake_facts",
           "fixture-workspace-7-run-18-attempt-plan",
           "fixture-workspace-7-run-18-attempt-plan_md",
           "fixture-workspace-8-run-24-attempt-diff",
@@ -5251,6 +5355,7 @@
           "fixture-workspace-7-run-16-attempt-context_pack",
           "fixture-workspace-7-run-17-attempt-requirements",
           "fixture-workspace-7-run-17-attempt-acceptance",
+          "fixture-workspace-7-run-17-attempt-intake_facts",
           "fixture-workspace-7-run-18-attempt-plan",
           "fixture-workspace-7-run-18-attempt-plan_md",
           "fixture-workspace-8-run-24-attempt-diff",
@@ -5301,6 +5406,7 @@
           "fixture-workspace-7-run-16-attempt-context_pack",
           "fixture-workspace-7-run-17-attempt-requirements",
           "fixture-workspace-7-run-17-attempt-acceptance",
+          "fixture-workspace-7-run-17-attempt-intake_facts",
           "fixture-workspace-7-run-18-attempt-plan",
           "fixture-workspace-7-run-18-attempt-plan_md",
           "fixture-workspace-8-run-24-attempt-diff",
@@ -5414,7 +5520,8 @@
         ],
         "outputArtifactIds": [
           "fixture-workspace-15-run-33-attempt-requirements",
-          "fixture-workspace-15-run-33-attempt-acceptance"
+          "fixture-workspace-15-run-33-attempt-acceptance",
+          "fixture-workspace-15-run-33-attempt-intake_facts"
         ],
         "checkpoint": null,
         "commands": [
@@ -5475,7 +5582,8 @@
         "inputArtifactIds": [
           "fixture-workspace-15-run-32-attempt-context_pack",
           "fixture-workspace-15-run-33-attempt-requirements",
-          "fixture-workspace-15-run-33-attempt-acceptance"
+          "fixture-workspace-15-run-33-attempt-acceptance",
+          "fixture-workspace-15-run-33-attempt-intake_facts"
         ],
         "outputArtifactIds": [
           "fixture-workspace-15-run-34-attempt-plan",
@@ -5541,6 +5649,7 @@
           "fixture-workspace-15-run-32-attempt-context_pack",
           "fixture-workspace-15-run-33-attempt-requirements",
           "fixture-workspace-15-run-33-attempt-acceptance",
+          "fixture-workspace-15-run-33-attempt-intake_facts",
           "fixture-workspace-15-run-34-attempt-plan",
           "fixture-workspace-15-run-34-attempt-plan_md"
         ],
@@ -5608,6 +5717,7 @@
           "fixture-workspace-15-run-32-attempt-context_pack",
           "fixture-workspace-15-run-33-attempt-requirements",
           "fixture-workspace-15-run-33-attempt-acceptance",
+          "fixture-workspace-15-run-33-attempt-intake_facts",
           "fixture-workspace-15-run-34-attempt-plan",
           "fixture-workspace-15-run-34-attempt-plan_md",
           "fixture-workspace-16-run-36-attempt-design_spec",
@@ -5656,6 +5766,7 @@
           "fixture-workspace-15-run-32-attempt-context_pack",
           "fixture-workspace-15-run-33-attempt-requirements",
           "fixture-workspace-15-run-33-attempt-acceptance",
+          "fixture-workspace-15-run-33-attempt-intake_facts",
           "fixture-workspace-15-run-34-attempt-plan",
           "fixture-workspace-15-run-34-attempt-plan_md",
           "fixture-workspace-16-run-36-attempt-design_spec",
@@ -5727,6 +5838,7 @@
           "fixture-workspace-15-run-32-attempt-context_pack",
           "fixture-workspace-15-run-33-attempt-requirements",
           "fixture-workspace-15-run-33-attempt-acceptance",
+          "fixture-workspace-15-run-33-attempt-intake_facts",
           "fixture-workspace-15-run-34-attempt-plan",
           "fixture-workspace-15-run-34-attempt-plan_md",
           "fixture-workspace-16-run-36-attempt-design_spec",
@@ -5800,6 +5912,7 @@
           "fixture-workspace-15-run-32-attempt-context_pack",
           "fixture-workspace-15-run-33-attempt-requirements",
           "fixture-workspace-15-run-33-attempt-acceptance",
+          "fixture-workspace-15-run-33-attempt-intake_facts",
           "fixture-workspace-15-run-34-attempt-plan",
           "fixture-workspace-15-run-34-attempt-plan_md",
           "fixture-workspace-16-run-36-attempt-design_spec",
@@ -5854,6 +5967,7 @@
           "fixture-workspace-15-run-32-attempt-context_pack",
           "fixture-workspace-15-run-33-attempt-requirements",
           "fixture-workspace-15-run-33-attempt-acceptance",
+          "fixture-workspace-15-run-33-attempt-intake_facts",
           "fixture-workspace-15-run-34-attempt-plan",
           "fixture-workspace-15-run-34-attempt-plan_md",
           "fixture-workspace-16-run-36-attempt-design_spec",
@@ -6492,7 +6606,8 @@
         ],
         "outputArtifactIds": [
           "fixture-workspace-33-run-60-attempt-requirements",
-          "fixture-workspace-33-run-60-attempt-acceptance"
+          "fixture-workspace-33-run-60-attempt-acceptance",
+          "fixture-workspace-33-run-60-attempt-intake_facts"
         ],
         "checkpoint": null,
         "commands": [
@@ -6553,7 +6668,8 @@
         "inputArtifactIds": [
           "fixture-workspace-33-run-59-attempt-context_pack",
           "fixture-workspace-33-run-60-attempt-requirements",
-          "fixture-workspace-33-run-60-attempt-acceptance"
+          "fixture-workspace-33-run-60-attempt-acceptance",
+          "fixture-workspace-33-run-60-attempt-intake_facts"
         ],
         "outputArtifactIds": [
           "fixture-workspace-33-run-61-attempt-plan",
@@ -6619,6 +6735,7 @@
           "fixture-workspace-33-run-59-attempt-context_pack",
           "fixture-workspace-33-run-60-attempt-requirements",
           "fixture-workspace-33-run-60-attempt-acceptance",
+          "fixture-workspace-33-run-60-attempt-intake_facts",
           "fixture-workspace-33-run-61-attempt-plan",
           "fixture-workspace-33-run-61-attempt-plan_md"
         ],
@@ -6933,7 +7050,8 @@
         ],
         "outputArtifactIds": [
           "fixture-workspace-37-run-74-attempt-requirements",
-          "fixture-workspace-37-run-74-attempt-acceptance"
+          "fixture-workspace-37-run-74-attempt-acceptance",
+          "fixture-workspace-37-run-74-attempt-intake_facts"
         ],
         "checkpoint": null,
         "commands": [
@@ -6973,7 +7091,8 @@
         "inputArtifactIds": [
           "fixture-workspace-37-run-73-attempt-context_pack",
           "fixture-workspace-37-run-74-attempt-requirements",
-          "fixture-workspace-37-run-74-attempt-acceptance"
+          "fixture-workspace-37-run-74-attempt-acceptance",
+          "fixture-workspace-37-run-74-attempt-intake_facts"
         ],
         "outputArtifactIds": [
           "fixture-workspace-37-run-75-attempt-plan",
@@ -7079,7 +7198,8 @@
         ],
         "outputArtifactIds": [
           "fixture-workspace-38-run-78-attempt-requirements",
-          "fixture-workspace-38-run-78-attempt-acceptance"
+          "fixture-workspace-38-run-78-attempt-acceptance",
+          "fixture-workspace-38-run-78-attempt-intake_facts"
         ],
         "checkpoint": null,
         "commands": [
@@ -7140,7 +7260,8 @@
         "inputArtifactIds": [
           "fixture-workspace-38-run-77-attempt-context_pack",
           "fixture-workspace-38-run-78-attempt-requirements",
-          "fixture-workspace-38-run-78-attempt-acceptance"
+          "fixture-workspace-38-run-78-attempt-acceptance",
+          "fixture-workspace-38-run-78-attempt-intake_facts"
         ],
         "outputArtifactIds": [
           "fixture-workspace-38-run-79-attempt-plan",
@@ -7203,6 +7324,7 @@
           "fixture-workspace-38-run-77-attempt-context_pack",
           "fixture-workspace-38-run-78-attempt-requirements",
           "fixture-workspace-38-run-78-attempt-acceptance",
+          "fixture-workspace-38-run-78-attempt-intake_facts",
           "fixture-workspace-38-run-79-attempt-plan",
           "fixture-workspace-38-run-79-attempt-plan_md"
         ],
@@ -8162,6 +8284,35 @@
       },
       {
         "revision": 1,
+        "etag": "\"790e97732c7f40c4e8712865:1\"",
+        "data": {
+          "id": "fixture-workspace-3-run-6-attempt-intake_facts",
+          "kind": "intake_facts",
+          "schema_version": 1,
+          "project_id": "fixture-workspace",
+          "request_id": "fixture-workspace-3-request",
+          "scope": "request",
+          "task_id": null,
+          "stage_run_id": "fixture-workspace-3-run-6",
+          "attempt_id": "fixture-workspace-3-run-6-attempt",
+          "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+          "head_sha": "4469be84ce46852f909713d2fb241c951c828a28",
+          "snapshot_id": "snapshot-fixture-workspace-3-request",
+          "sha256": "fc790cb37a538ccc309ee461cf263652859525cfe84a23e8436d16ed359a7e8e",
+          "created_at": "2026-12-21T17:15:00.000Z"
+        },
+        "content": {
+          "kind": "intake_facts",
+          "value": {
+            "changes_data": false,
+            "changes_api": false,
+            "large": false,
+            "reason": "Simulated request."
+          }
+        }
+      },
+      {
+        "revision": 1,
         "etag": "\"e3bc5f1d9f95296a1fbd78bb:1\"",
         "data": {
           "id": "fixture-workspace-3-run-7-attempt-plan",
@@ -8629,6 +8780,35 @@
                 "evidence_source": "simulated-owner-observation"
               }
             ]
+          }
+        }
+      },
+      {
+        "revision": 1,
+        "etag": "\"31150cc90708b32c53a9b3a7:1\"",
+        "data": {
+          "id": "fixture-workspace-7-run-17-attempt-intake_facts",
+          "kind": "intake_facts",
+          "schema_version": 1,
+          "project_id": "fixture-workspace",
+          "request_id": "fixture-workspace-7-request",
+          "scope": "request",
+          "task_id": null,
+          "stage_run_id": "fixture-workspace-7-run-17",
+          "attempt_id": "fixture-workspace-7-run-17-attempt",
+          "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+          "head_sha": "8fb6731c7d5c2403ff8d3662f5c4ffe9fbb81e80",
+          "snapshot_id": "snapshot-fixture-workspace-7-request",
+          "sha256": "fc790cb37a538ccc309ee461cf263652859525cfe84a23e8436d16ed359a7e8e",
+          "created_at": "2026-12-21T20:15:00.000Z"
+        },
+        "content": {
+          "kind": "intake_facts",
+          "value": {
+            "changes_data": false,
+            "changes_api": false,
+            "large": false,
+            "reason": "Simulated request."
           }
         }
       },
@@ -9355,6 +9535,35 @@
                 "evidence_source": "simulated-owner-observation"
               }
             ]
+          }
+        }
+      },
+      {
+        "revision": 1,
+        "etag": "\"220efac27a8d5509f4253bdc:1\"",
+        "data": {
+          "id": "fixture-workspace-15-run-33-attempt-intake_facts",
+          "kind": "intake_facts",
+          "schema_version": 1,
+          "project_id": "fixture-workspace",
+          "request_id": "fixture-workspace-15-request",
+          "scope": "request",
+          "task_id": null,
+          "stage_run_id": "fixture-workspace-15-run-33",
+          "attempt_id": "fixture-workspace-15-run-33-attempt",
+          "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+          "head_sha": "a8118e9af68e7879e96287f4f6592a53ad0a94b6",
+          "snapshot_id": "snapshot-fixture-workspace-15-request",
+          "sha256": "fc790cb37a538ccc309ee461cf263652859525cfe84a23e8436d16ed359a7e8e",
+          "created_at": "2026-12-22T02:15:00.000Z"
+        },
+        "content": {
+          "kind": "intake_facts",
+          "value": {
+            "changes_data": false,
+            "changes_api": false,
+            "large": false,
+            "reason": "Simulated request."
           }
         }
       },
@@ -11130,6 +11339,35 @@
       },
       {
         "revision": 1,
+        "etag": "\"186133326e5ee5090dd4cd18:1\"",
+        "data": {
+          "id": "fixture-workspace-33-run-60-attempt-intake_facts",
+          "kind": "intake_facts",
+          "schema_version": 1,
+          "project_id": "fixture-workspace",
+          "request_id": "fixture-workspace-33-request",
+          "scope": "request",
+          "task_id": null,
+          "stage_run_id": "fixture-workspace-33-run-60",
+          "attempt_id": "fixture-workspace-33-run-60-attempt",
+          "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+          "head_sha": "a51bbbee279e1da7a5a09788ea2dfe21f75fe7fa",
+          "snapshot_id": "snapshot-fixture-workspace-33-request",
+          "sha256": "fc790cb37a538ccc309ee461cf263652859525cfe84a23e8436d16ed359a7e8e",
+          "created_at": "2026-12-22T15:45:00.000Z"
+        },
+        "content": {
+          "kind": "intake_facts",
+          "value": {
+            "changes_data": false,
+            "changes_api": false,
+            "large": false,
+            "reason": "Simulated request."
+          }
+        }
+      },
+      {
+        "revision": 1,
         "etag": "\"838616845bd374cf077680de:1\"",
         "data": {
           "id": "fixture-workspace-33-run-61-attempt-plan",
@@ -11772,6 +12010,35 @@
       },
       {
         "revision": 1,
+        "etag": "\"b5a9c39ff7d2fe04f130ba1d:1\"",
+        "data": {
+          "id": "fixture-workspace-37-run-74-attempt-intake_facts",
+          "kind": "intake_facts",
+          "schema_version": 1,
+          "project_id": "fixture-workspace",
+          "request_id": "fixture-workspace-37-request",
+          "scope": "request",
+          "task_id": null,
+          "stage_run_id": "fixture-workspace-37-run-74",
+          "attempt_id": "fixture-workspace-37-run-74-attempt",
+          "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+          "head_sha": "423edf896725fef43abf81cb87a996c6b1d8dde5",
+          "snapshot_id": "snapshot-fixture-workspace-37-request",
+          "sha256": "fc790cb37a538ccc309ee461cf263652859525cfe84a23e8436d16ed359a7e8e",
+          "created_at": "2026-12-22T18:45:00.000Z"
+        },
+        "content": {
+          "kind": "intake_facts",
+          "value": {
+            "changes_data": false,
+            "changes_api": false,
+            "large": false,
+            "reason": "Simulated request."
+          }
+        }
+      },
+      {
+        "revision": 1,
         "etag": "\"37b04d892cc824aa4c458693:1\"",
         "data": {
           "id": "fixture-workspace-37-run-75-attempt-plan",
@@ -12103,6 +12370,35 @@
                 "evidence_source": "simulated-owner-observation"
               }
             ]
+          }
+        }
+      },
+      {
+        "revision": 1,
+        "etag": "\"8ffa0970f66967a3613950ca:1\"",
+        "data": {
+          "id": "fixture-workspace-38-run-78-attempt-intake_facts",
+          "kind": "intake_facts",
+          "schema_version": 1,
+          "project_id": "fixture-workspace",
+          "request_id": "fixture-workspace-38-request",
+          "scope": "request",
+          "task_id": null,
+          "stage_run_id": "fixture-workspace-38-run-78",
+          "attempt_id": "fixture-workspace-38-run-78-attempt",
+          "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+          "head_sha": "710fe2a10467f26a212701e7621b44408abb1bd5",
+          "snapshot_id": "snapshot-fixture-workspace-38-request",
+          "sha256": "fc790cb37a538ccc309ee461cf263652859525cfe84a23e8436d16ed359a7e8e",
+          "created_at": "2026-12-22T19:30:00.000Z"
+        },
+        "content": {
+          "kind": "intake_facts",
+          "value": {
+            "changes_data": false,
+            "changes_api": false,
+            "large": false,
+            "reason": "Simulated request."
           }
         }
       },
@@ -13087,9 +13383,11 @@
   {
     "projectId": "fixture-sandbox",
     "projectName": "Agent Kit",
+    "repositoryHasCode": null,
     "streamSeq": 0,
     "requests": [
       {
+        "canImportLibrary": false,
         "data": {
           "project_id": "fixture-sandbox",
           "request_id": "fixture-sandbox-1-request",
@@ -13099,19 +13397,22 @@
         },
         "revision": 1,
         "etag": "\"218c1c3b3ccbc5d2a749dd19:1\"",
-        "title": "Document and validate the agent configuration format",
-        "description": "Document the agent configuration fields and validate a bounded attempt count. Keep the default safe for a local workspace.",
+        "title": "Design order management",
+        "description": "Design an order management service with a review before planning.",
         "workflow": "feature",
         "flags": {
           "touches_ui": false,
           "touches_backend": true,
-          "has_approved_baseline": false
+          "has_approved_baseline": false,
+          "design_choice": "always",
+          "design": "full",
+          "design_large": true
         },
         "createdAt": "2026-12-21T15:45:00.000Z",
         "updatedAt": "2026-12-21T15:45:00.000Z",
         "draft": false,
         "currentStageId": "gate_plan",
-        "cursor": 3,
+        "cursor": 5,
         "steps": [
           {
             "stageId": "context_pack",
@@ -13122,6 +13423,20 @@
           },
           {
             "stageId": "intake",
+            "scope": "request",
+            "taskKey": null,
+            "skipped": false,
+            "reason": null
+          },
+          {
+            "stageId": "system_design",
+            "scope": "request",
+            "taskKey": null,
+            "skipped": false,
+            "reason": null
+          },
+          {
+            "stageId": "system_design_review",
             "scope": "request",
             "taskKey": null,
             "skipped": false,
@@ -13240,6 +13555,7 @@
               "acceptance_digest": "2a84662839c202df045ace7297f8af0125097664d28bc62b1cf5fcde318b0e1d",
               "config_digest": "d5b67b04681c61bd3d092946975824b71cc8aeb006fbc7c9510fdab2405b6633",
               "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+              "design_digest": "0b058a1a320dcc754fce8f576bfdbe3440bbeac9c076b877286adb2ad5c25266",
               "baseline_digest": null,
               "workflow": "feature",
               "required_suites": [
@@ -13251,14 +13567,16 @@
               "tasks": [
                 {
                   "key": "TASK-412",
-                  "title": "Document and validate bounded agent settings",
-                  "goal": "Document and validate bounded agent settings. Preserve existing note behavior.",
+                  "title": "Build order management and record the design decision",
+                  "goal": "Implement the order page, API and storage, and record the price decision.",
                   "risk": "med",
                   "depends_on": [],
                   "allowed_files": [
                     "src/config/agent-config.ts",
                     "src/config/validate-config.ts",
-                    "tests/agent-config.test.ts"
+                    "tests/agent-config.test.ts",
+                    "app/**",
+                    "docs/architecture/orders.md"
                   ],
                   "tests": [
                     "npm test -- note-list",
@@ -13282,21 +13600,36 @@
                   ],
                   "touches_ui": false,
                   "touches_backend": true,
-                  "ui": null
+                  "ui": null,
+                  "design_refs": [
+                    "component-orders-page",
+                    "component-orders-api",
+                    "table-orders",
+                    "table-order-items",
+                    "endpoint-create-order",
+                    "endpoint-list-orders",
+                    "decision-price"
+                  ]
                 }
               ],
-              "digest": "a7d7e1c0f4b8a77b14e43706115e0ac9d760ffac55fb2057234c682206b532b5"
+              "digest": "3c4cd6ce8bcdc95921f2ca28061d1b837ae788826c50d42d3b267a7c4acca267"
             },
             "revision": 1,
-            "etag": "\"402fe806ffbee1057aade188:1\"",
-            "artifactId": "fixture-sandbox-1-run-2-attempt-plan",
-            "createdAt": "2026-12-21T15:45:00.000Z"
+            "etag": "\"d3bb58cde1facf0edc594b7f:1\"",
+            "artifactId": "fixture-sandbox-2-run-4-attempt-plan",
+            "createdAt": "2026-12-21T16:30:00.000Z"
           }
         ],
         "designFeedback": null,
+        "designReview": {
+          "state": "reviewed",
+          "findings": [],
+          "sameCli": false,
+          "leftAfterRepair": false
+        },
         "designs": [],
         "carryovers": [],
-        "headSha": "9ed015fff352dc2a9355b195497d38f8c8c4d42b",
+        "headSha": "948c7abb05f63034a94026d105d5d9c28557cac7",
         "baseSha": "5718589fd12416224e493ba55b94ec90b2ba1213",
         "previousStatus": null,
         "blockedFund": null,
@@ -13316,9 +13649,9 @@
         },
         "revision": 1,
         "etag": "\"bc3a4975a497305aad677ae3:1\"",
-        "title": "Document and validate bounded agent settings",
+        "title": "Build order management and record the design decision",
         "tokenEstimate": {
-          "value": 100000,
+          "value": 25000,
           "estimated": true
         },
         "retryCount": 0,
@@ -13335,16 +13668,35 @@
     ],
     "gates": [
       {
+        "outsideStacks": [
+          {
+            "id": "stack-next",
+            "name": "Next.js",
+            "version": "16.4",
+            "in_library": true,
+            "library_id": "library-next",
+            "reason": "The approved scaffold uses the existing web stack."
+          },
+          {
+            "id": "stack-postgres",
+            "name": "PostgreSQL",
+            "version": "17",
+            "in_library": true,
+            "library_id": "library-postgres",
+            "reason": "Orders need durable relational storage."
+          }
+        ],
+        "canImportLibrary": false,
         "state": "pending",
         "projectId": "fixture-sandbox",
         "requestId": "fixture-sandbox-1-request",
-        "gateRunId": "fixture-sandbox-1-gate-0",
+        "gateRunId": "fixture-sandbox-2-gate-0",
         "gate": "plan",
         "targetRevision": 1,
         "revision": 1,
-        "etag": "\"4eae5722e969b801ac377348:1\"",
-        "digest": "a7d7e1c0f4b8a77b14e43706115e0ac9d760ffac55fb2057234c682206b532b5",
-        "openedAt": "2026-12-21T15:45:00.000Z",
+        "etag": "\"7ed50fa764fc2a4830a50101:1\"",
+        "digest": "3c4cd6ce8bcdc95921f2ca28061d1b837ae788826c50d42d3b267a7c4acca267",
+        "openedAt": "2026-12-21T16:30:00.000Z",
         "blockers": [],
         "runtime": {
           "cli": "claude",
@@ -13356,11 +13708,11 @@
     "stageRuns": [
       {
         "revision": 1,
-        "etag": "\"8bd772e05a71bc11e37f97be:1\"",
+        "etag": "\"58b4e4df873664beb6baef11:1\"",
         "data": {
           "project_id": "fixture-sandbox",
           "request_id": "fixture-sandbox-1-request",
-          "stage_run_id": "fixture-sandbox-1-run-0",
+          "stage_run_id": "fixture-sandbox-2-run-0",
           "stage_id": "context_pack",
           "scope": "request",
           "task_id": null,
@@ -13370,11 +13722,11 @@
       },
       {
         "revision": 1,
-        "etag": "\"b5d9f395706fa01c05820bdb:1\"",
+        "etag": "\"76b2d582a938d8dbccb8d31c:1\"",
         "data": {
           "project_id": "fixture-sandbox",
           "request_id": "fixture-sandbox-1-request",
-          "stage_run_id": "fixture-sandbox-1-run-1",
+          "stage_run_id": "fixture-sandbox-2-run-1",
           "stage_id": "intake",
           "scope": "request",
           "task_id": null,
@@ -13384,11 +13736,39 @@
       },
       {
         "revision": 1,
-        "etag": "\"43d2845a4a6d25b36b84eb04:1\"",
+        "etag": "\"e8ba44bd0f3bb804a6b658b3:1\"",
         "data": {
           "project_id": "fixture-sandbox",
           "request_id": "fixture-sandbox-1-request",
-          "stage_run_id": "fixture-sandbox-1-run-2",
+          "stage_run_id": "fixture-sandbox-2-run-2",
+          "stage_id": "system_design",
+          "scope": "request",
+          "task_id": null,
+          "revision": 1,
+          "status": "succeeded"
+        }
+      },
+      {
+        "revision": 1,
+        "etag": "\"7eb75f48f93dd3f944b37fd6:1\"",
+        "data": {
+          "project_id": "fixture-sandbox",
+          "request_id": "fixture-sandbox-1-request",
+          "stage_run_id": "fixture-sandbox-2-run-3",
+          "stage_id": "system_design_review",
+          "scope": "request",
+          "task_id": null,
+          "revision": 1,
+          "status": "succeeded"
+        }
+      },
+      {
+        "revision": 1,
+        "etag": "\"00ab5ffb1f404e624ec4d8b5:1\"",
+        "data": {
+          "project_id": "fixture-sandbox",
+          "request_id": "fixture-sandbox-1-request",
+          "stage_run_id": "fixture-sandbox-2-run-4",
           "stage_id": "plan",
           "scope": "request",
           "task_id": null,
@@ -13398,11 +13778,11 @@
       },
       {
         "revision": 1,
-        "etag": "\"4eae5722e969b801ac377348:1\"",
+        "etag": "\"7ed50fa764fc2a4830a50101:1\"",
         "data": {
           "project_id": "fixture-sandbox",
           "request_id": "fixture-sandbox-1-request",
-          "stage_run_id": "fixture-sandbox-1-gate-0",
+          "stage_run_id": "fixture-sandbox-2-gate-0",
           "stage_id": "gate_plan",
           "scope": "request",
           "task_id": null,
@@ -13414,10 +13794,10 @@
     "attempts": [
       {
         "revision": 1,
-        "etag": "\"75d3098cfcaa85752c1c106a:1\"",
+        "etag": "\"916fba2bc9bf7d6a5f071875:1\"",
         "data": {
-          "attempt_id": "fixture-sandbox-1-run-0-attempt",
-          "stage_run_id": "fixture-sandbox-1-run-0",
+          "attempt_id": "fixture-sandbox-2-run-0-attempt",
+          "stage_run_id": "fixture-sandbox-2-run-0",
           "cli": null,
           "model": null,
           "generation": 1,
@@ -13425,8 +13805,8 @@
           "lease_expires_at": null,
           "error_kind": null
         },
-        "startedAt": "2026-12-21T15:45:00.000Z",
-        "endedAt": "2026-12-21T15:45:00.000Z",
+        "startedAt": "2026-12-21T16:30:00.000Z",
+        "endedAt": "2026-12-21T16:30:00.000Z",
         "usage": null,
         "budget": {
           "max_minutes": 5,
@@ -13434,7 +13814,7 @@
         },
         "inputArtifactIds": [],
         "outputArtifactIds": [
-          "fixture-sandbox-1-run-0-attempt-context_pack"
+          "fixture-sandbox-2-run-0-attempt-context_pack"
         ],
         "checkpoint": null,
         "commands": [
@@ -13453,10 +13833,10 @@
       },
       {
         "revision": 1,
-        "etag": "\"6aa28429ee826be8b94f8867:1\"",
+        "etag": "\"378a4c7e56f2f56750defee8:1\"",
         "data": {
-          "attempt_id": "fixture-sandbox-1-run-1-attempt",
-          "stage_run_id": "fixture-sandbox-1-run-1",
+          "attempt_id": "fixture-sandbox-2-run-1-attempt",
+          "stage_run_id": "fixture-sandbox-2-run-1",
           "cli": "claude",
           "model": "claude-sonnet-4-5 (simulated)",
           "generation": 1,
@@ -13464,13 +13844,13 @@
           "lease_expires_at": null,
           "error_kind": null
         },
-        "startedAt": "2026-12-21T15:45:00.000Z",
-        "endedAt": "2026-12-21T15:45:00.000Z",
+        "startedAt": "2026-12-21T16:30:00.000Z",
+        "endedAt": "2026-12-21T16:30:00.000Z",
         "usage": [
           {
             "provider": "simulated",
             "source_namespace": "notes",
-            "provider_call_id": "fixture-sandbox-1-run-1-attempt",
+            "provider_call_id": "fixture-sandbox-2-run-1-attempt",
             "model": "claude-sonnet-4-5 (simulated)",
             "cli": "claude",
             "input_uncached": 4200,
@@ -13483,8 +13863,8 @@
             "total_status": "complete",
             "project_id": "fixture-sandbox",
             "request_id": "fixture-sandbox-1-request",
-            "stage_run_id": "fixture-sandbox-1-run-1",
-            "attempt_id": "fixture-sandbox-1-run-1-attempt",
+            "stage_run_id": "fixture-sandbox-2-run-1",
+            "attempt_id": "fixture-sandbox-2-run-1-attempt",
             "task_id": null
           }
         ],
@@ -13493,11 +13873,12 @@
           "max_tokens": 50000
         },
         "inputArtifactIds": [
-          "fixture-sandbox-1-run-0-attempt-context_pack"
+          "fixture-sandbox-2-run-0-attempt-context_pack"
         ],
         "outputArtifactIds": [
-          "fixture-sandbox-1-run-1-attempt-requirements",
-          "fixture-sandbox-1-run-1-attempt-acceptance"
+          "fixture-sandbox-2-run-1-attempt-requirements",
+          "fixture-sandbox-2-run-1-attempt-acceptance",
+          "fixture-sandbox-2-run-1-attempt-intake_facts"
         ],
         "checkpoint": null,
         "commands": [
@@ -13516,10 +13897,10 @@
       },
       {
         "revision": 1,
-        "etag": "\"34f4b376e1900b1f6a003730:1\"",
+        "etag": "\"5fc0109107a3a43043ec9e1f:1\"",
         "data": {
-          "attempt_id": "fixture-sandbox-1-run-2-attempt",
-          "stage_run_id": "fixture-sandbox-1-run-2",
+          "attempt_id": "fixture-sandbox-2-run-2-attempt",
+          "stage_run_id": "fixture-sandbox-2-run-2",
           "cli": "claude",
           "model": "claude-sonnet-4-5 (simulated)",
           "generation": 1,
@@ -13527,13 +13908,13 @@
           "lease_expires_at": null,
           "error_kind": null
         },
-        "startedAt": "2026-12-21T15:45:00.000Z",
-        "endedAt": "2026-12-21T15:45:00.000Z",
+        "startedAt": "2026-12-21T16:30:00.000Z",
+        "endedAt": "2026-12-21T16:30:00.000Z",
         "usage": [
           {
             "provider": "simulated",
             "source_namespace": "notes",
-            "provider_call_id": "fixture-sandbox-1-run-2-attempt",
+            "provider_call_id": "fixture-sandbox-2-run-2-attempt",
             "model": "claude-sonnet-4-5 (simulated)",
             "cli": "claude",
             "input_uncached": 4200,
@@ -13546,8 +13927,8 @@
             "total_status": "complete",
             "project_id": "fixture-sandbox",
             "request_id": "fixture-sandbox-1-request",
-            "stage_run_id": "fixture-sandbox-1-run-2",
-            "attempt_id": "fixture-sandbox-1-run-2-attempt",
+            "stage_run_id": "fixture-sandbox-2-run-2",
+            "attempt_id": "fixture-sandbox-2-run-2-attempt",
             "task_id": null
           }
         ],
@@ -13556,13 +13937,147 @@
           "max_tokens": 150000
         },
         "inputArtifactIds": [
-          "fixture-sandbox-1-run-0-attempt-context_pack",
-          "fixture-sandbox-1-run-1-attempt-requirements",
-          "fixture-sandbox-1-run-1-attempt-acceptance"
+          "fixture-sandbox-2-run-0-attempt-context_pack",
+          "fixture-sandbox-2-run-1-attempt-requirements",
+          "fixture-sandbox-2-run-1-attempt-acceptance",
+          "fixture-sandbox-2-run-1-attempt-intake_facts"
         ],
         "outputArtifactIds": [
-          "fixture-sandbox-1-run-2-attempt-plan",
-          "fixture-sandbox-1-run-2-attempt-plan_md"
+          "fixture-sandbox-2-run-2-attempt-system_design"
+        ],
+        "checkpoint": null,
+        "commands": [
+          {
+            "command": "Simulate the approved notes task",
+            "result": "Simulated: approved checks passed",
+            "exitCode": 0,
+            "durationSeconds": 2.6
+          }
+        ],
+        "reservedTokens": null,
+        "pendingTokens": null,
+        "switchRefused": null,
+        "accountLabel": null,
+        "route": null
+      },
+      {
+        "revision": 1,
+        "etag": "\"32be48943787e79d3227ab42:1\"",
+        "data": {
+          "attempt_id": "fixture-sandbox-2-run-3-attempt",
+          "stage_run_id": "fixture-sandbox-2-run-3",
+          "cli": "claude",
+          "model": "claude-sonnet-4-5 (simulated)",
+          "generation": 1,
+          "policy_epoch": 1,
+          "lease_expires_at": null,
+          "error_kind": null
+        },
+        "startedAt": "2026-12-21T16:30:00.000Z",
+        "endedAt": "2026-12-21T16:30:00.000Z",
+        "usage": [
+          {
+            "provider": "simulated",
+            "source_namespace": "notes",
+            "provider_call_id": "fixture-sandbox-2-run-3-attempt",
+            "model": "claude-sonnet-4-5 (simulated)",
+            "cli": "claude",
+            "input_uncached": 4200,
+            "input_total": 5800,
+            "cache_read": 1600,
+            "cache_write": 0,
+            "output_total": 850,
+            "reasoning_output": 120,
+            "cache_status": "complete",
+            "total_status": "complete",
+            "project_id": "fixture-sandbox",
+            "request_id": "fixture-sandbox-1-request",
+            "stage_run_id": "fixture-sandbox-2-run-3",
+            "attempt_id": "fixture-sandbox-2-run-3-attempt",
+            "task_id": null
+          }
+        ],
+        "budget": {
+          "max_minutes": 15,
+          "max_tokens": 100000
+        },
+        "inputArtifactIds": [
+          "fixture-sandbox-2-run-0-attempt-context_pack",
+          "fixture-sandbox-2-run-1-attempt-requirements",
+          "fixture-sandbox-2-run-1-attempt-acceptance",
+          "fixture-sandbox-2-run-1-attempt-intake_facts",
+          "fixture-sandbox-2-run-2-attempt-system_design"
+        ],
+        "outputArtifactIds": [
+          "fixture-sandbox-2-run-3-attempt-system_design_review"
+        ],
+        "checkpoint": null,
+        "commands": [
+          {
+            "command": "Simulate the approved notes task",
+            "result": "Simulated: approved checks passed",
+            "exitCode": 0,
+            "durationSeconds": 2.6
+          }
+        ],
+        "reservedTokens": null,
+        "pendingTokens": null,
+        "switchRefused": null,
+        "accountLabel": null,
+        "route": null
+      },
+      {
+        "revision": 1,
+        "etag": "\"68f672072223135e0c5336c9:1\"",
+        "data": {
+          "attempt_id": "fixture-sandbox-2-run-4-attempt",
+          "stage_run_id": "fixture-sandbox-2-run-4",
+          "cli": "claude",
+          "model": "claude-sonnet-4-5 (simulated)",
+          "generation": 1,
+          "policy_epoch": 1,
+          "lease_expires_at": null,
+          "error_kind": null
+        },
+        "startedAt": "2026-12-21T16:30:00.000Z",
+        "endedAt": "2026-12-21T16:30:00.000Z",
+        "usage": [
+          {
+            "provider": "simulated",
+            "source_namespace": "notes",
+            "provider_call_id": "fixture-sandbox-2-run-4-attempt",
+            "model": "claude-sonnet-4-5 (simulated)",
+            "cli": "claude",
+            "input_uncached": 4200,
+            "input_total": 5800,
+            "cache_read": 1600,
+            "cache_write": 0,
+            "output_total": 850,
+            "reasoning_output": 120,
+            "cache_status": "complete",
+            "total_status": "complete",
+            "project_id": "fixture-sandbox",
+            "request_id": "fixture-sandbox-1-request",
+            "stage_run_id": "fixture-sandbox-2-run-4",
+            "attempt_id": "fixture-sandbox-2-run-4-attempt",
+            "task_id": null
+          }
+        ],
+        "budget": {
+          "max_minutes": 15,
+          "max_tokens": 150000
+        },
+        "inputArtifactIds": [
+          "fixture-sandbox-2-run-0-attempt-context_pack",
+          "fixture-sandbox-2-run-1-attempt-requirements",
+          "fixture-sandbox-2-run-1-attempt-acceptance",
+          "fixture-sandbox-2-run-1-attempt-intake_facts",
+          "fixture-sandbox-2-run-2-attempt-system_design",
+          "fixture-sandbox-2-run-3-attempt-system_design_review"
+        ],
+        "outputArtifactIds": [
+          "fixture-sandbox-2-run-4-attempt-plan",
+          "fixture-sandbox-2-run-4-attempt-plan_md"
         ],
         "checkpoint": null,
         "commands": [
@@ -13583,22 +14098,22 @@
     "artifacts": [
       {
         "revision": 1,
-        "etag": "\"6f86d8e69c3cebcd5ed13568:1\"",
+        "etag": "\"f0dff1e7aa021c68510c04cd:1\"",
         "data": {
-          "id": "fixture-sandbox-1-run-0-attempt-context_pack",
+          "id": "fixture-sandbox-2-run-0-attempt-context_pack",
           "kind": "context_pack",
           "schema_version": 1,
           "project_id": "fixture-sandbox",
           "request_id": "fixture-sandbox-1-request",
           "scope": "request",
           "task_id": null,
-          "stage_run_id": "fixture-sandbox-1-run-0",
-          "attempt_id": "fixture-sandbox-1-run-0-attempt",
+          "stage_run_id": "fixture-sandbox-2-run-0",
+          "attempt_id": "fixture-sandbox-2-run-0-attempt",
           "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
-          "head_sha": "9ed015fff352dc2a9355b195497d38f8c8c4d42b",
+          "head_sha": "948c7abb05f63034a94026d105d5d9c28557cac7",
           "snapshot_id": "snapshot-fixture-sandbox-1-request",
           "sha256": "ce0dbe70b98e8f1970e8071257fac0dbc0e6c774828be3dd74925e6616f37dcf",
-          "created_at": "2026-12-21T15:45:00.000Z"
+          "created_at": "2026-12-21T16:30:00.000Z"
         },
         "content": {
           "kind": "context_pack",
@@ -13682,22 +14197,22 @@
       },
       {
         "revision": 1,
-        "etag": "\"ea8733e249bcca49b2ffa364:1\"",
+        "etag": "\"31d28bebfe308a64fe8be349:1\"",
         "data": {
-          "id": "fixture-sandbox-1-run-1-attempt-requirements",
+          "id": "fixture-sandbox-2-run-1-attempt-requirements",
           "kind": "requirements",
           "schema_version": 1,
           "project_id": "fixture-sandbox",
           "request_id": "fixture-sandbox-1-request",
           "scope": "request",
           "task_id": null,
-          "stage_run_id": "fixture-sandbox-1-run-1",
-          "attempt_id": "fixture-sandbox-1-run-1-attempt",
+          "stage_run_id": "fixture-sandbox-2-run-1",
+          "attempt_id": "fixture-sandbox-2-run-1-attempt",
           "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
-          "head_sha": "9ed015fff352dc2a9355b195497d38f8c8c4d42b",
+          "head_sha": "948c7abb05f63034a94026d105d5d9c28557cac7",
           "snapshot_id": "snapshot-fixture-sandbox-1-request",
           "sha256": "1a94b0325e2f4b6b5e08a4401452b141175bcfde11c4a6e71d8cd10ca7208a4d",
-          "created_at": "2026-12-21T15:45:00.000Z"
+          "created_at": "2026-12-21T16:30:00.000Z"
         },
         "content": {
           "kind": "text",
@@ -13706,22 +14221,22 @@
       },
       {
         "revision": 1,
-        "etag": "\"eec41f6fba7ccf70c47fe691:1\"",
+        "etag": "\"0a95f74ada46b591a4b60070:1\"",
         "data": {
-          "id": "fixture-sandbox-1-run-1-attempt-acceptance",
+          "id": "fixture-sandbox-2-run-1-attempt-acceptance",
           "kind": "acceptance",
           "schema_version": 1,
           "project_id": "fixture-sandbox",
           "request_id": "fixture-sandbox-1-request",
           "scope": "request",
           "task_id": null,
-          "stage_run_id": "fixture-sandbox-1-run-1",
-          "attempt_id": "fixture-sandbox-1-run-1-attempt",
+          "stage_run_id": "fixture-sandbox-2-run-1",
+          "attempt_id": "fixture-sandbox-2-run-1-attempt",
           "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
-          "head_sha": "9ed015fff352dc2a9355b195497d38f8c8c4d42b",
+          "head_sha": "948c7abb05f63034a94026d105d5d9c28557cac7",
           "snapshot_id": "snapshot-fixture-sandbox-1-request",
           "sha256": "2a84662839c202df045ace7297f8af0125097664d28bc62b1cf5fcde318b0e1d",
-          "created_at": "2026-12-21T15:45:00.000Z"
+          "created_at": "2026-12-21T16:30:00.000Z"
         },
         "content": {
           "kind": "acceptance",
@@ -13806,22 +14321,274 @@
       },
       {
         "revision": 1,
-        "etag": "\"402fe806ffbee1057aade188:1\"",
+        "etag": "\"2cb43f5752a1a304b3e50ec5:1\"",
         "data": {
-          "id": "fixture-sandbox-1-run-2-attempt-plan",
+          "id": "fixture-sandbox-2-run-1-attempt-intake_facts",
+          "kind": "intake_facts",
+          "schema_version": 1,
+          "project_id": "fixture-sandbox",
+          "request_id": "fixture-sandbox-1-request",
+          "scope": "request",
+          "task_id": null,
+          "stage_run_id": "fixture-sandbox-2-run-1",
+          "attempt_id": "fixture-sandbox-2-run-1-attempt",
+          "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+          "head_sha": "948c7abb05f63034a94026d105d5d9c28557cac7",
+          "snapshot_id": "snapshot-fixture-sandbox-1-request",
+          "sha256": "fc790cb37a538ccc309ee461cf263652859525cfe84a23e8436d16ed359a7e8e",
+          "created_at": "2026-12-21T16:30:00.000Z"
+        },
+        "content": {
+          "kind": "intake_facts",
+          "value": {
+            "changes_data": false,
+            "changes_api": false,
+            "large": false,
+            "reason": "Simulated request."
+          }
+        }
+      },
+      {
+        "revision": 1,
+        "etag": "\"2f095f76470e03bbc0d9c5dc:1\"",
+        "data": {
+          "id": "fixture-sandbox-2-run-2-attempt-system_design",
+          "kind": "system_design",
+          "schema_version": 1,
+          "project_id": "fixture-sandbox",
+          "request_id": "fixture-sandbox-1-request",
+          "scope": "request",
+          "task_id": null,
+          "stage_run_id": "fixture-sandbox-2-run-2",
+          "attempt_id": "fixture-sandbox-2-run-2-attempt",
+          "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+          "head_sha": "948c7abb05f63034a94026d105d5d9c28557cac7",
+          "snapshot_id": "snapshot-fixture-sandbox-1-request",
+          "sha256": "0b058a1a320dcc754fce8f576bfdbe3440bbeac9c076b877286adb2ad5c25266",
+          "created_at": "2026-12-21T16:30:00.000Z"
+        },
+        "content": {
+          "kind": "system_design",
+          "value": {
+            "scope": "full",
+            "designer": "Claude",
+            "change_reason": "Add order management for the shop.",
+            "stack": [
+              {
+                "id": "stack-next",
+                "name": "Next.js",
+                "version": "16.4",
+                "in_library": true,
+                "library_id": "library-next",
+                "reason": "The approved scaffold uses the existing web stack."
+              },
+              {
+                "id": "stack-postgres",
+                "name": "PostgreSQL",
+                "version": "17",
+                "in_library": true,
+                "library_id": "library-postgres",
+                "reason": "Orders need durable relational storage."
+              }
+            ],
+            "components": [
+              {
+                "id": "component-orders-page",
+                "name": "Order page",
+                "responsibility": "Enter and view shop orders."
+              },
+              {
+                "id": "component-orders-api",
+                "name": "Orders API",
+                "responsibility": "Validate and persist order lines."
+              },
+              {
+                "id": "component-postgres",
+                "name": "PostgreSQL",
+                "responsibility": "Store orders and order lines."
+              }
+            ],
+            "connections": [
+              {
+                "id": "connection-page-api",
+                "source": "component-orders-page",
+                "target": "component-orders-api",
+                "description": "Sends order details and receives the saved order."
+              },
+              {
+                "id": "connection-api-db",
+                "source": "component-orders-api",
+                "target": "component-postgres",
+                "description": "Reads and writes order records."
+              }
+            ],
+            "data": [
+              {
+                "id": "table-orders",
+                "name": "orders",
+                "fields": [
+                  {
+                    "id": "field-order-id",
+                    "name": "id",
+                    "type": "uuid",
+                    "key": true
+                  },
+                  {
+                    "id": "field-created",
+                    "name": "created_at",
+                    "type": "timestamp",
+                    "key": false
+                  },
+                  {
+                    "id": "field-status",
+                    "name": "status",
+                    "type": "text",
+                    "key": false
+                  }
+                ],
+                "relations": []
+              },
+              {
+                "id": "table-order-items",
+                "name": "order_items",
+                "fields": [
+                  {
+                    "id": "field-item-id",
+                    "name": "id",
+                    "type": "uuid",
+                    "key": true
+                  },
+                  {
+                    "id": "field-order-id-ref",
+                    "name": "order_id",
+                    "type": "uuid",
+                    "key": false
+                  },
+                  {
+                    "id": "field-product-id",
+                    "name": "product_id",
+                    "type": "uuid",
+                    "key": false
+                  },
+                  {
+                    "id": "field-quantity",
+                    "name": "quantity",
+                    "type": "integer",
+                    "key": false
+                  },
+                  {
+                    "id": "field-unit-price",
+                    "name": "unit_price",
+                    "type": "numeric",
+                    "key": false
+                  }
+                ],
+                "relations": [
+                  {
+                    "id": "relation-order",
+                    "table": "table-orders",
+                    "description": "Each item belongs to one order."
+                  }
+                ]
+              }
+            ],
+            "api": [
+              {
+                "id": "endpoint-create-order",
+                "method": "POST",
+                "path": "/api/orders",
+                "input": "Order lines and quantities.",
+                "output": "The created order and its lines.",
+                "permission": "Only a person with shop write access."
+              },
+              {
+                "id": "endpoint-list-orders",
+                "method": "GET",
+                "path": "/api/orders",
+                "input": "Page cursor and optional status.",
+                "output": "A page of orders.",
+                "permission": "Only a person with shop read access."
+              }
+            ],
+            "layout": [
+              {
+                "id": "layout-orders",
+                "path": "app/orders",
+                "responsibility": "Order entry and history page."
+              },
+              {
+                "id": "layout-api-orders",
+                "path": "app/api/orders",
+                "responsibility": "Order API handlers."
+              }
+            ],
+            "decisions": [
+              {
+                "id": "decision-price",
+                "choice": "Store price on the order line",
+                "alternatives": "Rejected reading the current product price",
+                "reason": "A product price may change after the order is placed."
+              }
+            ],
+            "assumptions": [
+              {
+                "id": "assumption-access",
+                "text": "Staff can access the shop."
+              },
+              {
+                "id": "assumption-products",
+                "text": "The product catalogue already exists."
+              }
+            ]
+          }
+        }
+      },
+      {
+        "revision": 1,
+        "etag": "\"9ba02182da1dfbf5b75beffc:1\"",
+        "data": {
+          "id": "fixture-sandbox-2-run-3-attempt-system_design_review",
+          "kind": "system_design_review",
+          "schema_version": 1,
+          "project_id": "fixture-sandbox",
+          "request_id": "fixture-sandbox-1-request",
+          "scope": "request",
+          "task_id": null,
+          "stage_run_id": "fixture-sandbox-2-run-3",
+          "attempt_id": "fixture-sandbox-2-run-3-attempt",
+          "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+          "head_sha": "948c7abb05f63034a94026d105d5d9c28557cac7",
+          "snapshot_id": "snapshot-fixture-sandbox-1-request",
+          "sha256": "3bfe5281bef3c5b41c819c0f6665333256f7a95d77839090074969fbf2e1179e",
+          "created_at": "2026-12-21T16:30:00.000Z"
+        },
+        "content": {
+          "kind": "system_design_review",
+          "value": {
+            "findings": [],
+            "design_digest": "0b058a1a320dcc754fce8f576bfdbe3440bbeac9c076b877286adb2ad5c25266",
+            "same_cli": false
+          }
+        }
+      },
+      {
+        "revision": 1,
+        "etag": "\"d3bb58cde1facf0edc594b7f:1\"",
+        "data": {
+          "id": "fixture-sandbox-2-run-4-attempt-plan",
           "kind": "plan",
           "schema_version": 1,
           "project_id": "fixture-sandbox",
           "request_id": "fixture-sandbox-1-request",
           "scope": "request",
           "task_id": null,
-          "stage_run_id": "fixture-sandbox-1-run-2",
-          "attempt_id": "fixture-sandbox-1-run-2-attempt",
+          "stage_run_id": "fixture-sandbox-2-run-4",
+          "attempt_id": "fixture-sandbox-2-run-4-attempt",
           "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
-          "head_sha": "9ed015fff352dc2a9355b195497d38f8c8c4d42b",
+          "head_sha": "948c7abb05f63034a94026d105d5d9c28557cac7",
           "snapshot_id": "snapshot-fixture-sandbox-1-request",
-          "sha256": "f1bf86b01411c0ab4bb83e420cbb9d9dda3f26a402c4697f48c258c6b8bd59a1",
-          "created_at": "2026-12-21T15:45:00.000Z"
+          "sha256": "f20b0280fde47e878905b5beae8427753d868b64d55e12fbadee4c7255e87f49",
+          "created_at": "2026-12-21T16:30:00.000Z"
         },
         "content": {
           "kind": "plan",
@@ -13830,6 +14597,7 @@
             "acceptance_digest": "2a84662839c202df045ace7297f8af0125097664d28bc62b1cf5fcde318b0e1d",
             "config_digest": "d5b67b04681c61bd3d092946975824b71cc8aeb006fbc7c9510fdab2405b6633",
             "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
+            "design_digest": "0b058a1a320dcc754fce8f576bfdbe3440bbeac9c076b877286adb2ad5c25266",
             "baseline_digest": null,
             "workflow": "feature",
             "required_suites": [
@@ -13841,14 +14609,16 @@
             "tasks": [
               {
                 "key": "TASK-412",
-                "title": "Document and validate bounded agent settings",
-                "goal": "Document and validate bounded agent settings. Preserve existing note behavior.",
+                "title": "Build order management and record the design decision",
+                "goal": "Implement the order page, API and storage, and record the price decision.",
                 "risk": "med",
                 "depends_on": [],
                 "allowed_files": [
                   "src/config/agent-config.ts",
                   "src/config/validate-config.ts",
-                  "tests/agent-config.test.ts"
+                  "tests/agent-config.test.ts",
+                  "app/**",
+                  "docs/architecture/orders.md"
                 ],
                 "tests": [
                   "npm test -- note-list",
@@ -13872,31 +14642,40 @@
                 ],
                 "touches_ui": false,
                 "touches_backend": true,
-                "ui": null
+                "ui": null,
+                "design_refs": [
+                  "component-orders-page",
+                  "component-orders-api",
+                  "table-orders",
+                  "table-order-items",
+                  "endpoint-create-order",
+                  "endpoint-list-orders",
+                  "decision-price"
+                ]
               }
             ],
-            "digest": "a7d7e1c0f4b8a77b14e43706115e0ac9d760ffac55fb2057234c682206b532b5"
+            "digest": "3c4cd6ce8bcdc95921f2ca28061d1b837ae788826c50d42d3b267a7c4acca267"
           }
         }
       },
       {
         "revision": 1,
-        "etag": "\"3059c06aa0f513bf4f05b13c:1\"",
+        "etag": "\"44c15997c785e0c2277908d9:1\"",
         "data": {
-          "id": "fixture-sandbox-1-run-2-attempt-plan_md",
+          "id": "fixture-sandbox-2-run-4-attempt-plan_md",
           "kind": "plan_md",
           "schema_version": 1,
           "project_id": "fixture-sandbox",
           "request_id": "fixture-sandbox-1-request",
           "scope": "request",
           "task_id": null,
-          "stage_run_id": "fixture-sandbox-1-run-2",
-          "attempt_id": "fixture-sandbox-1-run-2-attempt",
+          "stage_run_id": "fixture-sandbox-2-run-4",
+          "attempt_id": "fixture-sandbox-2-run-4-attempt",
           "base_sha": "5718589fd12416224e493ba55b94ec90b2ba1213",
-          "head_sha": "9ed015fff352dc2a9355b195497d38f8c8c4d42b",
+          "head_sha": "948c7abb05f63034a94026d105d5d9c28557cac7",
           "snapshot_id": "snapshot-fixture-sandbox-1-request",
           "sha256": "f4d003284ffea501fcd1dc52f20235233e49d2c475742d2d1fddee3e7e5d299f",
-          "created_at": "2026-12-21T15:45:00.000Z"
+          "created_at": "2026-12-21T16:30:00.000Z"
         },
         "content": {
           "kind": "text",
@@ -13933,6 +14712,16 @@
         "role": "planner",
         "executor": "Model adapter (simulated)",
         "status": "idle",
+        "runs": 2,
+        "passed": 2,
+        "tokens": 13300
+      },
+      {
+        "revision": 1,
+        "etag": "\"789c5b7de1a92a3aae0fe6ef:1\"",
+        "role": "reviewer",
+        "executor": "Model adapter (simulated)",
+        "status": "idle",
         "runs": 1,
         "passed": 1,
         "tokens": 6650
@@ -13945,6 +14734,7 @@
   {
     "projectId": "fixture-reading",
     "projectName": "Reading List",
+    "repositoryHasCode": null,
     "streamSeq": 0,
     "requests": [],
     "tasks": [],

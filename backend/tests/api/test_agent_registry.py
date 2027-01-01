@@ -22,6 +22,8 @@ def test_registry_installed(client, signed_in, app, engine, settings):
     response = client.get("/api/v1/agent-registry")
     assert response.status_code == 200
     body = response.json()
+    assert body["agentVersionState"] == "ok"
+    assert client.get("/api/v1/portfolio").json()["agentVersionState"] == "ok"
     assert body["version"] == body["installedVersion"] == bundle.version
     assert body["active"] is False and body["pointerRevision"] == 0
     assert len(body["stages"]) == len(app.state.registry.stages)
@@ -99,8 +101,8 @@ def test_edited_history_and_changed_base(client, signed_in, app, engine, setting
             )
         )
     response = client.get("/api/v1/agent-registry")
-    assert response.status_code == 503
-    assert response.json()["code"] == "snapshot_corrupt"
+    assert response.status_code == 200
+    assert response.json()["agentVersionState"] == "snapshot_corrupt"
 
 
 def test_first_approval_is_version_two_only_for_the_changed_stage(
@@ -191,3 +193,132 @@ def test_manager_reads_the_registry_without_paths_or_secrets(client, signed_in, 
     assert str(root) not in text and str(Path.home()) not in text
     assert settings.database_url not in text
     assert not re.search(r"sk-[A-Za-z0-9]|gh[pousr]_[A-Za-z0-9]|BEGIN [A-Z ]*PRIVATE KEY", text)
+
+
+def test_foreign_compiler_state_in_registry_and_portfolio(
+    client, signed_in, app, engine, settings, owner, monkeypatch, caplog, member_project
+):
+    from sqlalchemy import insert
+
+    from aegisflow.db import tables as t
+
+    installed = agent_versions.installed_bundle(Path(__file__).resolve().parents[3], settings)
+    foreign = installed.model_copy(
+        update={"subject": installed.subject.model_copy(update={"compiler": "f" * 64})}
+    )
+    with engine.begin() as conn:
+        agent_versions.save(conn, foreign, "edited", installed.version, validated=True)
+        conn.execute(
+            insert(t.evaluation_version).values(
+                scope="global",
+                revision=1,
+                subject_version=foreign.version,
+                snapshot_version=foreign.version,
+                subject=foreign.subject.model_dump(mode="json"),
+                action="activate",
+                profile="test",
+                reason="test",
+                actor_id=owner,
+                command_key="foreign-compiler",
+            )
+        )
+    from aegisflow.context.agent_statistics import StatisticsVersionError, refresh
+
+    try:
+        refresh(engine, installed.version)
+    except StatisticsVersionError as error:
+        assert error.code == "snapshot_incompatible"
+        assert error.version == foreign.version
+    else:
+        raise AssertionError("foreign compiler was accepted")
+
+    from unittest.mock import MagicMock
+
+    from aegisflow.ask_manager import schedule
+    from aegisflow.orchestration import worker
+    from aegisflow.orchestration.policy import EnginePolicy
+
+    service = worker.WorkerService(
+        engine, MagicMock(), MagicMock(), MagicMock(), EnginePolicy(subject_version=installed.version), ""
+    )
+    for name in ("_beat", "_repositories", "_relay", "_fairness"):
+        monkeypatch.setattr(service, name, lambda: None)
+    monkeypatch.setattr(schedule, "run_due", lambda *args: None)
+    for name in (
+        "_next_reconciliation_release",
+        "_next_redelivery",
+        "_next_library",
+        "_next_scan",
+        "_next_probe",
+        "_next_runtime_retry",
+    ):
+        setattr(service, name, float("inf"))
+    for _ in range(2):
+        service._next_statistics = 0
+        service.tick()
+    lines = [line for line in caplog.text.splitlines() if "maintenance statistics" in line]
+    assert len(lines) == 1
+    assert "snapshot_incompatible" in lines[0] and foreign.version[:10] in lines[0]
+
+    agent_versions.clear_cache()
+    original_load = agent_versions.load
+    calls = []
+
+    def counted_load(*args, **kwargs):
+        calls.append(1)
+        return original_load(*args, **kwargs)
+
+    monkeypatch.setattr(agent_versions, "load", counted_load)
+    from sqlalchemy import event
+
+    statements = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        with engine.connect() as conn:
+            assert agent_versions.version_state(conn, installed) == "snapshot_incompatible"
+            statements.clear()
+            assert agent_versions.version_state(conn, installed) == "snapshot_incompatible"
+        assert all("agent_snapshot.content," not in statement for statement in statements)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert len(calls) == 1
+    app.state.agent_bundle = installed
+    project = member_project("agent-error")
+    from sqlalchemy import func, select
+
+    with engine.connect() as conn:
+        before = tuple(
+            conn.scalar(select(func.count()).select_from(table)) for table in (t.request, t.event, t.outbox)
+        )
+    response = client.post(
+        f"/api/v1/projects/{project}/requests",
+        json={"title": "Example", "workflow": "feature", "touchesUi": False},
+        headers=signed_in | {"Idempotency-Key": "foreign-request"},
+    )
+    assert (response.status_code, response.json()["code"]) == (409, "snapshot_incompatible")
+    with engine.connect() as conn:
+        assert (
+            tuple(
+                conn.scalar(select(func.count()).select_from(table))
+                for table in (t.request, t.event, t.outbox)
+            )
+            == before
+        )
+    for url in ("/api/v1/portfolio", "/api/v1/agent-registry"):
+        response = client.get(url)
+        assert response.status_code == 200
+        assert response.json()["agentVersionState"] == "snapshot_incompatible"
+
+
+def test_fresh_install_without_snapshot_is_ok(client, signed_in, app, settings):
+    installed = agent_versions.installed_bundle(Path(__file__).resolve().parents[3], settings)
+    stage = next(iter(agent_versions.materialize(installed).config.prompts))
+    app.state.agent_bundle = agent_versions.apply_changes(
+        installed, agent_versions.Changes(prompts={stage: "A unique valid prompt for the missing snapshot."})
+    )
+    assert client.get("/api/v1/portfolio").json()["agentVersionState"] == "ok"
+    assert client.get("/api/v1/agent-registry").json()["agentVersionState"] == "ok"

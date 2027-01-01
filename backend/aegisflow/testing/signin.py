@@ -128,6 +128,8 @@ if sys.argv[1:] == ["debug", "models"]:
     sys.exit(0)
 if sys.argv[1:] == ["login"]:
     listener = socket.socket()
+    # Như CLI thật: kết nối cũ còn sót trên cổng không cản việc mở lại.
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     listener.bind(("127.0.0.1", 1455))
     listener.listen()
     print("Starting local login server on http://localhost:1455.\n"

@@ -21,6 +21,7 @@ import {
 import { useCommandIntent, useStudio } from "@/lib/studio-provider";
 import type { CommandResult, NewRequest, WriteKey } from "@/lib/studio-client";
 
+import { DesignChoice } from "@/features/system-design/design-choice";
 import { CommandResultMessage } from "./command-result";
 
 export function RequestForm({
@@ -35,7 +36,8 @@ export function RequestForm({
   const t = useT();
   const { locale } = useLocale();
   const router = useRouter();
-  const { client, projectId } = useStudio();
+  const { client, projectId, snapshot } = useStudio();
+  const [designChoice, setDesignChoice] = useState<"auto" | "always" | "skip">("auto");
   const writable = useWritable();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -59,6 +61,7 @@ export function RequestForm({
     setResult(next);
     if (next.kind !== "pending") intentBody.current = null;
     if (next.kind === "recorded") {
+      setDesignChoice("auto");
       setTitle("");
       setDescription("");
       setWorkflow(null);
@@ -98,6 +101,14 @@ export function RequestForm({
                 touchesBackend: backend,
                 hasApprovedBaseline: (ui || workflow === "ui-feature") && baseline,
                 draft,
+                ...(["feature", "ui-feature", "refactor"].includes(workflow)
+                  ? {
+                      designChoice:
+                        snapshot?.repositoryHasCode === false && designChoice === "skip"
+                          ? ("auto" as const)
+                          : designChoice,
+                    }
+                  : {}),
               }
             : null;
       if (!body) return;
@@ -220,6 +231,15 @@ export function RequestForm({
               </p>
             )}
           </fieldset>
+          {workflow && ["feature", "ui-feature", "refactor"].includes(workflow) && (
+            <DesignChoice
+              locale={locale}
+              value={designChoice}
+              hasCode={snapshot?.repositoryHasCode !== false}
+              onChange={setDesignChoice}
+              requestKind={workflow as "feature" | "ui-feature" | "refactor"}
+            />
+          )}
           <label className="block">
             <Checkbox
               className="align-text-bottom"

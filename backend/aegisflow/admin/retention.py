@@ -30,6 +30,9 @@ def _references(content: object) -> set[str]:
 
 
 def run_retention(engine: Engine, settings: Settings, *, now: datetime) -> dict[str, int | bool]:
+    from aegisflow.admin.graph_retention import collect_graphs
+
+    collect_graphs(engine, settings.data_dir)
     with engine.begin() as conn:
         events = prune_events(conn, keep_days=30, now=now)
     deleted = 0

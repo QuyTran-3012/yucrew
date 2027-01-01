@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { StudioProvider } from "@/lib/studio-provider";
 import { LocaleProvider } from "@/lib/i18n/provider";
-import { createHarness } from "@/lib/fixture/test-harness";
+import { createHarness as createFixtureHarness } from "@/lib/fixture/test-harness";
 import { ApprovalDetail } from "./approval-detail";
 import { ApprovalList } from "./approval-list";
 import { ConnectedShell } from "@/app/(console)/console-shell";
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   usePathname: () => "/approvals",
+  useRouter: () => ({ replace: vi.fn() }),
 }));
 
 beforeAll(() => {
@@ -33,6 +34,17 @@ function mount(id?: string, locale = "en", harness = createHarness()) {
   );
   return harness;
 }
+/** The sample data has two open questions; these tests look at one card. */
+function createHarness(...args: Parameters<typeof createFixtureHarness>) {
+  const h = createFixtureHarness(...args);
+  const list = h.client.managerQuestions.bind(h.client);
+  h.client.managerQuestions = async () => {
+    const found = await list();
+    return found && { ...found, items: found.items.filter((item) => item.requestKey === "REQ-072") };
+  };
+  return h;
+}
+
 describe("approval review", () => {
   it("lists open manager questions with a link to the run", async () => {
     mount();
@@ -43,6 +55,15 @@ describe("approval review", () => {
     );
     expect(screen.getByText("6 pending")).toBeVisible();
     expect(screen.getByRole("link", { name: /View run · REQ-072/ })).toHaveClass("block");
+  });
+  it("lists every open question, each with the link to its own run", async () => {
+    mount(undefined, "en", createFixtureHarness());
+    expect(await screen.findAllByRole("heading", { name: "The Manager needs your decision" })).toHaveLength(
+      2,
+    );
+    for (const key of ["REQ-072", "REQ-078"])
+      expect(screen.getByRole("link", { name: new RegExp(`View run · ${key}`) })).toBeVisible();
+    expect(screen.getByText("7 pending")).toBeVisible();
   });
   it("counts questions in the menu and removes the count after an answer", async () => {
     const h = createHarness();
@@ -278,4 +299,151 @@ it.each([
   } else {
     expect(screen.queryByText(/Allowed for this plan:/)).not.toBeInTheDocument();
   }
+});
+
+it.each([
+  ["en", "Design review", "Same AI type as designer", "Revise design", "Confirm return", "Reason"],
+  ["vi", "Rà thiết kế", "Cùng loại AI đã thiết kế", "Sửa thiết kế", "Xác nhận trả về", "Lý do"],
+])(
+  "shows system design before the plan and returns it in %s",
+  async (locale, reviewTitle, sameAi, reviseDesign, confirm, reason) => {
+    const { designSample } = await import("@/features/system-design/sample");
+    const h = createHarness();
+    const original = h.client.snapshot.bind(h.client);
+    vi.spyOn(h.client, "snapshot").mockImplementation(async (project) => {
+      const s = await original(project);
+      const gate = s.gates.find((g) => g.gateRunId === "AP-PLAN-1")!;
+      const base = s.artifacts.find((a) => a.data.request_id === gate.requestId)!;
+      s.requests
+        .find((r) => r.data.request_id === gate.requestId)!
+        .plans.find((p) => p.data.digest === gate.digest)!.data.design_digest = base.data.sha256;
+      s.artifacts.push({
+        ...base,
+        data: { ...base.data, created_at: gate.openedAt },
+        content: { kind: "system_design", value: designSample },
+      });
+      s.artifacts.push({
+        ...base,
+        data: { ...base.data, created_at: gate.openedAt },
+        content: {
+          kind: "system_design_review",
+          value: { design_digest: base.data.sha256, same_cli: true, findings: [] },
+        },
+      });
+      return s;
+    });
+    const decide = vi.spyOn(h.client, "decide");
+    mount("AP-PLAN-1", locale, h);
+    expect(await screen.findByRole("heading", { name: reviewTitle })).toBeVisible();
+    expect(screen.getByText(sameAi)).toBeVisible();
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("button", { name: locale === "en" ? "Request changes" : "Yêu cầu sửa" }),
+    );
+    await user.click(screen.getByRole("radio", { name: new RegExp(reviseDesign) }));
+    await user.type(screen.getByLabelText(reason), "Fix the design");
+    await user.click(screen.getByRole("button", { name: confirm }));
+    expect(decide).toHaveBeenCalledWith(
+      expect.objectContaining({ revise: "design", comment: "Fix the design" }),
+    );
+  },
+);
+
+it.each([
+  ["en", "Design review", "Request changes", "Revise plan only", "Reason", "Confirm return"],
+  ["vi", "Rà thiết kế", "Yêu cầu sửa", "Chỉ sửa kế hoạch", "Lý do", "Xác nhận trả về"],
+])("reviews and returns the seeded design in %s", async (locale, review, action, target, reason, confirm) => {
+  const h = createFixtureHarness({ allProjects: true });
+  const s = await h.client.snapshot(h.foreignProjectId);
+  const gate = s.gates.find((g) => g.gate === "plan" && g.state === "pending")!;
+  const spy = vi.spyOn(h.client, "decide");
+  localStorage.setItem("aegisflow.locale", locale);
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client} initialProjectId={h.foreignProjectId}>
+        <ApprovalDetail id={gate.gateRunId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByRole("heading", { name: review })).toBeVisible();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: action }));
+  await user.click(screen.getByRole("radio", { name: new RegExp(target) }));
+  await user.type(screen.getByLabelText(reason), "Adjust the plan");
+  await user.click(screen.getByRole("button", { name: confirm }));
+  expect(spy).toHaveBeenCalledWith(expect.objectContaining({ revise: "plan", comment: "Adjust the plan" }));
+  expect(
+    await screen.findByText(locale === "en" ? "Decision recorded" : "Đã ghi nhận quyết định"),
+  ).toBeVisible();
+});
+
+it.each([
+  ["en", "Not reviewed"],
+  ["vi", "Chưa được rà"],
+])("warns at the plan gate when design review is unfinished in %s", async (locale, warning) => {
+  const h = createFixtureHarness({ allProjects: true });
+  const snapshot = await h.client.snapshot(h.foreignProjectId);
+  const gate = snapshot.gates.find((g) => g.gate === "plan" && g.state === "pending")!;
+  snapshot.requests.find((r) => r.data.request_id === gate.requestId)!.designReview.state = "unreviewed";
+  snapshot.artifacts = snapshot.artifacts.filter((a) => a.content.kind !== "system_design_review");
+  vi.spyOn(h.client, "snapshot").mockResolvedValue(snapshot);
+  localStorage.setItem("aegisflow.locale", locale);
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client} initialProjectId={h.foreignProjectId}>
+        <ApprovalDetail id={gate.gateRunId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByText(warning)).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: locale === "en" ? /Approve plan/ : /Duyệt kế hoạch/ }),
+  ).toBeVisible();
+});
+
+it.each(["en", "vi"])("shows open review points before approval in %s", async (locale) => {
+  const h = createFixtureHarness({ allProjects: true });
+  const snapshot = await h.client.snapshot(h.foreignProjectId);
+  const gate = snapshot.gates.find((g) => g.gate === "plan" && g.state === "pending")!;
+  const review = snapshot.artifacts.find((a) => a.content.kind === "system_design_review")!;
+  if (review.content.kind !== "system_design_review") throw new Error("missing review");
+  review.content.value.findings = [
+    {
+      id: "finding-1",
+      level: "must_fix",
+      section: "table-orders",
+      reason: "Keep purchase prices",
+      suggestion: "Store the price",
+    },
+  ];
+  review.content.value.same_cli = true;
+  vi.spyOn(h.client, "snapshot").mockResolvedValue(snapshot);
+  localStorage.setItem("aegisflow.locale", locale);
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client} initialProjectId={h.foreignProjectId}>
+        <ApprovalDetail id={gate.gateRunId} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByText("Keep purchase prices")).toBeVisible();
+  expect(
+    screen.getByText(locale === "vi" ? "Cùng loại AI đã thiết kế" : "Same AI type as designer"),
+  ).toBeVisible();
+  const approve = screen.getByRole("button", { name: locale === "vi" ? /Duyệt kế hoạch/ : /Approve plan/ });
+  expect(
+    screen.getByText("Keep purchase prices").compareDocumentPosition(approve) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+});
+
+it.each([
+  ["en", "Request changes", "Comment", "Design review"],
+  ["vi", "Yêu cầu sửa", "Nhận xét", "Rà thiết kế"],
+])("keeps the plan-only approval flow in %s", async (locale, action, comment, review) => {
+  mount("AP-PLAN-1", locale);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: action }));
+  expect(screen.getByLabelText(comment)).toHaveFocus();
+  expect(screen.queryByRole("heading", { name: review })).not.toBeInTheDocument();
 });

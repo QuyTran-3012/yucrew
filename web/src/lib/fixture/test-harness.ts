@@ -8,6 +8,7 @@ export function createHarness(
     allProjects?: boolean;
     libraryOwner?: boolean;
     libraryUnavailable?: boolean;
+    agentVersionState?: import("../studio-client").Portfolio["agentVersionState"];
   } = {},
 ) {
   let raw: string | null = null;
@@ -51,6 +52,7 @@ export function createHarness(
       scenario: config.scenario,
       libraryOwner,
       libraryUnavailable: config.libraryUnavailable,
+      agentVersionState: config.agentVersionState,
       fault,
       onStorage(listener) {
         listeners.add(listener);

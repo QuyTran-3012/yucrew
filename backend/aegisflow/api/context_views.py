@@ -204,6 +204,7 @@ class ContextAttemptView(Contract):
     number: int
     status: str | None
     reason: str | None
+    codeMapReason: str | None = None
     blockedItems: tuple[str, ...]
     baseSha: str | None
     manifestDigest: str | None
@@ -332,6 +333,7 @@ def context_trace(
                 number=attempt.generation,
                 status=row.status if row else None,
                 reason=row.reason if row else None,
+                codeMapReason=meta.get("code_map_reason"),
                 blockedItems=tuple(meta.get("blocked_items", ())),
                 baseSha=row.base_sha[:12] if row else None,
                 manifestDigest=row.manifest_digest[:12] if row else None,

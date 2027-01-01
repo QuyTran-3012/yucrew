@@ -1,5 +1,6 @@
 # ruff: noqa: F811
 
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -7,14 +8,21 @@ from sqlalchemy import insert
 
 from aegisflow.db import tables as t
 from aegisflow.orchestration import selector as s
+from tests.orchestration.conftest import REGISTRY, expanded_stage
 from tests.orchestration.test_selector import NOW, RULES, account
 from tests.usage.test_worker_budget import model_case  # noqa: F401
 
 
-def choose(accounts, choices=(("a", "model"), ("b", "model")), step=None, allowed=("claude", "codex")):
+def choose(
+    accounts,
+    choices=(("a", "model"), ("b", "model")),
+    step=None,
+    allowed=("claude", "codex"),
+    auto_switch=(("claude", True), ("codex", True)),
+):
     assignment = s.Assignment(scope="role", item="reviewer", level="", choices=choices, revision=1)
     return s.select_route(
-        s.Facts(accounts=accounts, assignments=(assignment,)),
+        s.Facts(accounts=accounts, assignments=(assignment,), auto_switch=auto_switch),
         step or s.Step(),
         RULES,
         SimpleNamespace(id="review-stage", role="reviewer"),
@@ -23,7 +31,7 @@ def choose(accounts, choices=(("a", "model"), ("b", "model")), step=None, allowe
         frozenset(allowed),
         frozenset(allowed),
         None,
-        {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        {"claude": {"strong": "model", "cheap": None}, "codex": {"strong": "model", "cheap": None}},
         NOW,
     )
 
@@ -88,6 +96,18 @@ def test_quota_before_and_inside_stage_and_switch_off():
     assert isinstance(choose(accounts, step=s.Step(cli="claude", account_id="a")), s.Wait)
 
 
+@pytest.mark.parametrize("auto_switch", [True, False])
+def test_single_account_role_assignment_stays_pinned(auto_switch):
+    first = account("a", "claude", quota_exhausted_at=NOW, next_try_at=NOW + timedelta(hours=1))
+    result = choose(
+        (first, account("b", "claude")),
+        choices=(("a", "model"),),
+        step=s.Step(cli="claude", account_id="a"),
+        auto_switch=(("claude", auto_switch), ("codex", True)),
+    )
+    assert isinstance(result, s.Wait) and result.account_id == "a"
+
+
 def test_model_refusal_only_drops_pair_and_auth_drops_account():
     first = account("a", "claude").model_copy(
         update={
@@ -102,6 +122,31 @@ def test_model_refusal_only_drops_pair_and_auth_drops_account():
     assert isinstance(result, s.Wait)
     result = choose((first.model_copy(update={"needs_signin": True}),), choices=choices)
     assert isinstance(result, s.Refused) and result.reason == "needs_signin"
+
+
+def test_effort_follows_selected_choice_and_legacy_digest_is_stable():
+    from aegisflow.contracts.base import digest_of
+
+    legacy = s.Assignment(scope="role", item="reviewer", level="", choices=(("a", "model"),), revision=7)
+    assert digest_of(legacy) == "5cc09ef004c093ba9560756aa0d9088f687af84b4da066d0a1c2ac231c418ac4"
+    row = legacy.model_copy(update={"choices": (("a", "model"), ("b", "model")), "efforts": ("low", "high")})
+    facts = s.Facts(accounts=(account("a", "claude"), account("b", "codex")), assignments=(row,))
+    args = (
+        facts,
+        RULES,
+        SimpleNamespace(id="review-stage", role="reviewer"),
+        None,
+        False,
+        frozenset(("claude", "codex")),
+        frozenset(("claude", "codex")),
+        None,
+        {"claude": {"strong": "model", "cheap": None}, "codex": {"strong": "model", "cheap": None}},
+        NOW,
+    )
+    same = s.select_route(args[0], s.Step(cli="claude", account_id="a"), *args[1:])
+    switched = s.select_route(args[0], s.Step(cli="codex"), *args[1:])
+    assert isinstance(same, s.Chosen) and same.account_id == "a" and same.effort == "low"
+    assert isinstance(switched, s.Chosen) and switched.account_id == "b" and switched.effort == "high"
 
 
 def test_automatic_ignores_account_models_and_blocks_api_with_enabled_subscription():
@@ -175,8 +220,6 @@ def test_storage_and_live_stage_precedence(db):
 )
 @pytest.mark.parametrize("cli,identity", [("claude", "a"), ("codex", "b")])
 def test_automatic_matches_literal_legacy_results(role, normal, hard, cli, identity):
-    from tests.orchestration.conftest import REGISTRY
-
     assert REGISTRY.route_rules is not None
     for hard_risk, expected in ((False, normal), (True, hard)):
         candidate = s.Account(
@@ -212,18 +255,15 @@ def test_claim_api_refusal_code(engine, db, run_seed):
     from sqlalchemy import update
 
     from aegisflow.orchestration.claim import NotClaimed
-    from tests.orchestration.conftest import REGISTRY
     from tests.orchestration.test_claim_route import account as add_account
     from tests.orchestration.test_claim_route import profile, routed
 
     profile(engine, "claude")
     p, _, run = run_seed()
-    stage = next(s for s in REGISTRY.workflows["feature"].planning if REGISTRY.stages[s].role == "planner")
+    stage, step_index = expanded_stage("planner")
     with engine.begin() as conn:
         conn.execute(
-            update(t.stage_run)
-            .where(t.stage_run.c.id == run)
-            .values(stage_id=stage, step_index=REGISTRY.workflows["feature"].planning.index(stage))
+            update(t.stage_run).where(t.stage_run.c.id == run).values(stage_id=stage, step_index=step_index)
         )
         add_account(conn, kind="api_key")
         add_account(conn, kind="claude_login", position=1, needs_signin_at=NOW, needs_signin_code="auth")
@@ -238,20 +278,18 @@ def test_claim_records_live_assignment_without_changing_running_attempt(engine, 
 
     from aegisflow.orchestration.claim import Lease, NotClaimed
     from aegisflow.orchestration.claim_route import preview
-    from tests.orchestration.conftest import REGISTRY
     from tests.orchestration.test_claim_route import account as add_account
     from tests.orchestration.test_claim_route import finish, policy, profile, routed
 
     profile(engine, "claude")
     p, request_id, run = run_seed()
-    planning = REGISTRY.workflows["feature"].planning
-    first_stage = next(name for name in planning if REGISTRY.stages[name].role == "analyst")
-    second_stage = next(name for name in planning if REGISTRY.stages[name].role == "planner")
+    first_stage, first_index = expanded_stage("analyst")
+    second_stage, second_index = expanded_stage("planner")
     with engine.begin() as conn:
         conn.execute(
             update(t.stage_run)
             .where(t.stage_run.c.id == run)
-            .values(stage_id=first_stage, step_index=planning.index(first_stage))
+            .values(stage_id=first_stage, step_index=first_index)
         )
         a, b = add_account(conn), add_account(conn)
         for role in ("analyst", "planner"):
@@ -300,7 +338,7 @@ def test_claim_records_live_assignment_without_changing_running_attempt(engine, 
                 scope="request",
                 revision=1,
                 status="queued",
-                step_index=planning.index(second_stage),
+                step_index=second_index,
             )
         )
         next_lease = routed(conn, p, next_run)
@@ -321,7 +359,6 @@ def test_pair_recovery_only_recovers_checked_model(db, make_project, make_reques
     from datetime import timedelta
 
     from aegisflow.orchestration.claim_route import recovered_accounts
-    from tests.orchestration.conftest import REGISTRY
     from tests.orchestration.test_claim_route import account as add_account
 
     p = make_project("pairs")
@@ -422,18 +459,15 @@ def test_wait_and_refusal_decisions_store_assignment(engine, db, run_seed, state
     from sqlalchemy import func, select, update
 
     from aegisflow.orchestration.claim import NotClaimed
-    from tests.orchestration.conftest import REGISTRY
     from tests.orchestration.test_claim_route import account as add_account
     from tests.orchestration.test_claim_route import profile, routed
 
     profile(engine, "claude")
     p, _, run = run_seed()
-    stage = next(s for s in REGISTRY.workflows["feature"].planning if REGISTRY.stages[s].role == "planner")
+    stage, step_index = expanded_stage("planner")
     with engine.begin() as conn:
         conn.execute(
-            update(t.stage_run)
-            .where(t.stage_run.c.id == run)
-            .values(stage_id=stage, step_index=REGISTRY.workflows["feature"].planning.index(stage))
+            update(t.stage_run).where(t.stage_run.c.id == run).values(stage_id=stage, step_index=step_index)
         )
         identity = add_account(
             conn,

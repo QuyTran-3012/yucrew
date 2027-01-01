@@ -164,6 +164,10 @@ type Props = {
   onStale?: (code: string) => void;
   onAdded?: () => void;
 };
+/** Chỉ nêu stage sắp đầy hoặc phải bỏ bớt skill, để danh sách không dài theo số project. */
+const nearLimit = (count: { after: number; limit: number; leftOut: string[] }) =>
+  count.leftOut.length > 0 || count.after >= count.limit - 1;
+
 export function SkillTicket({ search, community, stages, projects, onReload, onStale, onAdded }: Props) {
   const { client } = useStudio();
   const { locale } = useLocale();
@@ -515,25 +519,32 @@ export function SkillTicket({ search, community, stages, projects, onReload, onS
         ) : (
           <>
             {preview.perStage.length > 0 &&
-              preview.blocked.length === 0 &&
-              preview.perStage.every((p) => p.after < 6) && (
+              preview.perStage.every((p) => p.leftOut.length === 0 && p.after < p.limit) && (
                 <p>
                   {locale === "vi"
-                    ? `Mỗi stage đang chọn còn chỗ, nhiều nhất ${Math.max(0, ...preview.perStage.map((p) => p.after))}/6 skill`
-                    : `Selected stages have room, at most ${Math.max(0, ...preview.perStage.map((p) => p.after))}/6 skills`}
+                    ? `Mỗi stage đang chọn còn chỗ, nhiều nhất ${Math.max(...preview.perStage.map((p) => p.after))}/${preview.perStage[0].limit} skill`
+                    : `Selected stages have room, at most ${Math.max(...preview.perStage.map((p) => p.after))}/${preview.perStage[0].limit} skills`}
                 </p>
               )}
-            {preview.perStage
-              .filter((p) => p.after >= 5)
-              .map((p, i) => (
-                <p key={i}>
+            {preview.perStage.filter(nearLimit).map((p, i) => (
+              <div key={i}>
+                <p>
                   {stageLabel(p.stage, locale)}
                   {p.projectId
                     ? ` · ${projects.find((x) => x.projectId === p.projectId)?.name ?? m.none}`
                     : ""}
-                  {`: ${p.after}/${p.limit}`}
+                  : {p.after}/{p.limit}
                 </p>
-              ))}
+                {p.leftOut.length > 0 && (
+                  <p role="status">
+                    {locale === "vi"
+                      ? "Skill bị bỏ do vượt giới hạn"
+                      : "Skills left out because the limit is exceeded"}
+                    : {p.leftOut.join(", ")}
+                  </p>
+                )}
+              </div>
+            ))}
             {preview.blocked.map((code) => (
               <p key={code}>{m.blocked[code] ?? m.error}</p>
             ))}
@@ -652,22 +663,17 @@ export function SkillTicket({ search, community, stages, projects, onReload, onS
                   .join(", ")
               : m.app}
           </p>
-          {preview && preview.perStage.length > 0 && (
-            <>
-              <p>
-                {locale === "vi"
-                  ? `Mỗi stage đang chọn còn chỗ, nhiều nhất ${Math.max(0, ...preview.perStage.map((p) => p.after))}/6 skill`
-                  : `Selected stages have room, at most ${Math.max(0, ...preview.perStage.map((p) => p.after))}/6 skills`}
+          {preview &&
+            preview.perStage.filter(nearLimit).map((p, i) => (
+              <p key={i}>
+                {stageLabel(p.stage, locale)}
+                {p.projectId ? ` · ${projects.find((x) => x.projectId === p.projectId)?.name ?? m.none}` : ""}
+                : {p.after}/{p.limit}
+                {p.leftOut.length > 0
+                  ? ` · ${locale === "vi" ? "Skill bị bỏ do vượt giới hạn" : "Skills left out because the limit is exceeded"}: ${p.leftOut.join(", ")}`
+                  : ""}
               </p>
-              {preview.perStage
-                .filter((p) => p.after >= 5)
-                .map((p, i) => (
-                  <p key={i}>
-                    {stageLabel(p.stage, locale)}: {p.after}/{p.limit}
-                  </p>
-                ))}
-            </>
-          )}
+            ))}
           {submitError && (
             <p role="alert">
               {searchWords[locale].codes[submitError as keyof typeof searchWords.en.codes] ?? m.failed}

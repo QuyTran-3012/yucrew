@@ -1,5 +1,5 @@
 import { webcrypto } from "node:crypto";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 vi.mock("@xyflow/react", () => ({
   ReactFlow: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -11,9 +11,15 @@ import { StudioProvider } from "@/lib/studio-provider";
 import { NewProject } from "./new-project";
 Object.defineProperty(globalThis.crypto, "subtle", { value: webcrypto.subtle, configurable: true });
 
+function renderTemplate(node: React.ReactNode) {
+  const result = render(node);
+  fireEvent.click(screen.getByRole("button", { name: /Create a new repository/ }));
+  return result;
+}
+
 it("keeps an outdated preview readable and compares choices", async () => {
   const h = createHarness();
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -37,7 +43,7 @@ it("keeps an outdated preview readable and compares choices", async () => {
 
 it("refuses duplicates and a missing domain", async () => {
   const h = createHarness();
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -68,7 +74,7 @@ it("does not replace a newer preview with an older response", async () => {
         resolveOld = resolve;
       }),
   );
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -107,7 +113,7 @@ it("shows server field errors and renders file content as text", async () => {
       result.creation = "available";
       return result;
     });
-  const { container } = render(
+  const { container } = renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -132,7 +138,7 @@ it.each([
 ])("shows %s while loading templates", async (code, message) => {
   const h = createHarness();
   vi.spyOn(h.client, "bootstrapTemplates").mockRejectedValue(new Error(code));
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -145,7 +151,7 @@ it.each([
 it("shows an empty template list", async () => {
   const h = createHarness();
   vi.spyOn(h.client, "bootstrapTemplates").mockResolvedValue([]);
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -157,7 +163,7 @@ it("shows an empty template list", async () => {
 
 it("validates on blur and supports keyboard list editing with a limit", async () => {
   const h = createHarness();
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -197,7 +203,7 @@ it("shows unavailable file reasons and permission differences", async () => {
     rules: ["boundary"],
     skills: ["skill"],
   });
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -224,7 +230,7 @@ it("shows unavailable file reasons and permission differences", async () => {
 it("rejects a half-typed invalid integration before requesting a preview", async () => {
   const h = createHarness();
   const preview = vi.spyOn(h.client, "bootstrapPreview");
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -243,7 +249,7 @@ it("rejects a half-typed invalid integration before requesting a preview", async
 it("sends only the list for the chosen profile", async () => {
   const h = createHarness();
   const spy = vi.spyOn(h.client, "bootstrapPreview");
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -259,7 +265,7 @@ it("sends only the list for the chosen profile", async () => {
 
 it("shows that repository creation is switched off after a preview", async () => {
   const h = createHarness();
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -276,7 +282,7 @@ it("shows that repository creation is switched off after a preview", async () =>
 
 it("removes agreement when the target changes", async () => {
   const h = createHarness({ scenario: "pending" });
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -299,7 +305,7 @@ it("removes agreement when the target changes", async () => {
 it("explains an invalid target without showing server text", async () => {
   const h = createHarness({ scenario: "pending" });
   vi.spyOn(h.client, "bootstrapTarget").mockRejectedValue(new Error("invalid_target"));
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -317,7 +323,7 @@ it("explains an invalid target without showing server text", async () => {
 it("reuses the agreement key after a lost response", async () => {
   const h = createHarness({ scenario: "pending" });
   const agree = vi.spyOn(h.client, "agreeBootstrap").mockRejectedValue(new Error("response_lost"));
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -342,7 +348,7 @@ it("reuses the agreement key after a lost response", async () => {
 it.each(["consent_changed", "target_taken"])("requires a new check after %s", async (code) => {
   const h = createHarness({ scenario: "pending" });
   vi.spyOn(h.client, "agreeBootstrap").mockRejectedValue(new Error(code));
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -369,7 +375,7 @@ it("prevents duplicate checks and hides unknown errors", async () => {
         reject = fail;
       }),
   );
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -390,7 +396,7 @@ it("prevents duplicate checks and hides unknown errors", async () => {
 it("maps the API validation code to the target guidance", async () => {
   const h = createHarness({ scenario: "pending" });
   vi.spyOn(h.client, "bootstrapTarget").mockRejectedValue(new Error("invalid_request"));
-  render(
+  renderTemplate(
     <LocaleProvider>
       <StudioProvider client={h.client}>
         <NewProject />
@@ -402,4 +408,34 @@ it("maps the API validation code to the target guidance", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Preview" }));
   fireEvent.click(await screen.findByRole("button", { name: "Check" }));
   expect(await screen.findByText("Check the owner, repository name and branch.")).toBeInTheDocument();
+});
+
+it("opens the status of a repository creation from its link, without the choice first", async () => {
+  window.history.replaceState(null, "", "/projects/new?intent=intent-from-link");
+  try {
+    const h = createHarness();
+    const load = vi.spyOn(h.client, "bootstrapIntent");
+    render(
+      <LocaleProvider>
+        <StudioProvider client={h.client}>
+          <NewProject />
+        </StudioProvider>
+      </LocaleProvider>,
+    );
+    await waitFor(() => expect(load).toHaveBeenCalledWith("intent-from-link"));
+    expect(screen.queryByRole("button", { name: /existing repository/i })).not.toBeInTheDocument();
+  } finally {
+    window.history.replaceState(null, "", "/projects/new");
+  }
+});
+
+it("explains design, approval and scaffold before previewing", async () => {
+  renderTemplate(
+    <LocaleProvider>
+      <StudioProvider client={createHarness().client}>
+        <NewProject />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(await screen.findByText(/design and review first.*approve.*scaffold/i)).toBeVisible();
 });

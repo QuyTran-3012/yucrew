@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy import Engine, func, select, text
 
+from aegisflow.admin.runtime import certify_report
 from aegisflow.db.tables import stage_run
 from aegisflow.ops import store
 from aegisflow.ops.docker import ManagerError
@@ -36,6 +37,8 @@ class Loop:
         self.stopping = False
         self.executor: ThreadPoolExecutor | None = None
         self.pending: tuple[Any, Future[Any]] | None = None
+        self.certify_executor: ThreadPoolExecutor | None = None
+        self.certifying: tuple[Any, Future[Any]] | None = None
 
     def _status(self, now: datetime) -> bool:
         try:
@@ -75,6 +78,12 @@ class Loop:
             code, output = future.result()
             self._finish(command, code, output)
             self.pending = None
+        if self.certifying is not None:
+            command, future = self.certifying
+            if future.done():
+                code, output = future.result()
+                self._finish(command, code, output)
+                self.certifying = None
         with self.engine.begin() as conn:
             if not store.try_worker_lock(conn):
                 return
@@ -83,6 +92,11 @@ class Loop:
             )
             command = store.take_oldest(conn, now, count or 0)
         if command is None:
+            return
+        if command["action"] == "certify":
+            if self.certify_executor is None:
+                self.certify_executor = ThreadPoolExecutor(max_workers=1)
+            self.certifying = (command, self.certify_executor.submit(self._execute, command))
             return
         if self.executor is not None:
             self.pending = (command, self.executor.submit(self._execute, command))
@@ -106,13 +120,32 @@ class Loop:
                 output = self.manager.cleanup_list()
             elif action == "cleanup":
                 output = self.manager.cleanup(command["input"]["digest"], tuple(command["input"]["ids"]))
+            elif action == "certify":
+
+                def update_progress(done: int, total: int) -> None:
+                    with self.engine.begin() as conn:
+                        store.progress(conn, command["id"], done, total)
+
+                output = self.manager.certify(command["input"]["cli"], update_progress)
+                if output.get("exitCode") != 0:
+                    code = "certification_failed"
+                else:
+                    certify_report(self.engine, output["report"])
             else:
                 raise ManagerError("not_supported")
         except Exception as exc:
             code = (
                 str(exc)
                 if isinstance(exc, ManagerError)
-                and str(exc) in {"not_supported", "cleanup_changed", "docker_error"}
+                and str(exc)
+                in {
+                    "not_supported",
+                    "cleanup_changed",
+                    "docker_error",
+                    "certify_image_missing",
+                    "certification_failed",
+                    "certification_stopped",
+                }
                 else "docker_error"
             )
             log.warning("command %s", code)
@@ -121,7 +154,7 @@ class Loop:
     def _finish(self, command: Any, code: str | None, output: Any) -> None:
         with self.engine.begin() as conn:
             store.finish(conn, command["id"], "failed" if code else "done", code, output, self.clock())
-        if command["action"] in ("restart", "stop", "start") or (
+        if command["action"] in ("restart", "stop", "start", "certify") or (
             command["action"] == "cleanup" and output and output.get("removed")
         ):
             self._status(self.clock())
@@ -141,6 +174,7 @@ class Loop:
             errors_at: float | None = None
             result = 0
             try:
+                self.manager.cleanup_certifications()
                 while not self.stopping:
                     try:
                         lock.execute(text("SELECT 1"))
@@ -162,6 +196,19 @@ class Loop:
                         time.sleep(1)
             finally:
                 self.executor.shutdown(wait=True)
+                if self.certify_executor is not None:
+                    if self.certifying is not None and not self.certifying[1].done():
+                        cancel = getattr(self.manager, "cancel_certification", None)
+                        if cancel is not None:
+                            cancel()
+                    self.certify_executor.shutdown(wait=True)
+                    if self.certifying is not None and self.certifying[1].done():
+                        command, future = self.certifying
+                        try:
+                            self._finish(command, *future.result())
+                        except Exception as exc:
+                            log.warning("shutdown %s", type(exc).__name__)
+                            result = 1
                 if self.pending is not None and result == 0:
                     command, future = self.pending
                     try:

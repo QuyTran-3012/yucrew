@@ -4,6 +4,32 @@ from aegisflow.context.source_tree import SourceRejected, SourceTree
 from aegisflow.context.sources import collect
 
 
+def test_current_state_documents_are_repository_rules_at_the_selected_commit(repo):
+    root, _, commit = repo
+    sha = commit({"docs/architecture/current-state.md": b"architecture", "docs/design-system.md": b"design"})
+    bundle = collect(SourceTree(root, sha), (), "stage")
+    assert [(item.path, item.reason, item.required) for item in bundle.items] == [
+        ("docs/architecture/current-state.md", "instruction", True),
+        ("docs/design-system.md", "instruction", True),
+    ]
+
+
+def test_current_state_documents_do_not_add_mandatory_imports(repo):
+    root, _, commit = repo
+    sha = commit({"docs/design-system.md": b"@missing.md\n"})
+    bundle = collect(SourceTree(root, sha), (), "stage", current_state_required=False)
+    assert len(bundle.items) == 1 and not bundle.items[0].required
+    assert not any(skip.required for skip in bundle.skipped)
+
+
+def test_current_state_can_keep_the_original_source_selection(repo):
+    root, _, commit = repo
+    sha = commit({"docs/design-system.md": b"existing context\n"})
+    bundle = collect(SourceTree(root, sha), (), "stage", current_state=False)
+    assert not bundle.items
+    assert not any(skip.path == "docs/design-system.md" for skip in bundle.skipped)
+
+
 def test_imports_and_stable_redaction(repo):
     root, _, commit = repo
     sha = commit(

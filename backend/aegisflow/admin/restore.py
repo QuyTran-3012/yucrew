@@ -2,8 +2,9 @@
 
 import os
 from pathlib import Path
+from typing import Any
 
-from sqlalchemy import Connection, Engine, insert, or_, select, text, update
+from sqlalchemy import Connection, Engine, case, insert, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from aegisflow.admin.backup import (
@@ -20,8 +21,10 @@ from aegisflow.contracts.entities import RequestStatus
 from aegisflow.db.engine import make_engine
 from aegisflow.db.tables import (
     audit_log,
+    code_graph,
     external_operation,
     pr_check,
+    repository_binding,
     request,
     service_state,
 )
@@ -30,6 +33,31 @@ from aegisflow.settings import Settings
 
 class RestoreError(RuntimeError):
     code = "restore_failed"
+
+
+def requeue_restored_graphs(connection: Connection) -> None:
+    enabled = (
+        select(repository_binding.c.id)
+        .where(
+            repository_binding.c.project_id == code_graph.c.project_id,
+            repository_binding.c.id == code_graph.c.repository_id,
+            repository_binding.c.code_map.is_(True),
+            repository_binding.c.archived_at.is_(None),
+        )
+        .exists()
+    )
+    connection.execute(
+        update(code_graph).values(
+            state=case((enabled, "queued"), else_="failed"),
+            attempts=0,
+            error_code=case((enabled, None), else_="code_map_disabled"),
+            lease_owner=None,
+            lease_expires_at=None,
+            retry_at=None,
+            ready_at=None,
+            fence=code_graph.c.fence + 1,
+        )
+    )
 
 
 class SchemaRevisionMismatch(RestoreError):
@@ -89,6 +117,7 @@ def restore(bundle: Path, database_url: str, data_dir: Path) -> None:
         _restore_dump(bundle, database_url)
         with engine.begin() as connection:
             connection.execute(text("SET TRANSACTION READ WRITE"))
+            requeue_restored_graphs(connection)
             connection.execute(
                 pg_insert(service_state)
                 .values(singleton=True, paused=True, pause_reason="restored")
@@ -189,45 +218,69 @@ def reconciliation_hook(connection: Connection) -> bool:
 
 
 def resume_service(
-    engine: Engine, settings: Settings, data_dir: Path, *, github_checked: bool = False
+    engine: Engine,
+    settings: Settings,
+    data_dir: Path,
+    *,
+    github_checked: bool = False,
+    actor_id: str | None = None,
 ) -> None:
     """Mở lại việc nhận request.
 
     Sau khôi phục, GitHub có thể đã đi trước dữ liệu. Request có PR hay thao tác dở thì chủ hệ thống phải xem
     GitHub rồi xác nhận bằng `github_checked`. Tạm dừng thường không làm dữ liệu lùi lại nên không cần.
     """
-    store = BlobStore(data_dir)
     with engine.begin() as connection:
-        for row in blob_references(connection):
-            path = data_dir / "sha256" / row["blob_sha256"][:2] / row["blob_sha256"]
-            if (
-                not path.is_file()
-                or (row["size_bytes"] is not None and path.stat().st_size != row["size_bytes"])
-                or not store.verify(row["blob_sha256"])
-            ):
-                raise OwnerError(1, "missing_blob")
+        resume_service_in_connection(
+            connection, settings, data_dir, github_checked=github_checked, actor_id=actor_id
+        )
+
+
+def resume_service_in_connection(
+    connection: Connection,
+    settings: Settings,
+    data_dir: Path,
+    *,
+    github_checked: bool = False,
+    actor_id: str | None = None,
+    command_key: str | None = None,
+    fingerprint: str | None = None,
+) -> None:
+    """Kiểm tra dữ liệu sau khôi phục và mở dịch vụ trong giao dịch của bên gọi."""
+    store = BlobStore(data_dir)
+    for row in blob_references(connection):
+        path = data_dir / "sha256" / row["blob_sha256"][:2] / row["blob_sha256"]
         if (
-            settings.key_file is None
-            or not settings.key_file.is_file()
-            or not os.access(settings.key_file, os.R_OK)
+            not path.is_file()
+            or (row["size_bytes"] is not None and path.stat().st_size != row["size_bytes"])
+            or not store.verify(row["blob_sha256"])
         ):
-            raise OwnerError(1, "key_file_unreadable")
-        restored = (
-            connection.scalar(select(service_state.c.pause_reason).where(service_state.c.singleton.is_(True)))
-            == "restored"
+            raise OwnerError(1, "missing_blob")
+    if (
+        settings.key_file is None
+        or not settings.key_file.is_file()
+        or not os.access(settings.key_file, os.R_OK)
+    ):
+        raise OwnerError(1, "key_file_unreadable")
+    restored = (
+        connection.scalar(select(service_state.c.pause_reason).where(service_state.c.singleton.is_(True)))
+        == "restored"
+    )
+    if restored and not github_checked and reconciliation_hook(connection) is not True:
+        raise OwnerError(1, "reconciliation_required")
+    connection.execute(
+        update(service_state)
+        .where(service_state.c.singleton.is_(True))
+        .values(paused=False, pause_reason=None)
+    )
+    detail: dict[str, Any] = {"githubChecked": github_checked}
+    if command_key is not None and fingerprint is not None:
+        detail.update(commandKey=command_key, fingerprint=fingerprint, response={"resumed": True})
+    connection.execute(
+        insert(audit_log).values(
+            actor_id=actor_id,
+            project_id=None,
+            action="service.resume",
+            detail=detail,
         )
-        if restored and not github_checked and reconciliation_hook(connection) is not True:
-            raise OwnerError(1, "reconciliation_required")
-        connection.execute(
-            update(service_state)
-            .where(service_state.c.singleton.is_(True))
-            .values(paused=False, pause_reason=None)
-        )
-        connection.execute(
-            insert(audit_log).values(
-                actor_id=None,
-                project_id=None,
-                action="service.resume",
-                detail={"githubChecked": True} if github_checked else {},
-            )
-        )
+    )

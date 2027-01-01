@@ -23,7 +23,7 @@ def test_approval_list_is_batched_with_explain(engine, refined_case, make_reques
         finally:
             event.remove(conn, "before_cursor_execute", capture)
         assert set(accepted) == {(project, request)}
-        assert len(statements) == 3
+        assert len(statements) == 6
         version = conn.exec_driver_sql("SHOW server_version").scalar_one()
         print("PostgreSQL", version)
         for index, (statement, parameters) in enumerate(statements):

@@ -10,8 +10,14 @@ from aegisflow.api.errors import ApiError
 from aegisflow.api.evaluation_versions import OBJECT_ID
 from aegisflow.api.security import require_actor
 from aegisflow.api.sessions import Actor
-from aegisflow.context.agent_bundle import AgentVersionError, LoadedVersion, materialize
-from aegisflow.context.agent_versions import load
+from aegisflow.context.agent_bundle import AgentVersionError, LoadedVersion
+from aegisflow.context.agent_versions import (
+    AgentVersionState,
+    load,
+    load_for_display,
+    load_installed,
+    version_state,
+)
 from aegisflow.contracts.base import Contract
 from aegisflow.db import tables as t
 from aegisflow.db.engine import etag_of
@@ -72,6 +78,7 @@ class RegistryStageView(Contract):
 
 
 class RegistryView(Contract):
+    agentVersionState: AgentVersionState | None
     version: str
     installedVersion: str | None
     active: bool
@@ -169,6 +176,7 @@ def agent_registry(
             .where(t.evaluation_version.c.scope == pointer.SCOPE)
             .order_by(t.evaluation_version.c.revision)
         ).all()
+        state = version_state(conn, installed)
         current = history[-1] if history else None
         # Bản cài lúc duyệt lần đầu là phiên bản 1, dù nó chưa từng có dòng lịch sử nào.
         first = (
@@ -190,10 +198,16 @@ def agent_registry(
     if current is None and installed is None:
         raise ApiError(503, "context_config_unavailable", "Context configuration is unavailable")
     try:
-        loaded = load(row) if row is not None or current else materialize(installed)
+        if state not in (None, "ok") and installed is not None:
+            loaded = load_installed(installed)
+        elif row is not None or current:
+            loaded = load(row)
+        else:
+            assert installed is not None
+            loaded = load_installed(installed)
         numbers = {key: 1 for key, stage in loaded.registry.stages.items() if stage.kind == "llm"}
         previous: dict[str, RegistrySettingsView] | None = None
-        missing = False
+        missing = state not in (None, "ok")
         if first is not None:
             with suppress(AgentVersionError):
                 base = load(first)
@@ -201,8 +215,7 @@ def agent_registry(
         for index, item in enumerate(history):
             old = None
             if item.version is not None:
-                with suppress(AgentVersionError):  # một bản cũ hỏng không làm mất cả trang
-                    old = load(item)
+                old = load_for_display(item)
             if old is None:
                 missing = True
                 if index:
@@ -220,7 +233,8 @@ def agent_registry(
         revision = current.revision if current else 0
         response.headers["ETag"] = etag_of(OBJECT_ID, revision)
         return RegistryView(
-            version=loaded.version,
+            agentVersionState=state,
+            version=current.subject_version if current else loaded.version,
             installedVersion=installed.version if installed else None,
             active=current is not None,
             baseChanged=bool(

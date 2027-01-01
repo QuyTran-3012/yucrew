@@ -98,6 +98,7 @@ class PreparedArtifact(Contract):
     size_bytes: int
     producer: Producer
     package_check_digest: Sha256 | None = Field(default=None, exclude=True)
+    current_state_check_digest: Sha256 | None = Field(default=None, exclude=True)
 
 
 def prepare(store: BlobStore, scope: ArtifactScope, source: Path, producer: Producer) -> PreparedArtifact:

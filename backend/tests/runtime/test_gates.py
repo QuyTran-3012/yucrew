@@ -26,7 +26,7 @@ def test_missing_key_blocks_before_database_access(tmp_path):
     conn = Mock()
     conn.scalar.return_value = False
     settings = Settings(database_url="postgresql://unused", data_dir=tmp_path)
-    binary = BinaryIdentity(path="fake", sha256="a" * 64, version="1")
+    binary = BinaryIdentity(path="fake", sha256="a" * 64, version="2.1.319")
     assert may_spawn(conn, settings, "profile", "account", binary) == "config_key_missing"
     assert conn.scalar.call_count == 1
 
@@ -58,7 +58,7 @@ def test_may_spawn_checks_reasons_in_order(engine, db, tmp_path):
     key = tmp_path / "key"
     key.write_text("fake")
     settings = Settings(database_url="postgresql://unused", data_dir=tmp_path, key_file=key)
-    binary = BinaryIdentity(path="fake", sha256="a" * 64, version="1")
+    binary = BinaryIdentity(path="fake", sha256="a" * 64, version="2.1.319")
     with engine.begin() as conn:
         conn.execute(insert(service_state).values(singleton=True, paused=True))
         assert may_spawn(conn, settings, "p", "a", binary) == "service_paused"
@@ -66,7 +66,7 @@ def test_may_spawn_checks_reasons_in_order(engine, db, tmp_path):
         assert may_spawn(conn, settings, "p", "a", binary) == "profile_unknown"
         conn.execute(
             insert(runtime_profile).values(
-                id="p", cli="x", cli_version="1", os="linux", backend="x", binary_sha256="a" * 64
+                id="p", cli="claude", cli_version="2.1.319", os="linux", backend="x", binary_sha256="a" * 64
             )
         )
         assert may_spawn(conn, settings, "p", "a", binary) == "profile_not_certified"
@@ -79,12 +79,15 @@ def test_may_spawn_checks_reasons_in_order(engine, db, tmp_path):
         conn.execute(update(runtime_profile).values(status="disabled"))
         assert may_spawn(conn, settings, "p", "a", binary) == "profile_disabled"
         conn.execute(
-            update(runtime_profile).values(status="enabled", binary_sha256="b" * 64, cli_version="2")
+            update(runtime_profile).values(status="enabled", binary_sha256="b" * 64, cli_version="2.1.332")
         )
         assert may_spawn(conn, settings, "p", "a", binary) == "binary_changed"
         conn.execute(update(runtime_profile).values(binary_sha256="a" * 64))
         assert may_spawn(conn, settings, "p", "a", binary) == "version_changed"
-        conn.execute(update(runtime_profile).values(cli_version="1"))
+        conn.execute(update(runtime_profile).values(cli_version="99.0.0"))
+        unknown = BinaryIdentity(path="fake", sha256="a" * 64, version="99.0.0")
+        assert may_spawn(conn, settings, "p", "a", unknown) == "cli_version_unknown"
+        conn.execute(update(runtime_profile).values(cli_version="2.1.319"))
         assert may_spawn(conn, settings, "p", "a", binary) == "account_missing"
         conn.execute(
             insert(runtime_account).values(
@@ -94,6 +97,11 @@ def test_may_spawn_checks_reasons_in_order(engine, db, tmp_path):
         assert may_spawn(conn, settings, "p", "a", binary) == "account_revoked"
         conn.execute(update(runtime_account).values(status="active"))
         assert may_spawn(conn, settings, "p", "a", binary) is None
+
+        def broken_observer(profile):
+            raise ValueError("invalid certificate")
+
+        assert may_spawn(conn, settings, "p", "a", binary, profile_observer=broken_observer) is None
 
 
 def test_attempt_ack_and_extinction(engine, db, run_seed):  # noqa: F811
@@ -147,14 +155,13 @@ def test_may_spawn_rejects_account_from_other_provider(engine, db, tmp_path):
     key = tmp_path / "key"
     key.write_text("fake")
     settings = Settings(database_url="postgresql://unused", data_dir=tmp_path, key_file=key)
-    binary = BinaryIdentity(path="fake", sha256="a" * 64, version="1")
     with engine.begin() as conn:
         for profile_id, cli in (("claude-linux", "claude"), ("codex-linux", "codex")):
             conn.execute(
                 insert(runtime_profile).values(
                     id=profile_id,
                     cli=cli,
-                    cli_version="1",
+                    cli_version="2.1.319" if cli == "claude" else "0.171.0",
                     os="linux",
                     backend="docker",
                     binary_sha256="a" * 64,
@@ -172,9 +179,11 @@ def test_may_spawn_rejects_account_from_other_provider(engine, db, tmp_path):
         conn.execute(
             insert(runtime_account).values(id="openai-account", provider="openai", label="b", status="active")
         )
-        assert may_spawn(conn, settings, "claude-linux", "openai-account", binary) == "account_wrong_provider"
+        claude = BinaryIdentity(path="fake", sha256="a" * 64, version="2.1.319")
+        codex = BinaryIdentity(path="fake", sha256="a" * 64, version="0.171.0")
+        assert may_spawn(conn, settings, "claude-linux", "openai-account", claude) == "account_wrong_provider"
         assert (
-            may_spawn(conn, settings, "codex-linux", "anthropic-account", binary) == "account_wrong_provider"
+            may_spawn(conn, settings, "codex-linux", "anthropic-account", codex) == "account_wrong_provider"
         )
-        assert may_spawn(conn, settings, "claude-linux", "anthropic-account", binary) is None
-        assert may_spawn(conn, settings, "codex-linux", "openai-account", binary) is None
+        assert may_spawn(conn, settings, "claude-linux", "anthropic-account", claude) is None
+        assert may_spawn(conn, settings, "codex-linux", "openai-account", codex) is None

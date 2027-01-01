@@ -3,6 +3,12 @@
     "AllowedFile": {
       "type": "string"
     },
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
     "RepoPath": {
       "type": "string"
     },
@@ -125,6 +131,14 @@
         "type": "string"
       },
       "title": "Depends On",
+      "type": "array"
+    },
+    "design_refs": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DesignId"
+      },
+      "title": "Design Refs",
       "type": "array"
     },
     "file_templates": {

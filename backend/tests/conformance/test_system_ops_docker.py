@@ -12,6 +12,7 @@ from tests.runtime.conftest import image as image
 def test_manager_isolates_services_and_cleanup(image):
     install = "ops-test-" + uuid4().hex
     docker = Docker(install)
+    foreign_docker = Docker(install + "-foreign")
     containers = []
 
     def create(label: str, service: bool = False) -> str:
@@ -19,8 +20,9 @@ def test_manager_isolates_services_and_cleanup(image):
         if service:
             args += ["--label", "com.docker.compose.service=worker"]
         args += [image, "sh", "-c", "echo ops-test; sleep 300"]
-        ident = docker.run(*args).stdout.decode().strip()
-        containers.append(ident)
+        client = docker if label == install else foreign_docker
+        ident = client.run(*args).stdout.decode().strip()
+        containers.append((client, ident))
         return ident
 
     try:
@@ -42,5 +44,5 @@ def test_manager_isolates_services_and_cleanup(image):
             assert manager.cleanup(listing["digest"], (stopped,))["removed"] == [stopped]
         assert docker.run("inspect", foreign).returncode == 0
     finally:
-        for ident in containers:
-            docker.run("rm", "-f", ident, check=False)
+        for client, ident in containers:
+            client.run("rm", "-f", ident, check=False)

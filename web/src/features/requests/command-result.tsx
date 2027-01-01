@@ -1,4 +1,5 @@
 "use client";
+import { versionErrors } from "@/components/agent-version-notice";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/lib/i18n/provider";
 import type { CommandResult } from "@/lib/studio-client";
@@ -26,6 +27,8 @@ export function CommandResultMessage({
             {t("requests.follow")}
           </Button>
         </>
+      ) : result?.kind === "blocked" && result.reasons.some((reason) => versionErrors.includes(reason)) ? (
+        t("agentVersion.unavailable")
       ) : result?.kind === "blocked" ? (
         `${t("requests.blocked")}: ${result.reasons.map((reason) => t(`runs.block.${reason}`)).join(", ")}`
       ) : result?.kind === "conflict" ? (

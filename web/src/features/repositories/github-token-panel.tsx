@@ -14,11 +14,13 @@ export function GitHubTokenPanel({
   repositoryUrl,
   profileRef,
   onSaved,
+  onStatusChange,
 }: {
   projectId: string;
   repositoryUrl: string;
   profileRef?: string;
   onSaved?: (ref: string) => void;
+  onStatusChange?: (status: GitHubTokenStatus) => void;
 }) {
   const { client } = useStudio();
   const { locale } = useLocale();
@@ -31,13 +33,18 @@ export function GitHubTokenPanel({
   const status = loaded?.scope === scope ? loaded.value : null;
   const [unavailable, setUnavailable] = useState(false);
   const callback = useRef(onSaved);
+  const statusCallback = useRef(onStatusChange);
   useEffect(() => {
     callback.current = onSaved;
   }, [onSaved]);
+  useEffect(() => {
+    statusCallback.current = onStatusChange;
+  }, [onStatusChange]);
   const refresh = useCallback(async () => {
     if (!client || !ref) return;
     const next = await client.githubTokenStatus(projectId, ref);
     setStatus({ scope, value: next });
+    statusCallback.current?.(next);
     setUnavailable(false);
     if (next.state === "saved") callback.current?.(ref);
   }, [client, projectId, ref, scope]);
@@ -49,6 +56,7 @@ export function GitHubTokenPanel({
         const next = await client.githubTokenStatus(projectId, ref);
         if (live) {
           setStatus({ scope, value: next });
+          statusCallback.current?.(next);
           setUnavailable(false);
         }
       } catch {
@@ -100,6 +108,7 @@ export function GitHubTokenPanel({
         <>
           <label htmlFor={id}>{vi ? "Tên hồ sơ truy cập" : "Access profile name"}</label>
           <Input
+            className="w-full min-w-0"
             id={id}
             value={name}
             onChange={(event) => setName(event.target.value)}

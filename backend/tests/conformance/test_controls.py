@@ -7,6 +7,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -19,6 +20,28 @@ pytestmark = pytest.mark.controls
 
 def test_weaken_covers_cases():
     assert {name.split("/")[0] for name in WEAKEN} == set(CASE_IDS)
+
+
+def test_usage_format_control_rejects_missing_samples(monkeypatch):
+    from aegisflow.usage.parser import RunUsage
+    from tests.conformance import usage_format
+
+    counters = SimpleNamespace(model_dump=lambda: {"input_tokens": 1})
+    usage = SimpleNamespace(complete=True, samples=(SimpleNamespace(counters=counters),))
+    monkeypatch.setattr(usage_format, "load_versions", lambda: {"claude/test": ("claude", "test")})
+    monkeypatch.setattr(usage_format, "driver_for", lambda cli: None)
+    monkeypatch.setattr(usage_format, "read_run_usage", lambda *args, **kwargs: usage)
+    session = SimpleNamespace(run_path=Path("run"), binary=SimpleNamespace(version="test"))
+
+    def run_fake(*args):
+        return SimpleNamespace(exit_code=0)
+
+    usage_format.check_usage_formats(None, (session,), "claude", run_fake, monkeypatch)
+    assert RunUsage(samples=(), complete=True).complete
+    weaken, assertion = WEAKEN["usage-format"]
+    weaken(monkeypatch)
+    with pytest.raises(pytest.fail.Exception, match=assertion):
+        usage_format.check_usage_formats(None, (session,), "claude", run_fake, monkeypatch)
 
 
 @pytest.fixture(scope="module")

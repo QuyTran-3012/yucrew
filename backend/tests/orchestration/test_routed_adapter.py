@@ -19,8 +19,11 @@ from aegisflow.contracts.artifacts import (
     Acceptance,
     ArtifactError,
     ContextPack,
+    DesignDecision,
     Handoff,
     Plan,
+    SystemDesign,
+    digest_of,
     parse_artifact,
 )
 from aegisflow.contracts.base import canonical_json
@@ -35,8 +38,11 @@ from aegisflow.runtime.checkout import checkout
 from aegisflow.runtime.diff import compute_diff
 from aegisflow.runtime.sandbox import Grant, Snapshot
 from aegisflow.settings import Settings
+from tests.context.test_agent_versions import product  # noqa: F401
 from tests.context.test_resolver import _config_and_registry
 from tests.orchestration.test_stage_context import prepared
+
+pytest_plugins = ("tests.runtime.conftest",)
 
 CERTIFIED = frozenset({("claude", "read"), ("claude", "edit")})
 HANDOFF = {"decisions": [], "open_questions": [], "tests_added": []}
@@ -328,6 +334,115 @@ def test_small_change_plan_uses_completed_acceptance_digests(engine, case, tmp_p
         == hashlib.sha256(canonical_json(plan.model_dump(mode="json", exclude={"digest"}))).hexdigest()
     )
     assert lab.options[0]["allow_write"] is False
+
+
+@pytest.mark.parametrize("scope", ("delta", "full"))
+def test_system_design_draft_runs_through_routed_submit_and_collect(engine, case, tmp_path, scope):
+    item = case("system_design")
+    item["data"] = item["data"].model_copy(
+        update={
+            "workflow": "feature",
+            "task_key": None,
+            "design_choice": "auto",
+            "design_scope": scope,
+            "cli": "claude",
+        }
+    )
+    design = {
+        "stack": [],
+        "components": [
+            {"id": "request-boundary", "name": "Request boundary", "responsibility": "Validate requests."}
+        ],
+        "connections": [],
+        "data": [],
+        "api": [],
+        "layout": [],
+        "decisions": (
+            [
+                {
+                    "id": "request-path",
+                    "choice": "Keep the API boundary",
+                    "alternatives": "Inline the handler",
+                    "reason": "Preserve a clear request boundary.",
+                }
+            ]
+            if scope == "full"
+            else []
+        ),
+        "assumptions": [],
+        "change_reason": "Keep the current repository stack.",
+    }
+    lab = Harness(engine, item, tmp_path, edit=False, drafts={"system_design": design})
+
+    result = lab.run()
+
+    assert result.error_kind is None
+    completed = parse_artifact("system_design", (item["output"] / file_name("system_design")).read_bytes())
+    assert isinstance(completed, SystemDesign)
+    assert completed.scope == scope
+    assert completed.designer == "claude"
+    assert "required system design scope is " + scope in lab.options[0]["prompt"](item["data"])
+
+
+def test_routed_plan_submit_returns_missing_design_link_and_accepts_repair(engine, case, tmp_path):
+    item = case("plan")
+    design = SystemDesign(
+        stack=(),
+        components=(),
+        connections=(),
+        data=(),
+        api=(),
+        layout=(),
+        decisions=(
+            DesignDecision(
+                id="request-path",
+                choice="Keep the API boundary",
+                alternatives="Inline the handler",
+                reason="Preserve a clear request boundary.",
+            ),
+        ),
+        assumptions=(),
+        scope="delta",
+        designer="claude",
+    )
+    content = canonical_json(design.model_dump(mode="json"))
+    artifacts = dict(item["data"].artifacts)
+    artifacts["system_design"] = StageArtifact(
+        id="design-1", sha256=hashlib.sha256(content).hexdigest(), content=content
+    )
+    item["data"] = item["data"].model_copy(
+        update={
+            "workflow": "feature",
+            "task_key": None,
+            "design_choice": "auto",
+            "design_scope": "delta",
+            "cli": "claude",
+            "artifacts": artifacts,
+        }
+    )
+    task = dict(PLAN["tasks"][0], criteria=[], design_refs=[])
+    draft = dict(PLAN, tasks=[task])
+    lab = Harness(
+        engine,
+        item,
+        tmp_path,
+        edit=False,
+        drafts={"plan": draft, "plan_md": "Plan"},
+    )
+
+    with pytest.raises(OutputRejected) as rejected:
+        lab.run()
+    assert [(problem.code, problem.path) for problem in rejected.value.problems] == [
+        ("plan_design_coverage", "request-path")
+    ]
+
+    repaired = dict(PLAN, tasks=[dict(task, design_refs=["request-path"])])
+    lab.drafts = {"plan": repaired, "plan_md": "Plan"}
+    assert lab.run().error_kind is None
+    completed = parse_artifact("plan", (item["output"] / file_name("plan")).read_bytes())
+    assert isinstance(completed, Plan)
+    assert completed.design_digest == digest_of(design)
+    assert completed.tasks[0].design_refs == ("request-path",)
 
 
 @pytest.mark.parametrize("capture_error", [None, ErrorKind.ENVIRONMENT_MISSING])
@@ -894,6 +1009,10 @@ def test_task_workspace_keeps_seed_and_excludes_dependency_diff(engine, case, tm
     lab.adapter.workspace = inspect_workspace
     result = lab.run()
     assert result.error_kind is None
+    from sqlalchemy import select
+
+    with engine.connect() as conn:
+        assert conn.scalar(select(t.code_graph.c.commit_sha)) == start
     patch = (item["output"] / file_name("diff")).read_bytes()
     assert b"repaired" in patch
     assert b"dependency.ts" not in patch
@@ -1569,3 +1688,219 @@ def test_request_plan_selects_skill_folder_without_enabling_file_condition(
     lab.adapter.build = inspect
     assert lab.run().error_kind is None
     assert len(lab.options) == 1
+
+
+def test_ready_map_callback_reaches_cli_builder(engine, case, tmp_path, monkeypatch):
+    from aegisflow.context.code_map import CodeMap
+    from aegisflow.execution import stage_context
+    from aegisflow.runtime.output import ToolOutput
+
+    item = case("plan")
+    item["data"] = item["data"].model_copy(update={"task_key": None})
+    draft = {"tasks": [{**PLAN["tasks"][0], "criteria": []}], "required_suites": []}
+    lab = Harness(engine, item, tmp_path, edit=False, drafts={"plan": draft, "plan_md": "Plan"})
+    lab.adapter.settings = lab.settings.model_copy(update={"code_map_prompt": "on"})
+
+    def callback(kind, name, stop):
+        return ToolOutput(0, "src/file.py:1 work", "", False, False)
+
+    def ready(*args, **kwargs):
+        assert kwargs["enabled"]
+        kwargs["on_ready"](callback)
+        return CodeMap(text="src/file.py:1 work", reason=None)
+
+    monkeypatch.setattr(stage_context, "make_map", ready)
+    assert lab.run().error_kind is None
+    assert lab.options[0]["code_map"] is callback
+
+
+def test_code_map_settings_are_captured_for_each_stage(engine, case, tmp_path, monkeypatch):
+    from sqlalchemy import insert, update
+
+    from aegisflow.context.code_map import CodeMap
+    from aegisflow.db import tables as t
+    from aegisflow.effective_settings import effective
+    from aegisflow.execution import stage_context
+    from aegisflow.runtime.output import ToolOutput
+
+    seen = []
+
+    def callback(kind, name, stop):
+        return ToolOutput(0, "src/file.py:1 work", "", False, False)
+
+    def make_map(*args, **kwargs):
+        seen.append((kwargs["enabled"], kwargs["budget"]))
+        if kwargs["enabled"]:
+            kwargs["on_ready"](callback)
+            return CodeMap(text="src/file.py:1 work")
+        return CodeMap(text=None, reason="off")
+
+    monkeypatch.setattr(stage_context, "make_map", make_map)
+    with engine.begin() as conn:
+        conn.execute(
+            insert(t.safe_setting),
+            [
+                {"key": "code_map_prompt", "value": "on", "revision": 1, "changed_by": "owner"},
+                {"key": "code_map_prompt_tokens", "value": 300, "revision": 1, "changed_by": "owner"},
+            ],
+        )
+    item = case("plan")
+    item["data"] = item["data"].model_copy(update={"task_key": None})
+    draft = {"tasks": [{**PLAN["tasks"][0], "criteria": []}], "required_suites": []}
+    lab = Harness(engine, item, tmp_path, edit=False, drafts={"plan": draft, "plan_md": "Plan"})
+    with engine.connect() as conn:
+        claimed = lab.adapter.with_settings(effective(conn, lab.settings))
+    with engine.begin() as conn:
+        conn.execute(
+            update(t.safe_setting).where(t.safe_setting.c.key == "code_map_prompt").values(value="off")
+        )
+    lab.adapter = claimed
+    assert lab.run().error_kind is None
+    assert seen == [(True, 300)]
+    assert lab.options[0]["code_map"] is callback
+    assert "src/file.py:1 work" in lab.options[0]["prompt"](item["data"])
+
+    other = case("plan")
+    other["data"] = other["data"].model_copy(update={"task_key": None})
+    next_lab = Harness(engine, other, tmp_path, edit=False, drafts={"plan": draft, "plan_md": "Plan"})
+    with engine.connect() as conn:
+        next_lab.adapter = next_lab.adapter.with_settings(effective(conn, next_lab.settings))
+    assert next_lab.run().error_kind is None
+    assert seen[-1] == (False, 300)
+    assert "code_map" not in next_lab.options[0]
+    assert "src/file.py:1 work" not in next_lab.options[0]["prompt"](other["data"])
+
+
+def test_eleventh_skill_is_dropped_and_recorded(engine, case, tmp_path, monkeypatch, request):
+    from aegisflow.context.config import Skill, SkillSource
+    from aegisflow.contracts.skills import MAX_STAGE_SKILLS
+    from aegisflow.execution import routed_adapter
+    from aegisflow.execution.stage_context import prepare_stage
+    from aegisflow.runtime import skills as runtime_skills
+    from aegisflow.runtime.sandbox import Limits, Sandbox, build_spec
+    from aegisflow.runtime.tree import import_tree
+
+    docker_client = request.getfixturevalue("docker")
+    sandbox_image = request.getfixturevalue("image")
+    item = case()
+    stage = item["data"].stage_id
+    skill_root = tmp_path / "mounted-skills"
+    configured = []
+    for index in range(MAX_STAGE_SKILLS + 1):
+        name = f"skill-{index:02}"
+        directory = skill_root / name
+        directory.mkdir(parents=True)
+        (directory / "SKILL.md").write_text(f"{name}\n")
+        configured.append(
+            Skill(
+                id=name,
+                function=name,
+                stages=(stage,),
+                when={},
+                requires=(),
+                source=SkillSource(root="shared", path=name),
+                sha256=skill_digest(directory),
+                summary=name,
+                available=True,
+            )
+        )
+    item["config"] = item["config"].model_copy(update={"skills": tuple(configured)})
+    observed = []
+
+    def prepare(*args, **kwargs):
+        context = prepare_stage(*args, **kwargs)
+        observed.append(context.manifest)
+        assert [entry.id for entry in context.manifest.skills] == [x.id for x in configured[:-1]]
+        assert any(x.id == configured[-1].id and x.reason == "over_limit" for x in context.manifest.skipped)
+        return context
+
+    monkeypatch.setattr(routed_adapter, "prepare_stage", prepare)
+    lab = Harness(engine, item, tmp_path)
+    lab.adapter.skill_roots = {"shared": skill_root}
+    build = lab.build
+
+    def inspect(**kwargs):
+        grant = Grant(
+            install_id=docker_client.install_id,
+            attempt_id="skill-limit-attempt",
+            request_id="skill-limit-request",
+            generation=1,
+            policy_epoch=1,
+            writable=False,
+        )
+        volume = runtime_skills.skills_volume(docker_client, grant, kwargs["skills"], image=sandbox_image)
+        workspace = tmp_path / "volume-workspace"
+        workspace.mkdir()
+        snapshot = import_tree(docker_client, workspace, grant)
+        box = Sandbox.start(
+            docker_client, build_spec(grant, snapshot, Limits(), image=sandbox_image, skills=volume)
+        )
+        try:
+            listed = box.run(("ls", "-1", "/skills"), 10)
+            assert listed.exit_code == 0
+            assert listed.stdout.splitlines() == [x.id for x in configured[:-1]]
+        finally:
+            box.close()
+        prompt = kwargs["prompt"](item["data"])
+        assert [prompt.index(f"/skills/{x.id}/SKILL.md") for x in configured[:-1]] == sorted(
+            prompt.index(f"/skills/{x.id}/SKILL.md") for x in configured[:-1]
+        )
+        assert f"/skills/{configured[-1].id}/SKILL.md" not in prompt
+        return build(**kwargs)
+
+    lab.adapter.build = inspect
+    assert lab.run().error_kind is None
+    assert observed
+
+
+def test_snapshot_before_k32_loads_and_runs(engine, case, tmp_path, monkeypatch, request):
+    import yaml
+
+    from aegisflow.context import agent_bundle, agent_versions
+    from aegisflow.contracts.base import digest_of
+    from aegisflow.execution import routed_adapter
+    from aegisflow.execution.stage_context import prepare_stage
+
+    root, snapshot_settings = request.getfixturevalue("product")
+    stage = stage_for("handoff")
+    config_path = root / "config/skills.yaml"
+    config_data = yaml.safe_load(config_path.read_text())
+    config_data["skills"][0]["stages"] = [stage]
+    config_path.write_text(yaml.safe_dump(config_data))
+    bundle = agent_versions.installed_bundle(root, snapshot_settings)
+    bundle = bundle.model_copy(
+        update={
+            "subject": bundle.subject.model_copy(
+                update={"compiler": "d47d92f71e9c88be9e728f6a68b2e365d81be25a781cf1ba040f95323532584c"}
+            )
+        }
+    )
+    original_digest = digest_of(bundle)
+    with engine.begin() as conn:
+        agent_versions.save(conn, bundle, "installed", bundle.version)
+        stored = conn.execute(
+            select(t.agent_snapshot).where(t.agent_snapshot.c.version == bundle.version)
+        ).one()
+    config_path.write_text("skills: []\n")
+    (tmp_path / "skills/sample/SKILL.md").write_text("Changed after pinning.\n")
+    loaded = agent_versions.load(stored)
+    assert loaded.version == bundle.version
+    assert agent_bundle.content_digest(stored.content) == original_digest
+    assert "order" not in loaded.config.skills[0].model_dump(mode="json")
+    assert (loaded.skill_roots["shared"] / "sample/SKILL.md").read_text() == "Nội dung skill.\n"
+    item = case()
+    item["registry"] = loaded.registry
+    item["config"] = loaded.config
+    lab = Harness(engine, item, tmp_path)
+    lab.adapter.skill_roots = loaded.skill_roots
+    seen = []
+
+    def prepare(*args, **kwargs):
+        context = prepare_stage(*args, **kwargs)
+        seen.extend(skill.id for skill in context.manifest.skills)
+        return context
+
+    monkeypatch.setattr(routed_adapter, "prepare_stage", prepare)
+    assert lab.run().error_kind is None
+    assert seen == ["sample"]
+    assert set(lab.options[0]["skills"]) == {"sample"}

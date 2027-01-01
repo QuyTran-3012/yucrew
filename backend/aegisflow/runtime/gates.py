@@ -1,6 +1,7 @@
 """Các cổng trước khi tạo container và sổ attempt."""
 
 import os
+from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -16,6 +17,7 @@ from aegisflow.db.tables import (
 )
 from aegisflow.runtime.profiles import BinaryIdentity
 from aegisflow.settings import Settings
+from aegisflow.usage.parser import supports
 
 if TYPE_CHECKING:
     from aegisflow.execution.adapter import PinnedRoute
@@ -47,6 +49,7 @@ def may_spawn(
     binary: BinaryIdentity,
     *,
     pinned: bool = False,
+    profile_observer: Callable | None = None,
 ) -> str | None:
     if conn.scalar(select(service_state.c.paused).where(service_state.c.singleton.is_(True))):
         return "service_paused"
@@ -63,6 +66,11 @@ def may_spawn(
     )
     if profile is None:
         return "profile_unknown"
+    if profile_observer is not None:
+        try:
+            profile_observer(profile)
+        except Exception:
+            pass
     reasons = profile_reasons(profile)
     if reasons:
         return "profile_" + reasons[0]
@@ -70,6 +78,8 @@ def may_spawn(
         return "binary_changed"
     if binary.version != profile["cli_version"]:
         return "version_changed"
+    if not supports(f"{profile['cli']}/{profile['cli_version']}"):
+        return "cli_version_unknown"
     account = conn.execute(
         select(runtime_account.c.status, runtime_account.c.provider).where(runtime_account.c.id == account_id)
     ).one_or_none()

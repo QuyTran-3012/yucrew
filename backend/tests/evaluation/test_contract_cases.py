@@ -32,7 +32,7 @@ def test_workflow_expands_flags_and_task_dependencies(tmp_path: Path) -> None:
     )
     version = CaseVersion(case=case, digest="0" * 64, root=tmp_path)
     result = run_contract_case(version, registry)
-    expected = registry.expand(workflow, RequestFlags(**flags), tasks)
+    expected = registry.expand(workflow, RequestFlags.model_validate(flags), tasks)
     assert result.outcome == "accepted"
     assert result.facts == {"steps": [[step.stage_id, step.task_key] for step in expected]}
 

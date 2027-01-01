@@ -27,6 +27,14 @@ finally:
 PY
 worker_pid_file="${TMPDIR:-/tmp}/aegisflow-e2e-worker-${api_port}.pid"
 work=$(mktemp -d)
+mkdir -p "$work/data/timer" "$work/backups"
+(
+  umask 077
+  printf '%s\n' "$YUCREW_TEST_DATABASE_URL" > "$work/database-url"
+)
+chmod 600 "$work/database-url"
+printf '9999-12-31\n' > "$work/data/timer/backup"
+printf '9999-12-31\n' > "$work/data/timer/retention"
 pids=()
 started_container=0
 cleanup() {
@@ -73,6 +81,8 @@ wait_http "http://127.0.0.1:${api_port}/healthz" "${pids[-1]}"
 YUCREW_TEST_DATABASE_URL=$YUCREW_TEST_DATABASE_URL YUCREW_DATABASE_URL=$YUCREW_TEST_DATABASE_URL YUCREW_DATA_DIR="$work/data" setsid uv run --project backend python -m aegisflow.testing.worker --loop >"$work/worker.log" 2>&1 &
 pids+=("$!")
 printf '%s\n' "${pids[-1]}" > "$worker_pid_file"
+YUCREW_DATABASE_URL_FILE="$work/database-url" YUCREW_DATA_DIR="$work/data" YUCREW_BACKUP_DIR="$work/backups" setsid uv run --project backend python -m aegisflow.admin.timer >"$work/timer.log" 2>&1 &
+pids+=("$!")
 YUCREW_DATA_SOURCE=api setsid npm --prefix web run start -- -H 127.0.0.1 -p "$web_port" >"$work/web.log" 2>&1 &
 pids+=("$!")
 wait_http "http://127.0.0.1:${web_port}/login" "${pids[-1]}"

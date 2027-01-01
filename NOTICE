@@ -3,6 +3,11 @@ Copyright 2026 QuyTran-3012
 
 Licensed under the Apache License, Version 2.0. See LICENSE.
 
+Content written for this project under library/ (rules, examples and templates) is released
+under the same Apache-2.0 licence, although its metadata still carries the "internal use" label
+recorded when it was verified (owner's decision, 2027-01-01). This does not cover third-party
+sources: those keep their own licence.
+
 This repository includes third-party work under its own licence:
 
 - skills/builtin/api-design-principles: https://github.com/wshobson/agents at 4bde3168b43c, MIT

@@ -62,7 +62,8 @@ def test_outcome_table(exit_code, timed_out, oom, xml, expected):
     assert classify(output, read_junit(xml, "unit").to_verify(), None, oom) == expected
 
 
-def test_one_keeps_cases_in_receipt(monkeypatch):
+@pytest.mark.parametrize("oom_kills,expected", [(0, "exit_mismatch"), (1, "oom")])
+def test_one_keeps_cases_in_receipt(monkeypatch, oom_kills, expected):
     from aegisflow.quality import runner
 
     class Box:
@@ -79,14 +80,15 @@ def test_one_keeps_cases_in_receipt(monkeypatch):
 
     class DockerFake:
         def run(self, *args, **kwargs):
-            return SimpleNamespace(stdout=b"false", returncode=0)
+            output = f"oom 2\noom_kill {oom_kills}\n".encode() if args[0] == "exec" else b"false"
+            return SimpleNamespace(stdout=output, returncode=0)
 
     script = CheckScript(id="check", argv=("tool", "{report}"), timeout_s=1, needs=(), suite="pytest")
     monkeypatch.setattr(runner, "_environment", lambda box, script: True)
     command, suite, report, code, cases = _one(
         cast(Docker, DockerFake()), cast(Sandbox, Box()), script, lambda: False
     )
-    assert command.exit_code == 0 and suite is not None and report is not None and code == "exit_mismatch"
+    assert command.exit_code == 0 and suite is not None and report is not None and code == expected
     assert cases[0].id == "c::bad" and cases[0].assertion
 
 
@@ -526,3 +528,53 @@ def test_exit_diagnostics_are_masked_before_truncation():
     output = output_tail(first + secret + "\n" + "summary\n" * 1000, "")
     assert bool(secret not in output) and "withheld" in output
     assert "tests/a.ts(1,2): error TS2322" in output and len(output) <= 2000
+
+
+def test_related_files_run_first_and_full_suite_catches_unmapped_dynamic_call(docker, tmp_path):
+    tree = source(tmp_path, "require('node:test')('smoke',()=>{});", "smoke.test.js")
+    smoke = git(tree.repo, "rev-parse", tree.sha + ":smoke.test.js")
+    library = git(tree.repo, "hash-object", "-w", "--stdin", data=b"exports.run = (a,b) => b.toString();\n")
+    dynamic = git(
+        tree.repo,
+        "hash-object",
+        "-w",
+        "--stdin",
+        data=b"const lib = require('./lib'); require('node:test')('dynamic',()=>lib['r'+'un'](1));",
+    )
+    revision = git(
+        tree.repo,
+        "mktree",
+        data=(
+            f"100644 blob {smoke}\tsmoke.test.js\n"
+            f"100644 blob {library}\tlib.js\n"
+            f"100644 blob {dynamic}\tdynamic.test.js\n"
+        ).encode(),
+    )
+    sha = git(tree.repo, "commit-tree", revision, data=b"fixture\n")
+    script = next(s for s in load_scripts(ROOT) if s.id == "node-test")
+    grant = Grant(
+        install_id=docker.install_id,
+        attempt_id="related",
+        request_id="request",
+        generation=1,
+        policy_epoch=1,
+        writable=False,
+    )
+    receipt = run_checks(
+        docker,
+        SourceTree(tree.repo, sha),
+        scripts=(script,),
+        grant=grant,
+        scope=Scope.TASK,
+        snapshot_id="snapshot",
+        head_sha=sha,
+        stop=lambda: False,
+        related_tests=("smoke.test.js",),
+    )
+    assert receipt.verify is not None and not receipt.verify.passed
+    assert [c.cmd for c in receipt.verify.commands] == ["related-node-test", "node-test"]
+    assert [(s.id, s.executed, s.failed) for s in receipt.verify.suites] == [
+        ("related-node-test", 1, 0),
+        ("node-test", 2, 1),
+    ]
+    assert receipt.failures == (("node-test", "tests_failed"),)

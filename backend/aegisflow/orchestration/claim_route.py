@@ -95,6 +95,25 @@ def _scope(conn, registry, request, run, task, *, lock=False):
     return tuple(cli for cli in approval.enabled_clis if cli in enabled), version
 
 
+def author_cli_for_stage(prior, stages, stage_id: str) -> Cli | None:
+    return next(
+        (
+            cast(Cli, attempt.cli)
+            for attempt in prior
+            if attempt.reason != "superseded"
+            and attempt.error_kind is None
+            and attempt.status == "succeeded"
+            and attempt.cli in ("claude", "codex")
+            and (
+                attempt.stage_id == "system_design"
+                if stage_id == "system_design_review"
+                else stages[attempt.stage_id].role == "developer"
+            )
+        ),
+        None,
+    )
+
+
 def _preview(conn, registry, policy, request, task, run, now, *, fair=True, locked_accounts=None):
     allowed, version = _scope(conn, registry, request, run, task)
     if allowed is None:
@@ -178,18 +197,7 @@ def _preview(conn, registry, policy, request, task, run, now, *, fair=True, lock
                 if attempt.stage_run_id not in seen:
                     seen.add(attempt.stage_run_id)
                     repair = repair or attempt.error_kind in work_errors
-    author: Cli | None = next(
-        (
-            cast(Cli, a.cli)
-            for a in prior
-            if a.reason != "superseded"
-            and a.error_kind is None
-            and a.status == "succeeded"
-            and a.cli in ("claude", "codex")
-            and registry.stages[a.stage_id].role == "developer"
-        ),
-        None,
-    )
+    author = author_cli_for_stage(prior, registry.stages, run.stage_id)
     defaults = model_defaults(policy)
     risk = None
     if task is not None:
@@ -339,7 +347,8 @@ def pin_step(conn, request, run, version, cli, account_id):
             pinned_account_id=account_id,
         )
         .on_conflict_do_update(
-            index_elements=tuple(table.primary_key.columns), set_={"pinned_account_id": account_id}
+            index_elements=tuple(table.primary_key.columns),
+            set_={"pinned_cli": cli, "pinned_account_id": account_id},
         )
     )
 

@@ -84,6 +84,7 @@ def _build(
     keep_as: str,
     at: datetime,
     name: str,
+    check_tree: Callable[[str], None] | None = None,
 ) -> str:
     """Commit trên base gồm mọi task mà `task_key` phụ thuộc, thêm chính nó khi `name` là head."""
     tasks = {task.key: task for task in plan.tasks}
@@ -119,6 +120,7 @@ def _build(
                 tuple(item.task_key for item in checkpoints),
                 message=f"AegisFlow {keep_as} {task_key} {name}",
                 at=at,
+                check_tree=check_tree,
             ).head_sha
         except GitFailed as error:
             if error.code == "patch_conflict":
@@ -138,6 +140,7 @@ def task_start(
     load: Callable[[str], bytes],
     keep_as: str,
     at: datetime,
+    check_tree: Callable[[str], None] | None = None,
 ) -> TaskStart:
     return TaskStart(
         start_sha=_build(
@@ -150,6 +153,7 @@ def task_start(
             keep_as=keep_as,
             at=at,
             name="start",
+            check_tree=check_tree,
         )
     )
 

@@ -20,7 +20,7 @@ import { AccountList } from "./account-list";
 import { AccountSignin } from "./account-signin";
 import { AccountForm } from "./account-form";
 import { stageLabel } from "@/lib/registry";
-import { reasons } from "./messages";
+import { CliProfiles } from "./cli-profiles";
 
 export function Runtime() {
   const { client, status, lastSyncedAt, refresh, snapshot } = useStudio();
@@ -96,13 +96,6 @@ export function Runtime() {
     value && Number.isFinite(Date.parse(value))
       ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
       : t("runtime.noData");
-  const stateName = (value: string) => {
-    const known = ["active", "enabled", "certified", "blocked", "disabled", "revoked"] as const;
-    const found = known.find((item) => item === value);
-    return found ? t(`runtime.state.${found}`) : t("runtime.state.unknown");
-  };
-  const name = (cli: string, os: string) =>
-    `${cli === "claude" ? "Claude Code" : cli === "codex" ? "Codex" : cli === "agy" ? "Antigravity" : t("runtime.noData")} ${t("runtime.on")} ${os === "linux" ? "Linux" : os === "windows" ? "Windows" : os === "macos" ? "macOS" : os === "wsl2" ? "WSL 2" : t("runtime.noData")}`;
   const retryNow = () => {
     setRetry((n) => n + 1);
     void refresh();
@@ -236,78 +229,21 @@ export function Runtime() {
                           </p>
                         )}
                       </Card>
-                      <Card className="min-w-0 space-y-4 rounded-[14px] p-5">
-                        <h2 className="text-base font-semibold">{t("runtime.cli")}</h2>
-                        {!data.profiles.length ? (
+                      {!data.profiles.length ? (
+                        <Card className="min-w-0 space-y-4 rounded-[14px] p-5">
+                          <h2 className="text-base font-semibold">{t("runtime.cli")}</h2>
                           <p>{t("runtime.emptyProfiles")}</p>
-                        ) : (
-                          <div
-                            role="region"
-                            aria-label={t("runtime.cli")}
-                            tabIndex={0}
-                            className="min-w-0 overflow-x-auto [&>div]:overflow-visible focus-visible:outline-3 focus-visible:outline-ring"
-                          >
-                            <Table stacked className="min-w-[780px] text-left">
-                              <thead role="rowgroup">
-                                <TableRow>
-                                  {(["profile", "status", "versions", "date", "reason"] as const).map(
-                                    (key) => (
-                                      <TableHead key={key} className="p-3">
-                                        {t(`runtime.${key}`)}
-                                      </TableHead>
-                                    ),
-                                  )}
-                                </TableRow>
-                              </thead>
-                              <tbody role="rowgroup">
-                                {data.profiles.map((p) => (
-                                  <TableRow key={p.id}>
-                                    <TableCell className="p-3 font-semibold">{name(p.cli, p.os)}</TableCell>
-                                    <TableCell label={t("runtime.status")} className="p-3">
-                                      <span className="rounded-full bg-muted px-2 py-1 text-sm">
-                                        {stateName(p.status)}
-                                      </span>
-                                    </TableCell>
-                                    <TableCell label={t("runtime.versions")} className="p-3">
-                                      <p>
-                                        {t("runtime.certifiedVersion", {
-                                          version: p.certifiedVersion || t("runtime.noData"),
-                                        })}
-                                      </p>
-                                      <p>
-                                        {t("runtime.installedVersion", {
-                                          version: p.installedVersion || t("runtime.noData"),
-                                        })}
-                                      </p>
-                                    </TableCell>
-                                    <TableCell label={t("runtime.date")} className="p-3">
-                                      {date(p.certifiedAt)}
-                                    </TableCell>
-                                    <TableCell label={t("runtime.reason")} className="p-3">
-                                      {p.lockReasons.length
-                                        ? p.lockReasons.map((reason, i) => {
-                                            const found = reasons.find((item) => item === reason);
-                                            return (
-                                              <p key={i}>
-                                                {found
-                                                  ? t(`runtime.reason.${found}`)
-                                                  : t("runtime.unknownReason")}
-                                              </p>
-                                            );
-                                          })
-                                        : t(
-                                            p.status === "enabled"
-                                              ? "runtime.ready"
-                                              : "runtime.unknownReason",
-                                          )}
-                                    </TableCell>
-                                  </TableRow>
-                                ))}
-                              </tbody>
-                            </Table>
-                          </div>
-                        )}
-                      </Card>
+                        </Card>
+                      ) : (
+                        <CliProfiles
+                          profiles={data.profiles}
+                          writable={state === "ready" && data.slots.inUse !== null}
+                          refresh={() => {
+                            setRetry((n) => n + 1);
+                            void refresh();
+                          }}
+                        />
+                      )}
                       <Card className="min-w-0 space-y-4 rounded-[14px] p-5">
                         <h2 className="text-base font-semibold">{t("runtime.sandbox")}</h2>
                         <p>

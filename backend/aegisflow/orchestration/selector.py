@@ -1,14 +1,22 @@
 """Chọn route từ bằng chứng tài khoản, không thực hiện side effect."""
 
 from datetime import datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
-from pydantic import Field
+from pydantic import Field, model_serializer
 from sqlalchemy import Connection, func, literal, select, text
 
 from aegisflow.contracts.base import Contract, digest_of
 from aegisflow.db import tables as t
-from aegisflow.orchestration.route_rules import Cli, RouteRules, Tier, cli_order, independence, tier_for
+from aegisflow.orchestration.route_rules import (
+    Cli,
+    RouteRules,
+    Tier,
+    cli_order,
+    independence,
+    review_order,
+    tier_for,
+)
 
 RouteCode = Literal[
     "api_key_not_automatic",
@@ -65,7 +73,15 @@ class Assignment(Contract):
     item: str
     level: Literal["normal", "hard", ""]
     choices: tuple[tuple[str, str], ...]
+    efforts: tuple[Literal["low", "medium", "high"] | None, ...] = ()
     revision: int
+
+    @model_serializer(mode="wrap")
+    def serialize_legacy_compatible(self, handler):
+        value = handler(self)
+        if not self.efforts:
+            value.pop("efforts", None)
+        return value
 
 
 class AssignmentEvidence(Contract):
@@ -117,6 +133,7 @@ def stronger_choice(
 class Chosen(AssignmentEvidence):
     cli: Cli
     model: str
+    effort: Literal["low", "medium", "high"] | None = None
     tier: Tier
     account_id: str
     account_epoch: int
@@ -229,6 +246,9 @@ def load_facts(conn: Connection, now: datetime) -> Facts:
                 item=r.item,
                 level=r.level,
                 choices=tuple((c["account_id"], c["model"]) for c in r.choices),
+                efforts=tuple(c.get("effort") for c in r.choices)
+                if any("effort" in c for c in r.choices)
+                else (),
                 revision=r.revision,
             )
             for r in conn.execute(select(t.assignment))
@@ -247,6 +267,26 @@ def settings_model_defaults(settings) -> tuple[tuple[str, str, str], ...]:
         for tier in ("cheap", "strong")
         if (model := settings.default_model_for(cli, tier)) is not None
     )
+
+
+def effort_for_attempt(
+    conn: Connection, project_id: str, attempt_id: str
+) -> Literal["low", "medium", "high"] | None:
+    """Read the pinned effort from route evidence for an attempt."""
+    route = conn.execute(
+        select(t.manager_decision.c.after)
+        .where(
+            t.manager_decision.c.project_id == project_id,
+            t.manager_decision.c.attempt_id == attempt_id,
+            t.manager_decision.c.code == "route_chosen",
+        )
+        .order_by(t.manager_decision.c.at.desc(), t.manager_decision.c.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if not isinstance(route, dict):
+        return None
+    effort = route.get("effort")
+    return cast(Literal["low", "medium", "high"], effort) if effort in ("low", "medium", "high") else None
 
 
 def model_defaults(policy) -> dict[str, dict[str, str | None]]:
@@ -315,6 +355,29 @@ def select_route(
             (r for r in facts.assignments if r.scope == "role" and r.item == stage.role and r.level == level),
             None,
         )
+    assignment_version = digest_of(row) if row is not None else None
+    is_design_review = stage_id == "system_design_review"
+    if is_design_review and author_cli is not None and (row is None or row.scope == "role"):
+        if row is None:
+            rules = rules.model_copy(
+                update={
+                    "roles": {
+                        **rules.roles,
+                        stage.role: rules.roles[stage.role].model_copy(
+                            update={"cli": review_order(rules.roles[stage.role].cli, author_cli)}
+                        ),
+                    }
+                }
+            )
+        else:
+            by_id = {account.id: account.cli for account in facts.accounts}
+            choices = tuple(row.choices)
+            row = row.model_copy(
+                update={
+                    "choices": tuple(choice for choice in choices if by_id.get(choice[0]) != author_cli)
+                    + tuple(choice for choice in choices if by_id.get(choice[0]) == author_cli)
+                }
+            )
     result = _walk(facts, step, rules, stage, tier, allowed, certified, author_cli, defaults, now, row, wish)
     if wish is not None:
         if isinstance(result, Refused):
@@ -328,7 +391,7 @@ def select_route(
     return result.model_copy(
         update={
             "assignment": row.scope if row is not None else "automatic",
-            "assignment_version": digest_of(row) if row is not None else None,
+            "assignment_version": assignment_version,
         }
     )
 
@@ -342,25 +405,32 @@ def _walk(
     }
     outside_scope = False
     by_id = {a.id: a for a in facts.accounts}
-    candidates: list[tuple[Cli | None, Account | None, str | None, str]] = []
+    candidates: list[
+        tuple[Cli | None, Account | None, str | None, str, Literal["low", "medium", "high"] | None]
+    ] = []
     if row is not None:
-        for account_id, model in row.choices:
+        for index, (account_id, model) in enumerate(row.choices):
             account = by_id.get(account_id)
-            candidates.append((account.cli if account else None, account, model, account_id))
-        scoped = [cli for cli, account, _, _ in candidates if account is not None]
+            effort = row.efforts[index] if index < len(row.efforts) else None
+            candidates.append((account.cli if account else None, account, model, account_id, effort))
+        scoped = [cli for cli, account, _, _, _ in candidates if account is not None]
         outside_scope = bool(scoped) and not any(cli in allowed for cli in scoped)
     else:
         automatic_defaults = {(cli, tier): model for cli, tier, model in facts.automatic_models}
-        for cli in (step.cli,) if step.cli else cli_order(rules, stage.role):
+        for cli in (
+            (step.cli,)
+            if step.cli and getattr(stage, "id", None) != "system_design_review"
+            else cli_order(rules, stage.role)
+        ):
             accounts = sorted((a for a in facts.accounts if a.cli == cli), key=lambda a: (a.position, a.id))
             model = automatic_defaults.get((cli, tier), defaults.get(cli, {}).get(tier))
-            candidates.extend((cli, a, model, a.id) for a in accounts)
+            candidates.extend((cli, a, model, a.id, None) for a in accounts)
             if not accounts:
-                candidates.append((cli, None, model, cli))
+                candidates.append((cli, None, model, cli, None))
     if wish is not None:
         candidates = [
-            (cli, account, model, identifier)
-            for cli, account, model, identifier in candidates
+            (cli, account, model, identifier, effort)
+            for cli, account, model, identifier, effort in candidates
             if row is not None
             and account is not None
             and cli is not None
@@ -371,17 +441,33 @@ def _walk(
                 else wish.cli is not None and cli != wish.cli
             )
         ]
-        pinned = next((cli for cli, _, _, identity in candidates if identity == step.account_id), None)
+        pinned = next((cli for cli, _, _, identity, _ in candidates if identity == step.account_id), None)
         step = step.model_copy(
             update={"cli": pinned, "account_id": step.account_id if pinned is not None else None}
         )
-    if row is not None and step.cli and not any(cli == step.cli for cli, _, _, _ in candidates):
+    if row is not None and step.cli and not any(cli == step.cli for cli, _, _, _, _ in candidates):
         return Refused(reason="assignment_without_cli")
     rejected: list[tuple[str, RouteCode]] = []
     reasons: list[RouteCode] = []
     waits: list[Wait] = []
     busy_cli: Cli | None = None
-    for cli, account, model, identifier in candidates:
+    is_design_review = getattr(stage, "id", None) == "system_design_review"
+    preferred_cli = (
+        next((cli for cli in cli_order(rules, stage.role) if cli != author_cli), None)
+        if is_design_review and author_cli is not None and (row is None or row.scope == "role")
+        else None
+    )
+    if is_design_review and preferred_cli is not None and step.cli == preferred_cli:
+        pinned_accounts = [account for cli, account, _, _, _ in candidates if cli == step.cli and account]
+        if all(not account.enabled or account.needs_signin for account in pinned_accounts):
+            step = step.model_copy(update={"cli": None, "account_id": None})
+    for cli, account, model, identifier, effort in candidates:
+        if (
+            preferred_cli is not None
+            and any(wait.cli == preferred_cli for wait in waits)
+            and cli != preferred_cli
+        ):
+            break
         if step.cli and cli is not None and cli != step.cli:
             continue
         if busy_cli is not None and cli != busy_cli:
@@ -453,6 +539,7 @@ def _walk(
             return Chosen(
                 cli=cli,
                 model=model,
+                effort=effort,
                 tier=tier,
                 account_id=account.id,
                 account_epoch=account.epoch,

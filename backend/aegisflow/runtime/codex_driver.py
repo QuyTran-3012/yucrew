@@ -175,12 +175,16 @@ class CodexDriver:
             "include_permissions_instructions": False,
             "include_environment_context": False,
         }
+        effort = getattr(session, "effort", None)
+        if effort is not None:
+            config["model_reasoning_effort"] = effort
         for tool in session.tools:
             if not tool.startswith("mcp__broker__") or tool.removeprefix("mcp__broker__") not in {
                 "read_file",
                 "write_file",
                 "run_command",
                 "submit_output",
+                "code_map",
             }:
                 raise ValueError("unknown_tool")
             config[f"mcp_servers.broker.tools.{tool.removeprefix('mcp__broker__')}.approval_mode"] = "approve"

@@ -333,6 +333,29 @@ def test_ask_manager_does_not_tell_owner_to_act_on_open_case(db, commit_case):
     assert len(result.rows) == 1 and "manager" in result.rows[0]
 
 
+def test_manager_retry_of_system_design_keeps_failed_pre_plan_step():
+    from types import SimpleNamespace
+
+    from aegisflow.manager.answer import _failed_before_plan
+    from aegisflow.orchestration.registry import RequestFlags
+
+    steps = REGISTRY.expand(
+        "feature",
+        RequestFlags(
+            touches_ui=False,
+            touches_backend=True,
+            has_approved_baseline=False,
+            design_choice="always",
+            design="full",
+        ),
+        {},
+    )
+    design_index = next(i for i, step in enumerate(steps) if step.stage_id == "system_design")
+    assert _failed_before_plan(SimpleNamespace(step_index=design_index), steps, REGISTRY)
+    plan_index = next(i for i, step in enumerate(steps) if step.stage_id == "plan")
+    assert not _failed_before_plan(SimpleNamespace(step_index=plan_index), steps, REGISTRY)
+
+
 def test_overview_keeps_manager_case_out_of_owner_queue(db, commit_case):
     from aegisflow.api.portfolio import _owner_queue
 
@@ -468,7 +491,7 @@ def test_downgrade_restores_open_case_stop_point(engine, db, commit_case, origin
     try:
         with engine.begin() as conn:
             command.downgrade(alembic_config(conn), "0033_no_change")
-            row = conn.execute(select(t.request)).one()
+            row = conn.execute(select(t.request.c.status, t.request.c.blocked_reason)).one()
             assert (row.status, row.blocked_reason) == (original_status, "retry_limit")
     finally:
         with engine.begin() as conn:

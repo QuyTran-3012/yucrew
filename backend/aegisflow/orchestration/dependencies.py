@@ -212,6 +212,10 @@ def sync_waiting(cycle) -> bool:
                 .where(b.c.project_id == binding.project_id, b.c.id == binding.id)
                 .values(remote_sha=head, remote_fetched_at=func.clock_timestamp())
             )
+            if head != binding.remote_sha:
+                from aegisflow.orchestration.code_graph import queue
+
+                queue(conn, binding.project_id, binding.id, head, "base_moved")
             for row in proofs:
                 conn.execute(
                     update(d)

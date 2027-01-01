@@ -15,6 +15,62 @@ from aegisflow.quality.scripts import CheckScript
 from aegisflow.quality.security import SecurityReceipt
 
 
+@pytest.mark.parametrize("state", ["broken", "not_checked"])
+def test_verify_impact_artifact_and_deadline_keep_full_suites(state):
+    from aegisflow.quality.impact import ImpactCounts, ImpactPlace, ImpactResult
+
+    impact = ImpactResult(
+        state=state,
+        mode="without_map",
+        counts=ImpactCounts(broken=1),
+        places=(
+            ImpactPlace(
+                path="outside/use.py",
+                line=2,
+                name="run",
+                state="broken",
+                reason="missing_argument",
+                action="ask_owner",
+            ),
+        ),
+        code="impact_unresolved" if state == "broken" else None,
+        reasons=() if state == "broken" else ("deadline",),
+        tests=("tests/test_lib.py",),
+    )
+    calls = []
+
+    def inspect(before, after):
+        assert (before, after) == (BASE, SHA)
+        return impact
+
+    def checks(docker, tree, **kwargs):
+        calls.append(kwargs)
+        return receipt(scope=Scope.TASK)
+
+    result = run_verify(**inputs(task=True), checks=checks, impact=inspect)
+    report = Verify.model_validate_json(result.outputs["verify.json"])
+    assert report.impact == impact
+    assert report.passed == (state == "not_checked")
+    assert len(calls) == 1 and calls[0]["scripts"] == (SCRIPT,)
+    assert calls[0]["related_tests"] == impact.tests
+    if state == "broken":
+        assert result.detail == "impact_unresolved"
+        assert "outside/use.py:2 run missing_argument ask_owner" in report.commands[-1].output_tail
+
+
+def test_impact_internal_error_does_not_hide_suite_failure():
+    def inspect(before, after):
+        raise RuntimeError("untrusted detail")
+
+    result = run_verify(**inputs(task=True), checks=lambda *a, **k: receipt(passed=False), impact=inspect)
+    report = Verify.model_validate_json(result.outputs["verify.json"])
+    assert not report.passed
+    assert report.impact is not None
+    assert report.impact.state == "not_checked"
+    assert report.impact.reasons == ("internal_error",)
+    assert "untrusted detail" not in result.outputs["verify.json"].decode()
+
+
 def test_unknown_suite_is_blocked():
     args = inputs()
     args["plan"] = SimpleNamespace(required_suites=("missing",))
@@ -526,3 +582,44 @@ def test_exit_check_environment_failure_cannot_be_grandfathered(code):
     )
     assert result.error_kind == ErrorKind.ENVIRONMENT_MISSING and result.detail == code
     assert calls == [SHA] and not result.outputs
+
+
+def test_related_tests_are_forwarded_to_head_and_full_baseline_stays_intact():
+    calls = []
+
+    def checks(*args, **kwargs):
+        calls.append(kwargs.get("related_tests"))
+        return receipt()
+
+    result = run_verify(**inputs(), checks=checks, related_tests=("tests/test_run.py",))
+    assert Verify.model_validate_json(result.outputs["verify.json"]).passed
+    assert calls == [("tests/test_run.py",), None]
+
+
+@pytest.mark.parametrize("task", [True, False])
+def test_impact_compares_the_start_of_the_task_or_the_base_of_the_request(task):
+    from aegisflow.quality.impact import ImpactCounts, ImpactResult
+
+    seen = []
+
+    def inspect(before, after):
+        seen.append((before, after))
+        return ImpactResult(state="ok", mode="map", counts=ImpactCounts())
+
+    args = inputs(task=task)
+    # TASK-2 bắt đầu sau TASK-1: thay đổi của TASK-1 không được tính cho nó.
+    args["source"] = args["source"].model_copy(update={"start_sha": "c" * 40})
+    run_verify(**args, checks=lambda *a, **k: receipt(), impact=inspect)
+    assert seen == [("c" * 40 if task else BASE, SHA)]
+
+
+def test_a_passed_verify_cannot_carry_an_unresolved_impact():
+    from aegisflow.quality.impact import ImpactCounts, ImpactResult
+
+    impact = ImpactResult(state="broken", mode="map", counts=ImpactCounts(broken=1), code="impact_unresolved")
+    verify = receipt().verify
+    assert verify is not None
+    value = verify.model_dump() | {"impact": impact}
+    with pytest.raises(ValueError, match="contradicts"):
+        Verify.model_validate(value)
+    assert Verify.model_validate(value | {"passed": False}).impact == impact

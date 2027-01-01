@@ -22,7 +22,13 @@ it("keeps feature keys distinct and namespaced", () => {
 });
 it("provides nonempty translations", () => {
   expect(Object.keys(vi).sort()).toEqual(Object.keys(en).sort());
-  const allowed = new Set(["agents.title", "manager", "library", "repositories.prShort"]);
+  const allowed = new Set([
+    "agents.title",
+    "manager",
+    "library",
+    "repositories.prShort",
+    "repositories.map.commit",
+  ]);
   for (const key of Object.keys(en) as (keyof typeof en)[]) {
     const a = en[key];
     const b = vi[key];

@@ -90,9 +90,15 @@ def _inspect(docker: Docker, attempt_id: str, identifier: str, timeout: float):
 
 
 def find(docker: Docker, attempt_id: str) -> tuple[ProcessIdentity, ...]:
-    return tuple(
-        _inspect(docker, attempt_id, identifier, 1)[0] for identifier in _listing(docker, attempt_id, 1)
-    )
+    deadline = time.monotonic() + 5
+    identifiers = _listing(docker, attempt_id, deadline - time.monotonic())
+    found = []
+    for identifier in identifiers:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise DockerError("docker_timeout")
+        found.append(_inspect(docker, attempt_id, identifier, left)[0])
+    return tuple(found)
 
 
 def terminate(docker: Docker, attempt_id: str, deadline_s: float) -> ExtinctionReceipt:

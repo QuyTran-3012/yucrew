@@ -1,9 +1,12 @@
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
+from aegisflow.db.engine import etag_of
 from aegisflow.db.tables import audit_log, github_token_draft, idempotency_record
 from aegisflow.runtime.sealed_box import WorkerBox
+from tests.secret_scan import database_rows
 
 
 def test_create_draft_replay_and_secret_privacy(client, signed_in, member_project, engine, settings, caplog):
@@ -23,6 +26,127 @@ def test_create_draft_replay_and_secret_privacy(client, signed_in, member_projec
         assert len(conn.execute(select(github_token_draft)).all()) == 1
         assert secret not in str(conn.execute(select(audit_log)).all())
         assert secret not in str(conn.execute(select(idempotency_record)).all())
+
+
+def test_bootstrap_token_api_worker_keeps_token_out_of_database_and_answers(
+    client, signed_in, engine, settings, caplog
+):
+    from aegisflow.db import tables as t
+    from aegisflow.delivery import github_token
+
+    box = WorkerBox(engine, settings.data_dir)
+    secret = "github_" + "pat_" + uuid4().hex
+    headers = signed_in | {"Idempotency-Key": uuid4().hex}
+    response = client.post(
+        "/api/v1/bootstrap-token",
+        json={"token": secret, "revision": 1},
+        headers=headers | {"If-Match": etag_of("bootstrap-token", 1)},
+    )
+    assert response.status_code == 201
+    assert secret not in response.text + caplog.text
+    identity = response.json()["value"]["id"]
+    ran = github_token.run_check(engine, settings.data_dir, box, identity, "worker", mode="simulated")
+    with engine.connect() as conn:
+        current = conn.execute(
+            select(t.github_token_draft.c.state, t.github_token_draft.c.result_code).where(
+                t.github_token_draft.c.id == identity
+            )
+        ).one()
+    assert ran, current
+    status = client.get("/api/v1/bootstrap-token")
+    assert status.status_code == 200
+    assert status.json()["stored"] is True
+    assert status.json()["result"] == "simulated"
+    assert secret not in status.text + caplog.text
+    assert secret not in database_rows(engine)
+    with engine.connect() as conn:
+        draft = conn.execute(select(t.github_token_draft)).mappings().one()
+        metadata = conn.execute(select(t.bootstrap_token)).mappings().one()
+        assert draft["ciphertext"] is None and draft["key_id"] is None
+        assert metadata["stored"] is True and secret not in str(metadata)
+        assert secret not in str(conn.execute(select(t.audit_log)).all())
+
+
+def test_bootstrap_token_remove_is_refused_while_enabled_then_removes_file(
+    client, signed_in, engine, settings
+):
+    from sqlalchemy import insert
+
+    from aegisflow.db import tables as t
+    from aegisflow.delivery import github_token
+    from aegisflow.delivery.credentials import read_token
+
+    box = WorkerBox(engine, settings.data_dir)
+    secret = "github_" + "pat_" + uuid4().hex
+    created = client.post(
+        "/api/v1/bootstrap-token",
+        json={"token": secret, "revision": 1},
+        headers=signed_in | {"Idempotency-Key": uuid4().hex, "If-Match": etag_of("bootstrap-token", 1)},
+    )
+    assert created.status_code == 201
+    assert github_token.run_check(
+        engine, settings.data_dir, box, created.json()["value"]["id"], "worker", mode="simulated"
+    )
+    status = client.get("/api/v1/bootstrap-token").json()
+    with engine.begin() as conn:
+        conn.execute(
+            insert(t.safe_setting).values(key="bootstrap", value="on", revision=1, changed_by="owner")
+        )
+    headers = signed_in | {"Idempotency-Key": uuid4().hex, "If-Match": status["etag"]}
+    remove_body = {"revision": status["revision"]}
+    refused = client.post("/api/v1/bootstrap-token/remove", json=remove_body, headers=headers)
+    assert refused.status_code == 422, refused.text
+    assert "bootstrap_enabled" in refused.text
+    assert read_token(settings.data_dir, "bootstrap") == secret
+    assert secret not in database_rows(engine)
+    with engine.begin() as conn:
+        conn.execute(t.safe_setting.delete().where(t.safe_setting.c.key == "bootstrap"))
+    # Bật bằng file cấu hình, không có hàng nào trong DB, thì vẫn là đang bật.
+    installed = client.app.state.settings
+    client.app.state.settings = installed.model_copy(update={"bootstrap": "on"})
+    refused = client.post(
+        "/api/v1/bootstrap-token/remove",
+        json=remove_body,
+        headers=signed_in | {"Idempotency-Key": uuid4().hex, "If-Match": status["etag"]},
+    )
+    client.app.state.settings = installed
+    assert refused.status_code == 422 and "bootstrap_enabled" in refused.text
+    removed = client.post(
+        "/api/v1/bootstrap-token/remove",
+        json=remove_body,
+        headers=signed_in | {"Idempotency-Key": uuid4().hex, "If-Match": status["etag"]},
+    )
+    assert removed.status_code == 201
+    assert github_token.run_check(
+        engine, settings.data_dir, box, removed.json()["value"]["id"], "worker", mode="simulated"
+    )
+    assert not (settings.data_dir / "github/bootstrap/token").exists()
+    assert secret not in client.get("/api/v1/bootstrap-token").text
+    assert secret not in database_rows(engine)
+
+
+def test_project_cannot_use_the_bootstrap_profile_name(engine, db, member_project):
+    from aegisflow.delivery import github_token
+
+    project = member_project("bootstrap-profile-reserved")
+    with pytest.raises(github_token.DraftError):
+        with engine.begin() as conn:
+            github_token.create(conn, project, "bootstrap", "collision", "token-value", True, True, False)
+
+
+def test_token_status_reads_github_mode_after_api_start(client, signed_in, member_project, engine):
+    from sqlalchemy import insert
+
+    from aegisflow.db import tables as t
+
+    project = member_project("github-status-live-settings")
+    with engine.begin() as conn:
+        conn.execute(
+            insert(t.safe_setting).values(key="github", value="real", revision=1, changed_by="owner")
+        )
+    response = client.get(f"/api/v1/projects/{project}/github-token-status", params={"profileRef": "default"})
+    assert response.status_code == 200
+    assert response.json()["simulated"] is False
 
 
 def test_cancel_requires_revision_and_clears_secret(client, signed_in, member_project, engine, settings):

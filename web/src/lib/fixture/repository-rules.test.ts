@@ -95,6 +95,29 @@ it("rejects the same identity over another transport and a second project bindin
       ).result.kind,
     ).toBe("conflict");
 });
+it("changes only a repository branch when the profile is omitted", () => {
+  const state = repositorySeed();
+  const repository = state.repositories[0]!;
+  const result = reduceRepository(
+    state,
+    {
+      kind: "profile",
+      input: {
+        projectId: repository.data.project_id,
+        repositoryId: repository.data.repository_id,
+        revision: repository.data.revision,
+        etag: repository.etag,
+        idempotencyKey: "branch-edit",
+        defaultBranch: "release",
+      },
+    },
+    context,
+  );
+  expect(result.result.kind).toBe("recorded");
+  expect(result.next.repositories[0]?.data.default_branch).toBe("release");
+  expect(result.next.repositories[0]?.data.profile_ref).toBe(repository.data.profile_ref);
+  expect(result.next.repositories[0]?.data.permissions).toEqual(repository.data.permissions);
+});
 it("does not promote clone_failed through checks or fetch, then retries as a new operation", () => {
   const initial = repositorySeed();
   initial.repositories = [initial.repositories[1]];
@@ -140,6 +163,20 @@ it("fetch changes the observed SHA, keeps pinned plans outside the reducer, mark
   expect(done.next.repositories[0].data.remote_sha).not.toBe(state.repositories[0].data.remote_sha);
   expect(done.next.repositories[0].contextStale).toBe(true);
   expect(state.repositories[0].contextStale).toBe(false);
+});
+it.each(["clone", "sync"] as const)("updates the map after %s and respects an off switch", (action) => {
+  for (const enabled of [true, false]) {
+    const state = repositorySeed();
+    state.repositories[0].codeMap.state = enabled ? "none" : "off";
+    const started = reduceRepository(state, command(state, action), context);
+    const done = reduceRepository(
+      started.next,
+      { kind: "complete", projectId: "fixture-workspace", operationId: context.id },
+      context,
+    ).next.repositories[0];
+    expect(done.codeMap.state).toBe(enabled ? "queued" : "off");
+    expect(done.codeMap.commit).toBe(done.data.remote_sha);
+  }
 });
 it("blocks archive with running request keys; disabling never cancels requests", () => {
   const state = repositorySeed();

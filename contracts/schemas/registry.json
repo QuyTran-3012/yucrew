@@ -1,5 +1,5 @@
 {
-  "digest": "c9daf0e516bb60339c3bc79587f7c064d4a10d0dfd35c3d0fab4b53dde458ca9",
+  "digest": "950f416b07fa779cc26ae1b7a00133323dcee73d3b323175eff1c770c2719fc4",
   "route_rules": {
     "roles": {
       "analyst": {
@@ -298,7 +298,48 @@
       "cli": {
         "default": "claude"
       },
-      "conditional_outputs": [],
+      "conditional_outputs": [
+        {
+          "outputs": [
+            {
+              "class": "structured",
+              "name": "intake_facts",
+              "owner": "llm"
+            }
+          ],
+          "workflow": "scaffold-design"
+        },
+        {
+          "outputs": [
+            {
+              "class": "structured",
+              "name": "intake_facts",
+              "owner": "llm"
+            }
+          ],
+          "workflow": "feature"
+        },
+        {
+          "outputs": [
+            {
+              "class": "structured",
+              "name": "intake_facts",
+              "owner": "llm"
+            }
+          ],
+          "workflow": "ui-feature"
+        },
+        {
+          "outputs": [
+            {
+              "class": "structured",
+              "name": "intake_facts",
+              "owner": "llm"
+            }
+          ],
+          "workflow": "refactor"
+        }
+      ],
       "inputs": [
         "request",
         "context_pack"
@@ -424,7 +465,8 @@
       "optional_inputs": [
         "requirements",
         "acceptance",
-        "feedback"
+        "feedback",
+        "system_design"
       ],
       "outputs": [
         {
@@ -545,7 +587,9 @@
       "label": "Sinh mã từ template",
       "model_tier": null,
       "on_fail": null,
-      "optional_inputs": [],
+      "optional_inputs": [
+        "system_design"
+      ],
       "outputs": [
         {
           "class": "blob",
@@ -570,7 +614,23 @@
         "max_tokens": null
       },
       "cli": null,
-      "conditional_outputs": [],
+      "conditional_outputs": [
+        {
+          "outputs": [
+            {
+              "class": "blob",
+              "name": "requirements",
+              "owner": "worker"
+            },
+            {
+              "class": "structured",
+              "name": "acceptance",
+              "owner": "worker"
+            }
+          ],
+          "workflow": "scaffold"
+        }
+      ],
       "inputs": [
         "request",
         "context_pack",
@@ -580,7 +640,11 @@
       "label": "Lập kế hoạch từ template",
       "model_tier": null,
       "on_fail": null,
-      "optional_inputs": [],
+      "optional_inputs": [
+        "requirements",
+        "acceptance",
+        "system_design"
+      ],
       "outputs": [
         {
           "class": "structured",
@@ -590,16 +654,6 @@
         {
           "class": "blob",
           "name": "plan_md",
-          "owner": "worker"
-        },
-        {
-          "class": "blob",
-          "name": "requirements",
-          "owner": "worker"
-        },
-        {
-          "class": "structured",
-          "name": "acceptance",
           "owner": "worker"
         }
       ],
@@ -635,6 +689,78 @@
       ],
       "resume_session_on_fix": false,
       "role": "worker",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "system_design": {
+      "budget": {
+        "max_minutes": 15.0,
+        "max_tokens": 150000
+      },
+      "cli": {
+        "default": "claude"
+      },
+      "conditional_outputs": [],
+      "inputs": [
+        "request",
+        "context_pack",
+        "requirements",
+        "acceptance",
+        "repo_base"
+      ],
+      "kind": "llm",
+      "label": "Thiết kế hệ thống",
+      "model_tier": "strong",
+      "on_fail": null,
+      "optional_inputs": [
+        "feedback",
+        "approved_system_design"
+      ],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "system_design",
+          "owner": "llm"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "planner",
+      "scope": "request",
+      "scope_error": null,
+      "write_mode": "read_only"
+    },
+    "system_design_review": {
+      "budget": {
+        "max_minutes": 15.0,
+        "max_tokens": 100000
+      },
+      "cli": {
+        "default": "claude"
+      },
+      "conditional_outputs": [],
+      "inputs": [
+        "request",
+        "requirements",
+        "acceptance",
+        "context_pack",
+        "repo_base",
+        "system_design"
+      ],
+      "kind": "llm",
+      "label": "Rà thiết kế hệ thống",
+      "model_tier": "strong",
+      "on_fail": null,
+      "optional_inputs": [],
+      "outputs": [
+        {
+          "class": "structured",
+          "name": "system_design_review",
+          "owner": "llm"
+        }
+      ],
+      "resume_session_on_fix": false,
+      "role": "reviewer",
       "scope": "request",
       "scope_error": null,
       "write_mode": "read_only"
@@ -810,6 +936,7 @@
         "plan",
         "gate_plan"
       ],
+      "planning_when": {},
       "request_sources": [
         {
           "name": "request",
@@ -871,9 +998,15 @@
       "planning": [
         "context_pack",
         "intake",
+        "system_design",
+        "system_design_review",
         "plan",
         "gate_plan"
       ],
+      "planning_when": {
+        "system_design": "request.needs_system_design",
+        "system_design_review": "request.needs_design_review"
+      },
       "request_sources": [
         {
           "name": "request",
@@ -935,9 +1068,15 @@
       "planning": [
         "context_pack",
         "intake",
+        "system_design",
+        "system_design_review",
         "plan",
         "gate_plan"
       ],
+      "planning_when": {
+        "system_design": "request.needs_system_design",
+        "system_design_review": "request.needs_design_review"
+      },
       "request_sources": [
         {
           "name": "request",
@@ -1001,6 +1140,77 @@
         "scaffold_plan",
         "gate_plan"
       ],
+      "planning_when": {},
+      "request_sources": [
+        {
+          "name": "request",
+          "origin": "request",
+          "when": null
+        },
+        {
+          "name": "repo_base",
+          "origin": "repo_base",
+          "when": null
+        },
+        {
+          "name": "config",
+          "origin": "config",
+          "when": null
+        },
+        {
+          "name": "baseline",
+          "origin": "approved_baseline",
+          "when": "request.touches_ui"
+        }
+      ]
+    },
+    "scaffold-design": {
+      "after_plan": [],
+      "baseline_from_base": false,
+      "budget": null,
+      "design": {
+        "stages": [
+          "ui_design",
+          "ui_prototype",
+          "design_check",
+          "gate_design"
+        ],
+        "when": "request.needs_design"
+      },
+      "final": {
+        "prepare": "clean_candidate",
+        "stages": [
+          "verify",
+          "browser_qa",
+          "security",
+          "review",
+          "open_pr",
+          "gate_pr",
+          "learn"
+        ],
+        "when": {
+          "browser_qa": "request.touches_ui"
+        }
+      },
+      "generated": true,
+      "max_extra_attempts_per_request": 4,
+      "name": "scaffold-design",
+      "per_task": [
+        "scaffold_code",
+        "verify"
+      ],
+      "planning": [
+        "context_pack",
+        "intake",
+        "system_design",
+        "system_design_review",
+        "scaffold_plan",
+        "gate_plan"
+      ],
+      "planning_when": {
+        "system_design": "request.needs_system_design",
+        "system_design_review": "request.needs_design_review"
+      },
       "request_sources": [
         {
           "name": "request",
@@ -1067,6 +1277,7 @@
         "plan",
         "gate_plan"
       ],
+      "planning_when": {},
       "request_sources": [
         {
           "name": "request",
@@ -1128,9 +1339,15 @@
       "planning": [
         "context_pack",
         "intake",
+        "system_design",
+        "system_design_review",
         "plan",
         "gate_plan"
       ],
+      "planning_when": {
+        "system_design": "request.needs_system_design",
+        "system_design_review": "request.needs_design_review"
+      },
       "request_sources": [
         {
           "name": "request",

@@ -42,6 +42,34 @@ def test_tree_round_trip(docker, tmp_path, grant):
     assert (target / "run").stat().st_mode & 0o111
 
 
+def test_late_helper_creation_is_removed(docker, tmp_path, grant, monkeypatch):
+    import subprocess
+    import threading
+
+    from aegisflow.runtime import docker as module
+
+    original = module.capture
+    delayed = []
+
+    def capture(argv, *args, **kwargs):
+        if argv[1] == "create" and not delayed:
+            delayed.append(
+                threading.Thread(target=lambda: (time.sleep(0.3), original(argv, *args, **kwargs)))
+            )
+            delayed[0].start()
+            return subprocess.CompletedProcess(argv, -9, b"", b""), False, True
+        return original(argv, *args, **kwargs)
+
+    monkeypatch.setattr(module, "capture", capture)
+    source = tmp_path / "late-source"
+    source.mkdir()
+    (source / "file").write_text("x")
+    with pytest.raises(DockerError, match="docker_timeout"):
+        import_tree(docker, source, grant)
+    delayed[0].join()
+    assert docker.owned("container", role="tree-helper") == ()
+
+
 def test_copy_is_independent(docker, tmp_path, grant):
     from aegisflow.runtime.sandbox import Limits, Sandbox, build_spec, ensure_image
     from aegisflow.runtime.tree import copy_snapshot

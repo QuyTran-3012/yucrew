@@ -82,6 +82,53 @@ def _reset(engine: Engine, root: Path) -> str:
     hasher = PasswordHasher()
     password_hash = hasher.hash(password)
     recovery_hash = hasher.hash(secrets.token_urlsafe(32))
+    notes_clone = root / "worker" / "clones" / "example" / "notes"
+    notes_clone.mkdir(parents=True, exist_ok=True)
+    existing_head = (
+        subprocess.run(
+            ["git", "-C", str(notes_clone), "rev-parse", "--verify", "HEAD"],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode
+        == 0
+    )
+    if not existing_head:
+        subprocess.run(
+            ["git", "init", "--quiet", "--initial-branch=main", str(notes_clone)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        (notes_clone / "src").mkdir(exist_ok=True)
+        (notes_clone / "src" / "app.py").write_text("def example():\n    return 'ready'\n")
+        subprocess.run(
+            ["git", "-C", str(notes_clone), "add", "src/app.py"],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(notes_clone),
+                "-c",
+                "user.name=YuCrew fixture",
+                "-c",
+                "user.email=fixture@invalid",
+                "commit",
+                "--quiet",
+                "-m",
+                "seed fixture",
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    notes_head = subprocess.check_output(
+        ["git", "-C", str(notes_clone), "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL
+    ).strip()
     names = ", ".join(
         f'"{name}"'
         for name in (
@@ -136,11 +183,11 @@ def _reset(engine: Engine, root: Path) -> str:
                     epoch=1,
                     revision=1,
                     status="clone_failed" if i else "ready",
-                    remote_sha=None if i else "1234567890abcdef1234567890abcdef12345678",
+                    remote_sha=None if i else notes_head,
                     checked_at=datetime(2026, 12, 23, 10, tzinfo=UTC),
                     check_source="fixture_profile",
                     error_code="clone_failed" if i else None,
-                    clone_path=None if i else "/worker/clones/example/notes",
+                    clone_path=None if i else str(notes_clone),
                 )
             )
     for name in ("accounts", "signin", "signin-store"):
@@ -211,6 +258,143 @@ def accounts_on(engine: Engine) -> None:
     with engine.begin() as conn:
         _enable_runtime_profile(conn, "claude")
         _enable_runtime_profile(conn, "codex")
+
+
+def cli_report_ready(engine: Engine) -> None:
+    """Seed a certified CLI report using the runtime conformance report shape."""
+    from aegisflow.runtime.conformance import PROFILE_CASES, build_report
+
+    now = datetime.now(UTC)
+    with engine.begin() as conn:
+        for profile_id, cases in PROFILE_CASES.items():
+            cli = profile_id.split("-", 1)[0]
+            version = {"claude": "2.1.332", "codex": "0.171.0"}[cli]
+            binary_sha256 = hashlib.sha256(profile_id.encode()).hexdigest()
+            profile = {"id": profile_id, "version": version, "binary_sha256": binary_sha256}
+            report = build_report(
+                [{"id": name, "status": "pass"} for name in cases],
+                available=True,
+                profile=profile,
+                environment={"sandbox_image": "sha256:" + "d" * 64},
+            )
+            values = {
+                "cli": cli,
+                "cli_version": version,
+                "os": "linux",
+                "backend": "docker",
+                "binary_sha256": binary_sha256,
+                "status": "certified",
+                "report": report,
+                "report_digest": report["digest"],
+                "certified_at": now,
+                "enabled_at": None,
+                "revision": 1,
+            }
+            exists = conn.scalar(
+                select(tables.runtime_profile.c.id).where(tables.runtime_profile.c.id == profile_id)
+            )
+            if exists:
+                conn.execute(
+                    update(tables.runtime_profile)
+                    .where(tables.runtime_profile.c.id == profile_id)
+                    .values(**values)
+                )
+            else:
+                conn.execute(insert(tables.runtime_profile).values(id=profile_id, **values))
+            probe_exists = conn.scalar(
+                select(tables.runtime_probe.c.profile_id).where(
+                    tables.runtime_probe.c.profile_id == profile_id
+                )
+            )
+            probe = {
+                "path_found": True,
+                "sha256": binary_sha256,
+                "version": version,
+                "reason": None,
+                "checked_at": now,
+            }
+            if probe_exists:
+                conn.execute(
+                    update(tables.runtime_probe)
+                    .where(tables.runtime_probe.c.profile_id == profile_id)
+                    .values(**probe)
+                )
+            else:
+                conn.execute(insert(tables.runtime_probe).values(profile_id=profile_id, **probe))
+
+
+def repository_connected(engine: Engine, project_id: str, url: str) -> bool:
+    """Model a successful GitHub check and repository registration for the setup screen."""
+    from aegisflow.api.repository_rules import normalize_url
+
+    identity = normalize_url(url)
+    if identity is None:
+        return False
+    with engine.begin() as conn:
+        source = (
+            conn.execute(
+                select(tables.repository_binding)
+                .where(tables.repository_binding.c.project_id == "fixture-workspace")
+                .limit(1)
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if (
+            source is None
+            or conn.scalar(select(tables.project.c.id).where(tables.project.c.id == project_id)) is None
+        ):
+            return False
+        profile = (
+            conn.execute(
+                select(tables.repository_profile)
+                .where(tables.repository_profile.c.project_id == source["project_id"])
+                .limit(1)
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if profile is None:
+            return False
+        existing_profile = conn.scalar(
+            select(tables.repository_profile.c.ref).where(
+                tables.repository_profile.c.project_id == project_id,
+                tables.repository_profile.c.ref == profile["ref"],
+            )
+        )
+        profile_values = dict(profile) | {"project_id": project_id}
+        if existing_profile:
+            conn.execute(
+                update(tables.repository_profile)
+                .where(
+                    tables.repository_profile.c.project_id == project_id,
+                    tables.repository_profile.c.ref == profile["ref"],
+                )
+                .values(
+                    **{
+                        key: value
+                        for key, value in profile_values.items()
+                        if key not in {"project_id", "ref"}
+                    }
+                )
+            )
+        else:
+            conn.execute(insert(tables.repository_profile).values(**profile_values))
+        values = dict(source) | {
+            "project_id": project_id,
+            "id": uuid.uuid4().hex,
+            "github_repo_id": None,
+            "url": identity,
+            "identity": identity,
+            "default_branch": "main",
+            "permissions": {"can_read": True, "can_push": True, "can_open_pr": True},
+            "status": "ready",
+            "checked_at": datetime.now(UTC),
+            "check_source": "github",
+            "clone_path": None,
+        }
+        conn.execute(insert(tables.repository_binding).values(**values))
+    return True
 
 
 def release_ready(engine: Engine, matrix: Matrix, profile: Profile) -> str:

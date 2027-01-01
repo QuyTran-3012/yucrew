@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import create_engine, func, insert, select, text, update
 from sqlalchemy.exc import DBAPIError
 
-from aegisflow.admin.backup import BackupError, create_backup, list_backups, verify_backup
+from aegisflow.admin.backup import BackupError, create_backup, list_backups, product_version, verify_backup
 from aegisflow.admin.restore import RestoreError, restore
 from aegisflow.api.blobs import BlobStore
 from aegisflow.db import tables
@@ -224,6 +224,43 @@ def test_backup_without_artifacts_is_listed(settings, db, tmp_path):
     assert list_backups(bundle.parent) == (bundle,)
     assert verify_backup(bundle).ok
     assert json.loads((bundle / "manifest.json").read_text())["artifacts"] == []
+
+
+def test_product_version_needs_no_installed_package(monkeypatch):
+    import importlib.metadata
+
+    expected = importlib.metadata.version("aegisflow")
+
+    def missing(name):
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    monkeypatch.setattr(importlib.metadata, "version", missing)
+    monkeypatch.setattr(importlib.metadata.Distribution, "from_name", missing)
+    assert product_version() == expected
+
+
+def test_new_manifest_records_product_version_and_legacy_manifest_still_checks(
+    settings, db, restore_url, tmp_path
+):
+    from importlib.metadata import version
+
+    from aegisflow.admin.backup_jobs import read_backup_index
+
+    bundle = create_backup(settings, tmp_path / "backups")
+    manifest = json.loads((bundle / "manifest.json").read_text())
+    assert manifest["product_version"] == version("aegisflow")
+    assert verify_backup(bundle).ok
+    assert read_backup_index(bundle.parent)[0]["productVersion"] == version("aegisflow")
+
+    manifest.pop("product_version")
+    fields = {key: value for key, value in manifest.items() if key != "digest"}
+    manifest["digest"] = hashlib.sha256(
+        json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+    ).hexdigest()
+    (bundle / "manifest.json").write_text(json.dumps(manifest))
+    assert verify_backup(bundle).ok
+    assert read_backup_index(bundle.parent)[0]["productVersion"] is None
+    restore(bundle, restore_url, tmp_path / "legacy-restored-data")
 
 
 def test_restore_starts_paused_and_executor_takes_nothing(

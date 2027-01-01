@@ -1,3 +1,5 @@
+import { scaffoldAcceptance, scaffoldDesign } from "./scaffold";
+import { designSample } from "@/features/system-design/sample";
 import { criterionResult } from "./evidence";
 import type { ArtifactData, RequestView, StudioSnapshot } from "../../studio-client";
 import type { Scope } from "@/generated/contracts";
@@ -14,6 +16,28 @@ export function outputContent(
   taskKey?: string,
 ): ArtifactData {
   switch (name) {
+    case "intake_facts":
+      return {
+        kind: name,
+        value: { changes_data: false, changes_api: false, large: false, reason: "Simulated request." },
+      };
+    case "system_design":
+      return {
+        kind: name,
+        value: {
+          ...(r.workflow === "scaffold-design" ? scaffoldDesign : designSample),
+          scope: r.flags.design === "full" ? "full" : "delta",
+        },
+      };
+    case "system_design_review":
+      return {
+        kind: name,
+        value: {
+          findings: [],
+          design_digest: latestArtifact(s, r, "system_design")?.data.sha256 ?? digest("simulated-design"),
+          same_cli: false,
+        },
+      };
     case "diff":
       return { kind: "text", value: diffForTask(r, taskKey).text };
     case "context_pack":
@@ -21,7 +45,13 @@ export function outputContent(
     case "verify":
       return { kind: name, value: verify(r, scope) };
     case "acceptance":
-      return { kind: name, value: acceptance(r.plans.at(-1)?.revision ?? 1) };
+      return {
+        kind: name,
+        value:
+          r.workflow === "scaffold" || r.workflow === "scaffold-design"
+            ? scaffoldAcceptance()
+            : acceptance(r.plans.at(-1)?.revision ?? 1, r.fixtureCurrentState),
+      };
     case "tokens":
       return {
         kind: name,
@@ -190,7 +220,9 @@ export function outputContent(
           name === "design_spec"
             ? `${designSpec}${r.designFeedback ? ` Review response: ${r.designFeedback}` : ""}`
             : name === "requirements"
-              ? requirements
+              ? r.workflow === "scaffold" || r.workflow === "scaffold-design"
+                ? "Build the agreed template scaffold. Implement app-specific features in a later feature request."
+                : requirements
               : name === "diff"
                 ? "Changes keep the note editor stable and wrap long titles safely."
                 : name === "lessons"

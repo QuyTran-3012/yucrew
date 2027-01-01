@@ -78,6 +78,17 @@ def test_incomplete_cases_cannot_be_certified(mutation):
         validate_report(report)
 
 
+def test_failed_and_unrun_cases_have_stable_reason_codes():
+    cases = records()
+    cases[0]["status"] = "fail"
+    cases.pop()
+    report = build_report(cases, available=False)
+    by_id = {case["id"]: case for case in report["cases"]}
+    assert by_id[CASE_IDS[0]]["reason_code"] == "case_failed"
+    assert by_id[CASE_IDS[-1]]["reason_code"] == "not_run"
+    assert by_id[CASE_IDS[1]]["reason_code"] == "passed"
+
+
 def test_missing_dependency_is_blocked():
     report = build_report(records(), available=False)
     assert report["status"] == "blocked"
@@ -143,8 +154,7 @@ def test_unsupported_cli_version_skips_cases_and_reports_reason(
         ["conformance", "--cli", str(binary), "--profile", profile_id, "--out", str(tmp_path / "out")],
     )
     assert main() == 1
-    reason = f"cli version not supported: {cli} {version}"
-    assert reason in capsys.readouterr().out
+    assert capsys.readouterr().out.strip() == "cli_version_unknown"
     report = json.loads((tmp_path / "out/report.json").read_text())
     assert report["status"] == "blocked"
     assert all(case["status"] == "blocked" for case in report["cases"])
@@ -232,3 +242,34 @@ def test_unresolvable_codex_binary_writes_blocked_report(tmp_path, monkeypatch):
         "backend": "docker",
         "binary_sha256": None,
     }
+
+
+def test_code_map_requires_current_certified_report():
+    from aegisflow.runtime.conformance import certified_code_map
+
+    profile = {"id": "claude-linux"}
+    current = build_report(records(), available=True, profile=profile)
+    assert certified_code_map(current, current["digest"], "claude-linux")
+    assert not certified_code_map(current, "0" * 64, "claude-linux")
+    assert not certified_code_map(current, current["digest"], "codex-linux")
+    old_cases = [case for case in records() if case["id"] != "code-map-tool"]
+    old = {"status": "certified", "profile": profile, "cases": old_cases, "environment": {}}
+    old["digest"] = hashlib.sha256(canonical_json(old)).hexdigest()
+    validate_report(old)
+    assert not certified_code_map(old, old["digest"], "claude-linux")
+    current["cases"][0]["status"] = "fail"
+    assert not certified_code_map(current, current["digest"], "claude-linux")
+
+
+def test_legacy_codex_report_still_loads_without_code_map():
+    from aegisflow.runtime.conformance import certified_code_map
+
+    profile = {"id": "codex-linux", "cli": "codex"}
+    report = build_report(
+        [{"id": case, "status": "pass"} for case in CODEX_CASES], available=True, profile=profile
+    )
+    report["cases"] = [case for case in report["cases"] if case["id"] != "code-map-tool"]
+    report.pop("digest")
+    report["digest"] = hashlib.sha256(canonical_json(report)).hexdigest()
+    validate_report(report)
+    assert not certified_code_map(report, report["digest"], "codex-linux")

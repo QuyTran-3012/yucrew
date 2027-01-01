@@ -352,3 +352,26 @@ it("limits source lookup to three pages and uses a container breakpoint", async 
   expect(calls).toBeLessThanOrEqual(3);
   expect(view.container.querySelector(".\\@container")).toBeInTheDocument();
 });
+
+it.each(["en", "vi"] as const)("shows skills omitted for the limit in the attempt in %s", async (locale) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const h = createHarness();
+  const run = (await h.client.snapshot(h.projectId)).stageRuns[0].data.stage_run_id;
+  const attempt = (await h.client.context(h.projectId, run)).attempts[0];
+  h.client.context = async () => ({
+    attempts: [{ ...attempt, skipped: [{ id: "shop-extra", kind: "skill", reason: "over_limit" }] }],
+  });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <ContextTrace runId={run} number={attempt.number} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  fireEvent.click(await screen.findByText(locale === "vi" ? /token ước lượng/ : /estimated tokens/));
+  expect(
+    screen.getByRole("heading", { name: locale === "vi" ? "Skill bị bỏ" : "Skills left out" }),
+  ).toBeVisible();
+  expect(screen.getAllByText(/shop-extra/).length).toBeGreaterThan(0);
+  localStorage.clear();
+});

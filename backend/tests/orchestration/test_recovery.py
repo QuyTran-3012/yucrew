@@ -1438,7 +1438,23 @@ def test_release_preserves_other_stops(engine, commit_case, status, reason):
         assert not rows(conn, t.retry_grant, case)
 
 
-def test_release_loads_failed_verify_report(engine, commit_case):
+def approve_recovery_plan(conn, case, task_run_seed, payload=None):
+    from aegisflow.contracts.artifacts import Plan
+    from aegisflow.contracts.base import digest_of
+
+    if payload is not None:
+        plan = Plan.model_validate(payload)
+        plan = plan.model_copy(update={"digest": digest_of(plan, {"digest"})})
+        conn.execute(
+            update(t.plan)
+            .where(t.plan.c.project_id == case.p)
+            .values(payload=plan.model_dump(mode="json"), digest=plan.digest)
+        )
+    task_run_seed.p, task_run_seed.r = case.p, case.r
+    task_run_seed.approve(conn)
+
+
+def test_release_loads_failed_verify_report(engine, commit_case, task_run_seed):
     from aegisflow.contracts.base import canonical_json
     from aegisflow.contracts.entities import ErrorKind
     from aegisflow.orchestration.commit import fail_attempt
@@ -1448,6 +1464,7 @@ def test_release_loads_failed_verify_report(engine, commit_case):
     (case.output / "verify.json").write_bytes(canonical_json(value))
     reports = outputs(case)
     with engine.begin() as conn:
+        approve_recovery_plan(conn, case, task_run_seed)
         conn.execute(
             insert(t.runtime_profile).values(
                 id="report-profile", cli="x", cli_version="1", os="linux", backend="x", binary_sha256="a" * 64
@@ -1546,7 +1563,7 @@ def test_release_unreadable_verify_report_blocks_real_error(engine, commit_case)
 
 
 @pytest.mark.parametrize("unreadable", [False, True])
-def test_task_verify_release_targets_its_task_among_three(engine, commit_case, unreadable):
+def test_task_verify_release_targets_its_task_among_three(engine, commit_case, task_run_seed, unreadable):
     from aegisflow.contracts.base import canonical_json
     from aegisflow.contracts.entities import ErrorKind
     from aegisflow.orchestration.commit import fail_attempt
@@ -1575,7 +1592,7 @@ def test_task_verify_release_targets_its_task_among_three(engine, commit_case, u
         payload["tasks"] = [
             dict(original, key=key, depends_on=[]) for key in ("TASK-000", "TASK-001", "TASK-002")
         ]
-        conn.execute(update(t.plan).where(t.plan.c.project_id == case.p).values(payload=payload))
+        approve_recovery_plan(conn, case, task_run_seed, payload)
         for key in ("TASK-000", "TASK-002"):
             conn.execute(
                 insert(t.task).values(
@@ -1650,7 +1667,7 @@ def test_task_verify_release_targets_its_task_among_three(engine, commit_case, u
             assert queued[0].stage_id == REGISTRY.workflows["feature"].per_task[0]
 
 
-def test_request_verify_release_uses_report_to_choose_middle_task(engine, commit_case):
+def test_request_verify_release_uses_report_to_choose_middle_task(engine, commit_case, task_run_seed):
     from aegisflow.contracts.base import canonical_json
     from aegisflow.contracts.entities import ErrorKind
     from aegisflow.orchestration.commit import fail_attempt
@@ -1680,7 +1697,7 @@ def test_request_verify_release_uses_report_to_choose_middle_task(engine, commit
         payload["tasks"] = [
             dict(original, key=key, allowed_files=[path], depends_on=[]) for key, path in specs
         ]
-        conn.execute(update(t.plan).where(t.plan.c.project_id == case.p).values(payload=payload))
+        approve_recovery_plan(conn, case, task_run_seed, payload)
         for key, _ in (specs[0], specs[2]):
             conn.execute(
                 insert(t.task).values(
@@ -2078,7 +2095,7 @@ def test_worker_confirms_unknown_runtime_and_releases(engine, commit_case, monke
         assert len(rows(conn, t.retry_grant, case)) == 1
 
 
-def test_task_verify_release_matches_immediate_failure_rows(engine, commit_case):
+def test_task_verify_release_matches_immediate_failure_rows(engine, commit_case, task_run_seed):
     from aegisflow.contracts.base import canonical_json
     from aegisflow.contracts.entities import ErrorKind
     from aegisflow.orchestration.commit import fail_attempt
@@ -2108,7 +2125,7 @@ def test_task_verify_release_matches_immediate_failure_rows(engine, commit_case)
             original = payload["tasks"][0]
             keys = ("TASK-000", "TASK-001", "TASK-002")
             payload["tasks"] = [dict(original, key=key, depends_on=[]) for key in keys]
-            conn.execute(update(t.plan).where(t.plan.c.project_id == case.p).values(payload=payload))
+            approve_recovery_plan(conn, case, task_run_seed, payload)
             for key in (keys[0], keys[2]):
                 conn.execute(
                     insert(t.task).values(

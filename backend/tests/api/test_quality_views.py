@@ -64,9 +64,12 @@ def test_query_count_is_bounded(client, signed_in, member_project, seed_gate, ad
     for _ in range(30):
         add_artifact(seed, "security", dict(findings=[], llm_notes="", passed=True), head_sha="b" * 40)
     statements = []
+    impact_query = []
 
     def count(conn, cursor, statement, parameters, context, executemany):
         statements.append(statement)
+        if "row_number() OVER" in statement:
+            impact_query.append((statement, parameters))
 
     event.listen(engine, "before_cursor_execute", count)
     try:
@@ -75,6 +78,12 @@ def test_query_count_is_bounded(client, signed_in, member_project, seed_gate, ad
         event.remove(engine, "before_cursor_execute", count)
     assert response.status_code == 200
     assert len(statements) <= 8
+    assert len(impact_query) == 1
+    with engine.connect() as conn:
+        plan = conn.exec_driver_sql(
+            "EXPLAIN (ANALYZE, FORMAT JSON) " + impact_query[0][0], impact_query[0][1]
+        )
+        assert plan.scalar_one()[0]["Plan"]
 
 
 def test_refusal_and_malformed_reason(client, signed_in, member_project, seed_gate, engine, app):
@@ -217,3 +226,132 @@ def test_report_truncates_criteria_and_findings(client, signed_in, member_projec
     assert report["truncated"] is True
     assert len(report["criteria"]) == 200
     assert len(report["findings"]) == 500
+
+
+def test_task_impact_history_is_scoped_and_bounded(
+    client, signed_in, member_project, make_project, seed_gate, engine, app
+):
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from sqlalchemy import insert
+
+    from aegisflow.db import tables as t
+    from tests.api.conftest import artifact_row
+
+    project = member_project("Impact")
+    seed = seed_gate(project)
+    hidden = make_project("Hidden impact")
+    other = seed_gate(hidden)
+    stage = next(
+        name
+        for name, value in app.state.registry.stages.items()
+        if any(output.name == "verify" for output in value.all_outputs)
+    )
+    places = [
+        dict(path=f"src/{i}.py", line=i + 1, name="use", state="unknown", reason="dynamic")
+        for i in range(100)
+    ]
+    impacts = [
+        dict(state="broken", mode="map", counts=dict(broken=1), places=[], truncated=False),
+        dict(state="ok", mode="map", counts=dict(checked=101), places=places, truncated=True),
+    ]
+    task = seed.task_ids["TASK-1"]
+    with engine.begin() as conn:
+        runs = []
+        for index, impact in enumerate(impacts):
+            run, attempt = uuid4().hex, uuid4().hex
+            runs.append((run, attempt))
+            conn.execute(
+                insert(t.stage_run).values(
+                    project_id=project,
+                    request_id=seed.request_id,
+                    id=run,
+                    task_id=task,
+                    stage_id=stage,
+                    scope="task",
+                    revision=1,
+                    status="failed" if index == 0 else "succeeded",
+                )
+            )
+            conn.execute(
+                insert(t.attempt).values(
+                    project_id=project,
+                    request_id=seed.request_id,
+                    stage_run_id=run,
+                    id=attempt,
+                    generation=1,
+                    policy_epoch=0,
+                )
+            )
+            content = dict(
+                scope="task",
+                snapshot_id="snapshot",
+                commands=[],
+                suites=[
+                    dict(
+                        id="related-unit", executed=3, passed=2, failed=1, skipped=1, test_ids=["a", "b", "c"]
+                    )
+                ]
+                if index == 1
+                else [],
+                passed=False,
+                impact=impact,
+            )
+            conn.execute(
+                insert(t.artifact).values(
+                    artifact_row(
+                        project,
+                        seed.request_id,
+                        run,
+                        attempt,
+                        "verify",
+                        scope="task",
+                        task_id=task,
+                        content=content,
+                    )
+                )
+            )
+        conn.execute(
+            insert(t.manager_case).values(
+                project_id=project,
+                id=uuid4().hex,
+                request_id=seed.request_id,
+                stage_run_id=runs[0][0],
+                attempt_id=runs[0][1],
+                task_id=task,
+                stage_id=stage,
+                error_kind="test_fail",
+                blocked_reason="test_fail",
+                original_status="failed",
+                signature="a" * 64,
+                state="decided",
+                action="back_to_task",
+                repair_run_id=runs[1][0],
+                ticket={},
+                ended_at=datetime.now(UTC),
+            )
+        )
+    path = f"/api/v1/projects/{project}/requests/{seed.request_id}/test-report"
+    response = client.get(path)
+    assert response.status_code == 200
+    history = response.json()["impacts"]
+    assert len(history) == 1
+    assert history[0]["taskKey"] == "TASK-1"
+    assert history[0]["current"]["state"] == "ok"
+    assert history[0]["current"]["truncated"] is True
+    assert len(history[0]["current"]["places"]) == 100
+    assert history[0]["previous"]["state"] == "broken"
+    assert history[0]["previousReturned"] is True
+    assert history[0]["currentReturned"] is False
+    assert history[0]["relatedTests"] == {"executed": 3, "passed": 2, "failed": 1, "skipped": 1}
+    assert client.get(f"/api/v1/projects/{hidden}/requests/{other.request_id}/test-report").status_code == 404
+    assert (
+        client.get(f"/api/v1/projects/{project}/requests/{other.request_id}/test-report").status_code == 404
+    )
+
+
+def test_old_request_has_no_impacts(client, signed_in, member_project, make_request):
+    project = member_project("Old impact")
+    request = make_request(project)
+    assert client.get(f"/api/v1/projects/{project}/requests/{request}/test-report").json()["impacts"] == []

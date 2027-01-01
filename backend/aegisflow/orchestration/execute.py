@@ -21,7 +21,7 @@ from aegisflow.api.artifacts import ArtifactScope, PreparedArtifact
 from aegisflow.api.blobs import BlobStore
 from aegisflow.api.decisions import change
 from aegisflow.context.projection import mask_secrets
-from aegisflow.contracts.artifacts import UNFINISHED_DIFF, ArtifactError
+from aegisflow.contracts.artifacts import UNFINISHED_DIFF, ArtifactError, SystemDesign, digest_of
 from aegisflow.contracts.base import canonical_json
 from aegisflow.contracts.entities import ErrorKind
 from aegisflow.db import tables as t
@@ -41,7 +41,7 @@ from aegisflow.execution.reuse import prepare_reuse
 from aegisflow.knowledge import lessons
 from aegisflow.library.packages import PackageRejected
 from aegisflow.manager.plan_approval import approved_plan
-from aegisflow.orchestration.claim import NotClaimed, claim, fence, heartbeat
+from aegisflow.orchestration.claim import NotClaimed, _locked, _refusal, _time, claim, fence, heartbeat
 from aegisflow.orchestration.commit import (
     EvidenceRefused,
     LeaseLost,
@@ -52,12 +52,15 @@ from aegisflow.orchestration.commit import (
     reject_output,
     seal_evidence,
 )
+from aegisflow.orchestration.design_scope import pinned_has_code, refusal
 from aegisflow.orchestration.outputs import accepted_outputs, evidence_error, verdict
 from aegisflow.orchestration.policy import EnginePolicy
 from aegisflow.orchestration.quota_outcome import record_refusal
 from aegisflow.orchestration.recovery import unknown_attempt
 from aegisflow.orchestration.registry import Registry
 from aegisflow.orchestration.repair import repair_round
+from aegisflow.orchestration.schedule import block_request
+from aegisflow.orchestration.selector import effort_for_attempt
 from aegisflow.usage.funds import FundsChanged
 from aegisflow.usage.policy import BudgetPolicy
 from aegisflow.usage.reserve import release, settle
@@ -103,9 +106,9 @@ def _mark_unknown(engine, lease) -> None:
         log.warning("usage_unknown %s", type(error).__name__)
 
 
-def _forget_cli(engine, lease, result) -> None:
+def _forget_cli(engine, lease, result, *, preserve: bool = False) -> None:
     """Lượt mô phỏng không chạy CLI nào, nên không để lại tên CLI đã chọn lúc nhận việc."""
-    if not result.receipts or any(record.provider != "simulated" for record in result.receipts):
+    if preserve or not result.receipts or any(record.provider != "simulated" for record in result.receipts):
         return
     with engine.begin() as conn:
         conn.execute(
@@ -216,16 +219,56 @@ def run_stage(
             reuse=candidate,
         )
 
+    if reuse is not None and any(item.ref.kind == "intake_facts" for item in reuse.outputs):
+        reuse = None
     with claim_gate() as allowed, engine.begin() as conn:
         if allowed is False:
             return "busy"
+        initial = _locked(conn, project_id, run_id, lock=False)
+        if initial is not None:
+            request, _, run, _ = initial
+            workflow = registry.workflows[request.workflow]
+            if (
+                registry.stages[run.stage_id].kind == "llm"
+                and run.stage_id in workflow.planning
+                and not workflow.generated
+                and request.design_choice is not None
+                and (request.design_choice == "skip" or request.workflow in ("bugfix", "small-change"))
+            ):
+                data_dir = getattr(getattr(adapter, "settings", None), "data_dir", store.root)
+                code = pinned_has_code(conn, request, data_dir)
+                denied = refusal(request.workflow, request.design_choice or "auto", code)
+                locked = _locked(conn, project_id, run_id) if denied else None
+                if locked is not None:
+                    request, task, run, attempts = locked
+                    at = _time(conn, None)
+                    if _refusal(conn, request, task, run, attempts, at, registry) is None:
+                        code = pinned_has_code(conn, request, data_dir)
+                        reason = refusal(
+                            request.workflow,
+                            request.design_choice or "auto",
+                            code,
+                            generated=registry.workflows[request.workflow].generated,
+                        )
+                        if reason is not None:
+                            block_request(conn, request, reason, at)
+                            return reason
+                    return "busy"
         if settings is not None:
             from aegisflow.api.commands import lock_key
             from aegisflow.effective_settings import effective
             from aegisflow.usage.policy_rows import policy_lock
 
             policy_lock(conn)
-            for key in ("dependencies", "knowledge", "language", "previews", "timezone"):
+            for key in (
+                "code_map_prompt",
+                "code_map_prompt_tokens",
+                "dependencies",
+                "knowledge",
+                "language",
+                "previews",
+                "timezone",
+            ):
                 conn.execute(
                     text("SELECT pg_advisory_xact_lock_shared(:lock)"),
                     {"lock": lock_key("settings", "", "setting", key)},
@@ -294,6 +337,7 @@ def run_stage(
 
     thread = Thread(target=renew, daemon=True)
     thread.start()
+    stage_id = None
     try:
         with engine.connect() as conn:
             request = conn.execute(
@@ -319,9 +363,32 @@ def run_stage(
                 )
                 or 0
             )
+            stage_id = run.stage_id
             stage = registry.stages[run.stage_id]
             task_id = run.task_id
             workflow = registry.workflows[request.workflow]
+            code_present = None
+            if run.stage_id == "intake" and request.design_choice is not None:
+                code_present = pinned_has_code(
+                    conn,
+                    request,
+                    getattr(getattr(adapter, "settings", None), "data_dir", store.root),
+                )
+                reason = "repository_base_unreadable" if code_present is None else None
+                if reason is not None:
+                    result = StageResult(error_kind=ErrorKind.ENVIRONMENT_MISSING, model_called=False)
+                    _settle(engine, lease, result, stage, task_id, budget)
+                    settled = True
+                    with engine.begin() as blocked_conn:
+                        fail_attempt(
+                            blocked_conn,
+                            lease,
+                            ErrorKind.ENVIRONMENT_MISSING,
+                            registry=registry,
+                            policy=policy,
+                            block_reason=reason,
+                        )
+                    return "failed"
             gates = []
             if run.stage_id in workflow.planning:
                 gates.append("plan")
@@ -528,6 +595,50 @@ def run_stage(
             if sha256(content).hexdigest() != row.sha256:
                 raise ArtifactError("artifact_corrupt")
             feedback[row.kind] = StageArtifact(id=row.id, sha256=row.sha256, content=content)
+        if run.stage_id == "system_design" and request.design_review_repaired_digest is not None:
+            with engine.connect() as feedback_conn:
+                repair_rows = feedback_conn.execute(
+                    select(
+                        t.artifact.c.id, t.artifact.c.blob_sha256, t.artifact.c.sha256, t.stage_run.c.stage_id
+                    )
+                    .join(
+                        t.stage_run,
+                        (t.stage_run.c.project_id == t.artifact.c.project_id)
+                        & (t.stage_run.c.id == t.artifact.c.stage_run_id),
+                    )
+                    .where(
+                        t.artifact.c.project_id == project_id,
+                        t.artifact.c.request_id == request.id,
+                        t.artifact.c.kind.in_(("system_design", "system_design_review")),
+                        t.stage_run.c.reason == "superseded",
+                    )
+                    .order_by(t.stage_run.c.seq.desc(), t.artifact.c.created_at.desc())
+                ).all()
+            matched_design = None
+            matched_review = None
+            for artifact_row in repair_rows:
+                with store.open(artifact_row.blob_sha256) as blob:
+                    content = blob.read()
+                if sha256(content).hexdigest() != artifact_row.sha256:
+                    raise ArtifactError("artifact_corrupt")
+                if artifact_row.stage_id == "system_design" and matched_design is None:
+                    design = SystemDesign.model_validate_json(content)
+                    if digest_of(design) == request.design_review_repaired_digest:
+                        matched_design = StageArtifact(
+                            id=artifact_row.id, sha256=artifact_row.sha256, content=content
+                        )
+                elif artifact_row.stage_id == "system_design_review" and matched_review is None:
+                    review = json.loads(content)
+                    if review.get("design_digest") == request.design_review_repaired_digest:
+                        matched_review = StageArtifact(
+                            id=artifact_row.id, sha256=artifact_row.sha256, content=content
+                        )
+                if matched_design is not None and matched_review is not None:
+                    break
+            if matched_design is None or matched_review is None:
+                raise ArtifactError("review_repair_feedback_missing")
+            feedback["system_design"] = matched_design
+            feedback["system_design_review"] = matched_review
         artifacts = {}
         for row in rows:
             if row.kind in artifacts:
@@ -537,6 +648,61 @@ def run_stage(
             if sha256(content).hexdigest() != row.sha256:
                 raise ArtifactError("artifact_corrupt")
             artifacts[row.kind] = StageArtifact(id=row.id, sha256=row.sha256, content=content)
+        if "approved_system_design" in declared:
+            with engine.connect() as approval_conn:
+                approved_plans = approval_conn.execute(
+                    select(t.plan.c.request_id, t.plan.c.payload)
+                    .join(
+                        t.approval,
+                        (t.approval.c.project_id == t.plan.c.project_id)
+                        & (t.approval.c.request_id == t.plan.c.request_id)
+                        & (t.approval.c.digest == t.plan.c.digest),
+                    )
+                    .where(
+                        t.plan.c.project_id == project_id,
+                        t.approval.c.gate == "plan",
+                        t.approval.c.decision == "approved",
+                        t.approval.c.active,
+                    )
+                ).all()
+                approved_designs: dict[str, set[str]] = {}
+                for row in approved_plans:
+                    digest = row.payload.get("design_digest") if isinstance(row.payload, dict) else None
+                    if isinstance(digest, str):
+                        approved_designs.setdefault(row.request_id, set()).add(digest)
+                design_rows = (
+                    approval_conn.execute(
+                        select(t.artifact)
+                        .join(
+                            t.stage_run,
+                            (t.stage_run.c.project_id == t.artifact.c.project_id)
+                            & (t.stage_run.c.id == t.artifact.c.stage_run_id),
+                        )
+                        .where(
+                            t.artifact.c.project_id == project_id,
+                            t.artifact.c.request_id.in_(tuple(approved_designs)),
+                            t.artifact.c.kind == "system_design",
+                            t.stage_run.c.status == "succeeded",
+                            t.stage_run.c.reason.is_distinct_from("superseded"),
+                        )
+                        .order_by(
+                            t.artifact.c.created_at.desc(),
+                            t.artifact.c.revision.desc(),
+                            t.artifact.c.id.desc(),
+                        )
+                    ).all()
+                    if approved_designs
+                    else ()
+                )
+            for design_row in design_rows:
+                with store.open(design_row.blob_sha256) as blob:
+                    design_content = blob.read()
+                design = SystemDesign.model_validate_json(design_content)
+                if digest_of(design) in approved_designs[design_row.request_id]:
+                    artifacts["approved_system_design"] = StageArtifact(
+                        id=design_row.id, sha256=design_row.sha256, content=design_content
+                    )
+                    break
         if refined_content is not None and refined_artifact_id is not None:
             artifacts["plan"] = StageArtifact(
                 id=refined_artifact_id,
@@ -556,12 +722,30 @@ def run_stage(
                     t.attempt.c.project_id == project_id, t.attempt.c.id == lease.attempt_id
                 )
             ).one()
+            selected_cli = attempt.cli
+            if selected_cli is None and attempt.account_id is not None:
+                provider = conn.scalar(
+                    select(t.runtime_account.c.provider).where(t.runtime_account.c.id == attempt.account_id)
+                )
+                selected_cli = (
+                    "claude" if provider == "anthropic" else "codex" if provider == "openai" else None
+                )
+            if run.stage_id == "system_design_review" and selected_cli is None:
+                design_input = artifacts.get("system_design")
+                if design_input is not None:
+                    selected_cli = SystemDesign.model_validate_json(design_input.content).designer
             used = [item.id for name, item in artifacts.items() if name != "merge_receipt"]
             used.extend(item.id for item in feedback.values())
-            change(conn, t.attempt, attempt, input_artifact_ids=used)
+            change(
+                conn,
+                t.attempt,
+                attempt,
+                input_artifact_ids=used,
+                **({"cli": selected_cli} if attempt.cli is None and selected_cli is not None else {}),
+            )
             if run.stage_id in registry.workflows[request.workflow].planning:
                 version += 1
-            snapshot = f"{request.id}-simulated"
+            simulated_snapshot_id = f"{request.id}-simulated"
             stage_input = StageInput(
                 project_id=project_id,
                 request_id=request.id,
@@ -569,6 +753,9 @@ def run_stage(
                 title=request.title,
                 description=request.description,
                 workflow=request.workflow,
+                design_choice=request.design_choice,
+                design_scope=request.design_scope,
+                intake_facts=request.intake_facts,
                 touches_ui=request.touches_ui,
                 touches_backend=request.touches_backend,
                 stage_id=run.stage_id,
@@ -577,22 +764,30 @@ def run_stage(
                 attempt_id=lease.attempt_id,
                 generation=lease.generation,
                 policy_epoch=lease.policy_epoch,
-                cli=attempt.cli,
-                route=PinnedRoute(
-                    cli=attempt.cli,
-                    model=attempt.model,
-                    account_id=attempt.account_id,
-                    account_epoch=attempt.account_epoch,
-                    reason=attempt.route_reason,
-                    rule_version=attempt.route_rule_version,
-                )
-                if attempt.route_reason is not None
-                else None,
+                cli=selected_cli,
+                route=(
+                    PinnedRoute(
+                        cli=selected_cli,
+                        model=attempt.model,
+                        effort=effort_for_attempt(conn, project_id, attempt.id),
+                        account_id=attempt.account_id,
+                        account_epoch=attempt.account_epoch,
+                        reason=attempt.route_reason,
+                        rule_version=attempt.route_rule_version,
+                    )
+                    if attempt.route_reason is not None
+                    and selected_cli in ("claude", "codex")
+                    and attempt.model is not None
+                    and attempt.account_id is not None
+                    and attempt.account_epoch is not None
+                    and attempt.route_rule_version is not None
+                    else None
+                ),
                 plan_version=max(1, version),
                 base_sha=request.base_sha,
                 carried_bases=allowed_plan_bases,
                 head_sha=request.head_sha,
-                snapshot_id=snapshot,
+                snapshot_id=simulated_snapshot_id,
                 artifacts=artifacts,
                 feedback=feedback,
                 owner_feedback=owner_feedback,
@@ -640,10 +835,17 @@ def run_stage(
                     kind=kind,
                     base_sha=request.base_sha,
                     head_sha=head_sha,
-                    snapshot_id=snapshot,
+                    snapshot_id=simulated_snapshot_id,
                 )
 
-            _forget_cli(engine, lease, result)
+            _forget_cli(
+                engine,
+                lease,
+                result,
+                preserve=any(
+                    item.name in ("system_design", "system_design_review") for item in stage.all_outputs
+                ),
+            )
             if result.unfinished is not None:
                 unfinished = prepare_unfinished(
                     store, artifact_scope(UNFINISHED_DIFF, None), result.unfinished
@@ -662,7 +864,14 @@ def run_stage(
                         policy=policy,
                         unfinished=unfinished,
                         block_reason=result.block_reason,
-                        cause=result.cause if stage.kind == "llm" else None,
+                        cause=result.cause
+                        if stage.kind == "llm"
+                        or (
+                            request.workflow == "scaffold-design"
+                            and run.stage_id == "scaffold_plan"
+                            and result.block_reason == "template_design_unsupported"
+                        )
+                        else None,
                     )
                 return "failed"
             scope = artifact_scope(
@@ -670,7 +879,21 @@ def run_stage(
                 result.head_sha or request.head_sha,
             )
             prepared = prepare_outputs(
-                store, scope, registry.stages[run.stage_id], request.workflow, output_dir
+                store,
+                scope,
+                registry.stages[run.stage_id],
+                request.workflow,
+                output_dir,
+                request.design_choice,
+            )
+            from aegisflow.execution.current_state import check_outputs as check_current_state
+
+            prepared = check_current_state(
+                engine,
+                store,
+                stage_input,
+                prepared,
+                getattr(getattr(adapter, "settings", None), "data_dir", store.root),
             )
             prepared = check_outputs(
                 engine,
@@ -720,20 +943,29 @@ def run_stage(
                     head_sha=result.head_sha,
                     policy=policy,
                     repository=repository,
+                    data_dir=getattr(getattr(adapter, "settings", None), "data_dir", store.root),
+                    library=getattr(getattr(adapter, "library", None), "content", None),
                 )
             return "accepted"
     except LeaseLost:
         lost.set()
     except Exception as error:
+        log.warning("stage_execution_failed stage=%s type=%s", stage_id, type(error).__name__)
+        if stage_id == "system_design_review":
+            log.exception("system_design_review_stage_failed")
         if not settled:
             _mark_unknown(engine, lease)
             settled = True
         if timed_out() or not stopped():
+            if isinstance(error, ArtifactError):
+                log.exception("stage_output_failed stage=%s code=%s", stage_id, error.code)
             kind = (
                 ErrorKind.TIMEOUT
                 if timed_out()
                 else evidence_error(error.reasons)
                 if isinstance(error, EvidenceRefused)
+                else ErrorKind.ENVIRONMENT_MISSING
+                if isinstance(error, ArtifactError) and error.code == "repository_base_unreadable"
                 else ErrorKind.ARTIFACT_INVALID
                 if isinstance(error, ArtifactError)
                 else ErrorKind.CRASH
@@ -744,6 +976,9 @@ def run_stage(
                         conn,
                         lease,
                         kind,
+                        block_reason="repository_base_unreadable"
+                        if isinstance(error, ArtifactError) and error.code == "repository_base_unreadable"
+                        else None,
                         registry=registry,
                         policy=policy,
                         reasons=error.reasons if isinstance(error, EvidenceRefused) else (),
@@ -751,9 +986,14 @@ def run_stage(
                             LastError(code="timeout")
                             if timed_out()
                             else LastError(
-                                items=error.paths if isinstance(error, PackageRejected) else (),
-                                code=error.code
-                                if re.fullmatch(r"[a-z][a-z_]{0,63}", error.code)
+                                items=error.paths
+                                if isinstance(error, PackageRejected)
+                                else (error.code.partition(":")[2],)
+                                if re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", error.code.partition(":")[2])
+                                and mask_secrets(error.code.encode()) == error.code.encode()
+                                else (),
+                                code=error.code.partition(":")[0]
+                                if re.fullmatch(r"[a-z][a-z_]{0,63}", error.code.partition(":")[0])
                                 and mask_secrets(error.code.encode()) == error.code.encode()
                                 else "artifact_invalid",
                             )

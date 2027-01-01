@@ -13,6 +13,7 @@ from aegisflow.admin.backup import schema_head
 from aegisflow.admin.cli import failed_settings
 from aegisflow.api.app import create_app
 from aegisflow.db.engine import make_engine
+from aegisflow.effective_settings import mark_applied, run_revision
 from aegisflow.settings import Settings
 
 
@@ -40,6 +41,8 @@ def main() -> int:
             print("schema_revision_mismatch", file=sys.stderr)
             engine.dispose()
             return 1
+        with engine.begin() as conn:
+            mark_applied(conn, "api", run_revision(conn))
         app = create_app(settings, engine)
         try:
             Server(

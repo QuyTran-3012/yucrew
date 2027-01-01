@@ -27,6 +27,7 @@ const result = z.discriminatedUnion("kind", [
 ]);
 const schema = z
   .object({
+    currentStatePaths: z.record(text, z.array(text)).optional(),
     repositories: z.array(
       z
         .object({
@@ -34,7 +35,19 @@ const schema = z
           etag: text,
           clonePath: text.nullable(),
           contextStale: z.boolean(),
-          graphifyStale: z.boolean().nullable(),
+          canWrite: z.boolean().optional(),
+          codeMap: z
+            .object({
+              state: z.enum(["ready", "building", "queued", "failed", "off", "none"]),
+              commit: text.nullable(),
+              age: z.number().nullable(),
+              builtAt: z.iso.datetime().nullable().optional(),
+              behind: z.boolean().optional(),
+              codeFiles: z.number().nullable(),
+              filesLeftOut: z.number().nullable(),
+              errorCode: text.nullable(),
+            })
+            .strict(),
           activeRequestKeys: z.array(text),
         })
         .strict(),

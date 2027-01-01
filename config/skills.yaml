@@ -3,22 +3,32 @@ skills:
   function: api-design-principles
   stages:
   - plan
+  - system_design
+  - system_design_review
   when:
     plan:
       request_any:
       - api
+    system_design:
+      facts_any:
+      - api_change
   requires: []
   source:
     root: builtin
     path: api-design-principles
   sha256: 301acd31b8a05f7bd1d983197e2aa5ddd576a5d068a1491f273a5247199cdba8
   summary: 'Use when designing new REST or GraphQL APIs, reviewing API specifications or setting API design standards.'
+  order:
+    system_design: 4
+    system_design_review: 3
 - id: supabase-postgres-best-practices
   function: supabase-postgres-best-practices
   stages:
   - plan
   - implement
   - review
+  - system_design
+  - system_design_review
   when:
     plan:
       request_any:
@@ -41,12 +51,29 @@ skills:
       task_files_any:
       - '**/*.sql'
       - '**/migrations/**'
+    system_design:
+      facts_any:
+      - data_change
+      deps_any:
+      - psycopg
+      - psycopg2
+      - asyncpg
+      - pg
+    system_design_review:
+      deps_any:
+      - psycopg
+      - psycopg2
+      - asyncpg
+      - pg
   requires: []
   source:
     root: builtin
     path: supabase-postgres-best-practices
   sha256: ccebbce593fa053fbb0b8da86e1b09db9cd4640e17b3b4b73f3e1f8a9e3c8fa4
   summary: 'Use before changing anything in a Postgres database (tables, types, migrations, indexes) and when diagnosing slow queries or locking.'
+  order:
+    system_design: 5
+    system_design_review: 4
 - id: frontend-design
   function: frontend-design
   stages:
@@ -154,3 +181,161 @@ skills:
     path: a11y-debugging
   sha256: 66305a7ca7751766e43d0e74e95ad1d7cd8df42dac5363360478b7f2e419f504
   summary: 'Use when checking semantic HTML, ARIA labels, focus states, keyboard navigation, tap targets and colour contrast.'
+- id: codebase-design
+  function: codebase-design
+  stages:
+  - system_design
+  - system_design_review
+  when: {}
+  requires: []
+  source:
+    root: builtin
+    path: codebase-design
+  sha256: d3c32da54c560069786e4308ca9dcf10885fe46f782cd2aadbc315fe821909b0
+  summary: Use when designing deep modules, interfaces, seams, or testable code.
+  order:
+    system_design: 1
+    system_design_review: 1
+- id: senior-architect
+  function: senior-architect
+  stages:
+  - system_design
+  when:
+    system_design:
+      facts_any:
+      - design_full
+  requires: []
+  source:
+    root: builtin
+    path: senior-architect
+  sha256: ad10cdf341b07ced1b5407a4dae4122215c1ee6529e66519499b5ece57808d00
+  summary: Use when comparing architecture patterns, database choices, scaling, and
+    decisions that need a written rationale.
+  order:
+    system_design: 2
+- id: architecture-patterns
+  function: architecture-patterns
+  stages:
+  - system_design
+  - system_design_review
+  when:
+    system_design:
+      facts_any:
+      - design_full
+      - design_large
+    system_design_review:
+      facts_any:
+      - design_full
+  requires: []
+  source:
+    root: builtin
+    path: architecture-patterns
+  sha256: 52519bc6f7d6165802b9df89a26d073f429d81e8a8e72ed4535d63d045e6cc88
+  summary: Use when designing backend architecture, bounded contexts, ports and adapters,
+    or resolving dependency cycles.
+  order:
+    system_design: 3
+    system_design_review: 2
+- id: mongodb-schema-design
+  function: mongodb-schema-design
+  stages:
+  - system_design
+  - system_design_review
+  when:
+    system_design:
+      facts_any:
+      - data_change
+      deps_any:
+      - mongodb
+      - mongoose
+      - pymongo
+      - motor
+    system_design_review:
+      deps_any:
+      - mongodb
+      - mongoose
+      - pymongo
+      - motor
+  requires: []
+  source:
+    root: builtin
+    path: mongodb-schema-design
+  sha256: d76420a82e0a3f2726e0200880c6d14fcfa491c252d36c9142c2c8be56fd88f9
+  summary: Use when designing or reviewing MongoDB document models, validation, indexes,
+    and access patterns.
+  order:
+    system_design: 5
+    system_design_review: 4
+- id: mysql-patterns
+  function: mysql-patterns
+  stages:
+  - system_design
+  - system_design_review
+  when:
+    system_design:
+      facts_any:
+      - data_change
+      deps_any:
+      - mysql2
+      - mysql
+      - pymysql
+      - mysqlclient
+      - aiomysql
+      - mysql-connector-python
+    system_design_review:
+      deps_any:
+      - mysql2
+      - mysql
+      - pymysql
+      - mysqlclient
+      - aiomysql
+      - mysql-connector-python
+  requires: []
+  source:
+    root: builtin
+    path: mysql-patterns
+  sha256: 41c2adfdecd79c947ff6f5f8e6c10ca446c4c2c7421246aa5fe0126d9f6cf8b8
+  summary: Use when designing or reviewing MySQL and MariaDB schemas, queries, transactions,
+    or replication.
+  order:
+    system_design: 5
+    system_design_review: 4
+- id: redis-core
+  function: redis-core
+  stages:
+  - system_design
+  - system_design_review
+  when:
+    system_design:
+      facts_any:
+      - data_change
+      deps_any:
+      - redis
+      - ioredis
+    system_design_review:
+      deps_any:
+      - redis
+      - ioredis
+  requires: []
+  source:
+    root: builtin
+    path: redis-core
+  sha256: f11e1c2d2e88905e7ced7f8d6ff02c845c95f8f7fc889c3c51a644961e084a50
+  summary: Use when choosing Redis data structures or designing consistent key names.
+  order:
+    system_design: 5
+    system_design_review: 4
+- id: documentation-and-adrs
+  function: documentation-and-adrs
+  stages:
+  - system_design
+  when: {}
+  requires: []
+  source:
+    root: builtin
+    path: documentation-and-adrs
+  sha256: 807f1150f3905df9b174e00088b643c13cf3e1621f3dd89d38e6732d81b77e86
+  summary: Use when documenting architecture decisions, public APIs, or checking documentation
+    for drift.
+  order:
+    system_design: 6

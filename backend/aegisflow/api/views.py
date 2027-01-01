@@ -5,7 +5,7 @@ from typing import Any, Literal
 
 from pydantic import ConfigDict, Field, model_serializer
 
-from aegisflow.contracts.artifacts import ArtifactEnvelope, Plan, SystemRecord
+from aegisflow.contracts.artifacts import ArtifactEnvelope, DesignStack, Plan, SystemRecord
 from aegisflow.contracts.base import Contract
 from aegisflow.contracts.entities import Approval, ApprovalCarryover, Attempt, Request, StageRun, Task
 from aegisflow.contracts.usage import UsageRecord
@@ -56,6 +56,13 @@ class QuotaWait(View):
     reset_at: datetime | None = Field(alias="resetAt")
 
 
+class DesignReviewStateView(View):
+    state: Literal["not_needed", "pending", "reviewed", "unreviewed"]
+    same_cli: bool | None = Field(alias="sameCli")
+    findings: tuple[dict[str, Any], ...]
+    left_after_repair: bool = Field(alias="leftAfterRepair")
+
+
 class RequestView(View):
     data: Request
     revision: int
@@ -71,7 +78,10 @@ class RequestView(View):
     cursor: int
     steps: tuple[dict[str, Any], ...]
     plans: tuple["PlanView", ...]
+    outside_stack_choice: dict[str, Any] | None = Field(default=None, alias="outsideStackChoice")
+    can_import_library: bool = Field(default=False, alias="canImportLibrary")
     design_feedback: str | None = Field(alias="designFeedback")
+    design_review: DesignReviewStateView = Field(alias="designReview")
     designs: tuple[dict[str, Any], ...]
     carryovers: tuple[VersionedView, ...]
     head_sha: str | None = Field(alias="headSha")
@@ -162,6 +172,8 @@ class GateView(View):
     active: bool | None = None
     runtime: GateRuntime | None = None
     enabled_clis: tuple[str, ...] | None = Field(default=None, alias="enabledClis")
+    outside_stacks: tuple[DesignStack, ...] = Field(default=(), alias="outsideStacks")
+    can_import_library: bool = Field(default=False, alias="canImportLibrary")
 
     @model_serializer(mode="wrap")
     def omit_inapplicable(self, handler: Any):
@@ -230,6 +242,7 @@ class KnowledgeWaiting(View):
 class ConsoleSnapshot(View):
     project_id: str = Field(alias="projectId")
     project_name: str = Field(alias="projectName")
+    repository_has_code: bool | None = Field(alias="repositoryHasCode")
     stream_seq: int = Field(alias="streamSeq")
     simulated: bool = True
     requests: tuple[RequestView, ...]

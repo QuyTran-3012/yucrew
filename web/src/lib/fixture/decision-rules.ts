@@ -88,6 +88,22 @@ export function recordDecision(
 ) {
   if (gate.decision || gate.closedAt) throw new Error("already_decided");
   const decisionId = `${ctx.id}-decision`;
+  if (input.outsideStackChoice) {
+    r.canImportLibrary = gate.canImportLibrary ?? false;
+    r.outsideStackChoice = {
+      digest: gate.digest,
+      choice: input.outsideStackChoice,
+      replacement: input.stackReplacement ?? null,
+      stacks: gate.outsideStacks ?? [],
+    };
+    if (input.outsideStackChoice === "wait") {
+      input = { ...input, decision: "request_changes", revise: "plan", comment: "library_update_required" };
+    }
+    if (input.outsideStackChoice === "change") {
+      input = { ...input, decision: "request_changes", revise: "design", comment: input.stackReplacement };
+      r.designFeedback = input.stackReplacement ?? null;
+    }
+  }
   const pr = latestArtifact(s, r, "pr");
   const decided: GateView = {
     ...gate,
@@ -120,13 +136,42 @@ export function recordDecision(
   const run = s.stageRuns.find((run) => run.data.stage_run_id === gate.gateRunId);
   if (run) run.data.status = input.decision === "approve" ? "succeeded" : "failed";
   touch(r, ctx.at);
+  if (input.outsideStackChoice === "wait") {
+    decided.active = false;
+    r.data.status = "cancelled";
+    r.currentStageId = null;
+    r.blockedReason = "library_update_required";
+    s.tasks
+      .filter((t) => t.data.request_id === r.data.request_id)
+      .forEach((t) => {
+        t.data.status = "cancelled";
+      });
+    s.stageRuns
+      .filter(
+        (v) =>
+          v.data.request_id === r.data.request_id &&
+          ["queued", "running", "waiting_approval"].includes(v.data.status),
+      )
+      .forEach((v) => {
+        v.data.status = "cancelled";
+      });
+    return decisionId;
+  }
   if (input.decision === "request_changes") {
     if (gate.gate === "plan") {
       supersedeGates(s, r.data.request_id, ctx.at);
-      goTo(s, r, stageWithOutput("plan"), ctx);
-      finishStage(s, r, ctx, input.comment?.trim() ?? null);
-      r.cursor++;
-      enterStage(s, r, ctx);
+      goTo(s, r, input.revise === "design" ? stageWithOutput("system_design") : stageWithOutput("plan"), ctx);
+      if (input.revise === "design") {
+        while (r.currentStageId && registry.stages[r.currentStageId].kind !== "gate") {
+          finishStage(s, r, ctx, input.comment?.trim() ?? null);
+          r.cursor++;
+          enterStage(s, r, ctx);
+        }
+      } else {
+        finishStage(s, r, ctx, input.comment?.trim() ?? null);
+        r.cursor++;
+        enterStage(s, r, ctx);
+      }
     } else if (gate.gate === "design") {
       s.gates.forEach((g) => {
         if (g.requestId === r.data.request_id && g.gate === "design" && g.decision) {

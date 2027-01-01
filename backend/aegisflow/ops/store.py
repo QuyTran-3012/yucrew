@@ -66,9 +66,15 @@ def try_worker_lock(db: Connection) -> bool:
 
 def _stable(value: Any) -> Any:
     if isinstance(value, dict):
-        return {
+        stable = {
             k: _stable(v) for k, v in value.items() if k not in {"cpuPercent", "memoryBytes", "checkedAt"}
         }
+        if isinstance(value.get("backup"), dict):
+            backup = dict(stable["backup"])
+            for key in ("freeBytes", "estimateBytes", "seenAt", "busy"):
+                backup.pop(key, None)
+            stable["backup"] = backup
+        return stable
     if isinstance(value, list):
         return [_stable(v) for v in value]
     return value
@@ -81,8 +87,41 @@ def write_status(db: Connection, report: dict[str, Any], now: datetime) -> int:
         .on_conflict_do_nothing()
     )
     row = db.execute(select(system_status).with_for_update()).mappings().one()
+    report = dict(report)
+    if "backup" not in report and "backup" in row["report"]:
+        report["backup"] = row["report"]["backup"]
     revision = row["revision"] + int(_stable(row["report"]) != _stable(report))
     db.execute(update(system_status).values(report=report, checked_at=now, revision=revision))
+    return revision
+
+
+def write_backup_status(db: Connection, backup: dict[str, Any], now: datetime) -> int:
+    """Update only the timer-owned backup key; manager checked_at remains its heartbeat."""
+    db.execute(
+        pg_insert(system_status)
+        .values(singleton=True, report={"backup": backup}, checked_at=now, revision=1)
+        .on_conflict_do_nothing()
+    )
+    row = db.execute(select(system_status).with_for_update()).mappings().one()
+    report = dict(row["report"])
+    previous = report.get("backup")
+    report["backup"] = backup
+
+    def list_identity(value: Any) -> Any:
+        if not isinstance(value, list):
+            return value
+        return [
+            {key: item for key, item in entry.items() if key not in {"createdAt", "checkedAt", "sizeBytes"}}
+            if isinstance(entry, dict)
+            else entry
+            for entry in value
+        ]
+
+    list_changed = not isinstance(previous, dict) or list_identity(previous.get("backups")) != list_identity(
+        backup.get("backups")
+    )
+    revision = row["revision"] + int(list_changed)
+    db.execute(update(system_status).values(report=report, revision=revision))
     return revision
 
 
@@ -131,7 +170,15 @@ def worker_waiting(db: Connection) -> bool:
 
 
 def take_oldest(db: Connection, now: datetime, running_stages: int) -> Any:
-    query = select(system_command).where(system_command.c.state == "waiting")
+    query = select(system_command).where(
+        system_command.c.state == "waiting", system_command.c.action.not_in(("backup", "backup_check"))
+    )
+    certifying = (
+        select(system_command.c.id)
+        .where(system_command.c.action == "certify", system_command.c.state == "running")
+        .exists()
+    )
+    query = query.where((system_command.c.action != "certify") | ~certifying)
     if running_stages:
         query = query.where(
             not_(
@@ -178,6 +225,44 @@ def take_oldest(db: Connection, now: datetime, running_stages: int) -> Any:
     return row
 
 
+def take_timer_command(db: Connection, now: datetime) -> Any:
+    """Claim one backup command; the timer is the only process with backup-folder access."""
+    if (
+        db.scalar(
+            select(system_command.c.id)
+            .where(
+                system_command.c.action.in_(("backup", "backup_check")),
+                system_command.c.state == "running",
+            )
+            .limit(1)
+        )
+        is not None
+    ):
+        return None
+    row = (
+        db.execute(
+            select(system_command)
+            .where(
+                system_command.c.action.in_(("backup", "backup_check")),
+                system_command.c.state == "waiting",
+            )
+            .order_by(system_command.c.asked_at, system_command.c.id)
+            .with_for_update(skip_locked=True)
+            .limit(1)
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        return None
+    db.execute(
+        update(system_command)
+        .where(system_command.c.id == row["id"], system_command.c.state == "waiting")
+        .values(state="running", started_at=now, revision=system_command.c.revision + 1)
+    )
+    return dict(row) | {"state": "running"}
+
+
 def finish(
     db: Connection, id: str, state: str, code: str | None, output: dict[str, Any] | None, now: datetime
 ) -> None:
@@ -190,11 +275,37 @@ def finish(
     )
 
 
+def progress(db: Connection, id: str, done: int, total: int) -> None:
+    if total <= 0 or done < 0 or done > total:
+        raise ValueError("invalid progress")
+    db.execute(
+        update(system_command)
+        .where(system_command.c.id == id, system_command.c.state == "running")
+        .values(output={"progress": {"done": done, "total": total}})
+    )
+
+
 def fail_interrupted(db: Connection, now: datetime) -> None:
     db.execute(
         update(system_command)
-        .where(system_command.c.state == "running")
+        .where(
+            system_command.c.state == "running",
+            system_command.c.action.not_in(("backup", "backup_check")),
+        )
         .values(state="failed", code="docker_error", ended_at=now, revision=system_command.c.revision + 1)
+    )
+
+
+def fail_interrupted_timer(db: Connection, now: datetime) -> None:
+    db.execute(
+        update(system_command)
+        .where(
+            system_command.c.state == "running",
+            system_command.c.action.in_(("backup", "backup_check")),
+        )
+        .values(
+            state="failed", code="timer_interrupted", ended_at=now, revision=system_command.c.revision + 1
+        )
     )
 
 

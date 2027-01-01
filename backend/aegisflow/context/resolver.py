@@ -1,6 +1,7 @@
 """Dựng bản kê quyền và nguồn cho một stage."""
 
 import hashlib
+from collections.abc import Mapping
 from typing import Literal
 
 from aegisflow.context.config import ContextConfig, Profile, Script
@@ -14,8 +15,9 @@ from aegisflow.context.skills import (
     select_skills,
 )
 from aegisflow.context.sources import SourceBundle
-from aegisflow.contracts.artifacts import ContextPack, MissingSkill, PlanTask
+from aegisflow.contracts.artifacts import ContextPack, MissingSkill, PlanTask, Stack
 from aegisflow.contracts.base import Contract, canonical_json
+from aegisflow.contracts.skills import Fact
 from aegisflow.orchestration.registry import Registry
 
 
@@ -74,6 +76,9 @@ def resolve(
     cli: str | None = None,
     project_id: str | None = None,
     plan_files: tuple[str, ...] | None = None,
+    selection_files: tuple[str, ...] | None = None,
+    selection_stack: Stack | None = None,
+    facts: Mapping[Fact, bool] | None = None,
 ) -> StageManifest:
     stage = registry.stages[stage_id]
     profile = config.profiles[stage_id]
@@ -110,12 +115,17 @@ def resolve(
             select_skills(
                 stage_id,
                 config,
-                pack.stack,
-                task.allowed_files if task else None,
+                selection_stack if selection_stack is not None else pack.stack,
+                selection_files if selection_files is not None else task.allowed_files if task else None,
                 request_tags,
                 repo_items,
                 project_id=project_id,
-                folder_files=task.allowed_files if task else plan_files,
+                folder_files=selection_files
+                if selection_files is not None
+                else task.allowed_files
+                if task
+                else plan_files,
+                facts=facts,
                 rejected=repo_skills.rejected if isinstance(repo_skills, RepoSkills) else (),
             )
             if is_llm

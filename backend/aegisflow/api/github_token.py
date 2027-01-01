@@ -29,6 +29,7 @@ from aegisflow.db.engine import etag_of
 from aegisflow.db.tables import audit_log, github_token_draft, repository_binding, repository_profile
 from aegisflow.delivery import github_token
 from aegisflow.delivery.token_lock import profile_lock
+from aegisflow.effective_settings import for_request
 
 
 class GitHubTokenFields(Contract):
@@ -258,7 +259,7 @@ def token_status(
             result=draft["result_code"] if draft else profile["token_result"] if profile else None,
             revision=revision,
             etag=etag_of(profileRef, revision),
-            simulated=http.app.state.settings.github == "simulated",
+            simulated=for_request(http).github == "simulated",
             draftId=draft["id"] if draft else None,
             state=draft["state"] if draft else None,
         )

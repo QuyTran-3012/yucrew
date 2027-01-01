@@ -101,6 +101,9 @@ def test_language_unset_and_invalid_values(client, signed_in):
         "changeable": True,
         "default": None,
         "changeAt": None,
+        "requirements": [],
+        "applied": [],
+        "changes": [],
     }
     bad = client.post(
         "/api/v1/settings/timezone",
@@ -213,3 +216,58 @@ def test_manager_fix_accepts_put(client, signed_in):
         headers=signed_in | {"Idempotency-Key": "manager-put", "If-Match": current.headers["etag"]},
     )
     assert result.status_code == 200
+
+
+def test_code_map_settings_round_trip_and_validation(client, signed_in, engine, app):
+    from aegisflow.api.security import require_actor
+    from aegisflow.api.sessions import Actor
+
+    for key, value, invalid in (
+        ("code_map_prompt", "on", (True, "yes")),
+        ("code_map_prompt_tokens", 25, (0, 1501, True, "25")),
+    ):
+        url = f"/api/v1/settings/{key}"
+        initial = client.get(url)
+        assert initial.status_code == 200
+        headers = signed_in | {"Idempotency-Key": f"map-{key}", "If-Match": initial.headers["etag"]}
+        for bad in invalid:
+            assert client.post(url, json={"value": bad, "revision": 0}, headers=headers).status_code == 422
+        body = {"value": value, "revision": 0}
+        assert client.post(url, json=body, headers=headers).status_code == 200
+        assert client.post(url, json=body, headers=headers).status_code == 200
+        other = "off" if key == "code_map_prompt" else 26
+        assert client.post(url, json=body | {"value": other}, headers=headers).status_code == 409
+        assert client.post(url, json=body | {"value": invalid[0]}, headers=headers).status_code == 422
+        app.dependency_overrides[require_actor] = lambda: Actor(id="member", kind="manager")
+        try:
+            assert client.get(url).status_code == 404
+            assert client.post(url, json=body, headers=headers).status_code == 404
+        finally:
+            app.dependency_overrides.pop(require_actor, None)
+        current = client.get(url)
+        assert current.json()["value"] == value
+        assert current.json()["source"] == "owner"
+        assert client.post(url, json=body, headers=headers | {"Idempotency-Key": "stale"}).status_code == 412
+        assert (
+            client.post(
+                url + "/default",
+                json={"revision": 1},
+                headers=signed_in | {"Idempotency-Key": f"reset-{key}", "If-Match": current.headers["etag"]},
+            ).status_code
+            == 200
+        )
+        assert client.get(url).json()["source"] != "owner"
+        with engine.connect() as conn:
+            audits = (
+                conn.execute(
+                    select(t.audit_log.c.detail)
+                    .where(
+                        t.audit_log.c.action == "settings.changed",
+                        t.audit_log.c.detail["key"].astext == key,
+                    )
+                    .order_by(t.audit_log.c.id)
+                )
+                .scalars()
+                .all()
+            )
+        assert [(row["old"], row["new"]) for row in audits] == [(None, value), (value, None)]

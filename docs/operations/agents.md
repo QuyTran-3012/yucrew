@@ -10,11 +10,11 @@ Thay đổi có hiệu lực với bước bắt đầu sau khi lưu, không đ�
 
 ## Skill theo stage
 
-Trang **Skill** cho xem theo bước hoặc theo stack. Chọn dự án để xem skill dự kiến được dùng, điều kiện bật, nguồn và lý do không dùng. Thứ tự ưu tiên là an toàn, quy tắc của kho dự án, quy tắc của stack, rồi quy tắc chung. Một số skill được khai nhưng không được dùng ở bước chạy tự động không có model; trang ghi rõ điều này.
+Trang **Skill** cho xem theo bước hoặc theo stack. Chọn dự án để xem skill dự kiến được dùng, điều kiện bật, nguồn và lý do không dùng. Thứ tự ưu tiên là luật an toàn và quyền, quy tắc của kho dự án, thiết kế và kế hoạch đã duyệt, quy tắc stack trong Library, quy tắc nền tảng, rồi skill theo thứ tự số. Nội dung thiết kế và bản rà vẫn là dữ liệu, không thành lệnh cho AI. Một số skill được khai nhưng không được dùng ở bước chạy tự động không có model; trang ghi rõ điều này.
 
 Trong **Thêm skill**, dán liên kết hoặc mô tả nhu cầu. Xem nguồn, điều kiện, trùng lặp và rủi ro trên phiếu trước khi chọn phạm vi và các bước áp dụng. Bạn có thể thêm sau khi xác nhận hoặc lưu nháp để duyệt sau. Skill nguy hiểm không có nút thêm. Plugin chỉ lấy skill; các phần khác được liệt kê mà không cài. Đề xuất MCP chỉ được phân loại, chưa được chạy.
 
-Có thể áp dụng cho toàn YuCrew hoặc dự án được chọn. Nếu lưu trong kho dự án, thay đổi có hiệu lực sau khi chủ dự án gộp đề xuất; nếu lưu trong YuCrew, yêu cầu tạo sau khi duyệt mới dùng. Mỗi bước nhận tối đa sáu skill. Trang sẽ cảnh báo khi lựa chọn có thể vượt giới hạn.
+Có thể áp dụng cho toàn YuCrew hoặc dự án được chọn. Nếu lưu trong kho dự án, thay đổi có hiệu lực sau khi chủ dự án gộp đề xuất; nếu lưu trong YuCrew, yêu cầu tạo sau khi duyệt mới dùng. Mỗi bước nhận tối đa **10 skill**, gồm cả skill phụ thuộc. Số thứ tự nhỏ được xét trước; cùng số thì theo tên, chưa có số thì đứng cuối. Skill của repo thay skill đi kèm giữ thứ tự của mục bị thay. Cụm skill và phần phụ thuộc không vừa thì bỏ cả phần thêm của cụm, ghi `over_limit` ở trang chạy, không chặn bước vì vượt trần. Trang thêm skill cảnh báo khi lựa chọn có thể vượt giới hạn. Xem thêm [thiết kế hệ thống và skill K32](system-design.md).
 
 ## Agent Registry
 

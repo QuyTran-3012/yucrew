@@ -26,6 +26,8 @@ console.yucrew.localhost:{$YUCREW_CONSOLE_PORT:8443} {
 	handle @api {
 		@via_for header X-Forwarded-For *
 		@via_host header X-Forwarded-Host *
+		@via_proto header X-Forwarded-Proto *
+		@via_port header X-Forwarded-Port *
 		@via_real header X-Real-IP *
 		@via_forwarded header Forwarded *
 		@via_cf_ip header CF-Connecting-IP *
@@ -35,6 +37,8 @@ console.yucrew.localhost:{$YUCREW_CONSOLE_PORT:8443} {
 			request_header X-YuCrew-Path direct
 			request_header @via_for X-YuCrew-Path forwarded
 			request_header @via_host X-YuCrew-Path forwarded
+			request_header @via_proto X-YuCrew-Path forwarded
+			request_header @via_port X-YuCrew-Path forwarded
 			request_header @via_real X-YuCrew-Path forwarded
 			request_header @via_forwarded X-YuCrew-Path forwarded
 			request_header @via_cf_ip X-YuCrew-Path forwarded

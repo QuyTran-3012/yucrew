@@ -2,6 +2,7 @@
 
 from functools import partial
 from hashlib import sha256
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request
@@ -114,6 +115,7 @@ def _create(
     *,
     bundle: Bundle | None = None,
     prepared: LoadedVersion | None = None,
+    data_dir: Path | None = None,
 ) -> Outcome:
     if prepared is not None:
         registry = prepared.registry
@@ -145,7 +147,9 @@ def _create(
         hasApprovedBaseline=False,
         draft=True,
     )
-    outcome = insert_request(ctx, registry, body, conn, request_id=target, bundle=bundle, prepared=prepared)
+    outcome = insert_request(
+        ctx, registry, body, conn, request_id=target, bundle=bundle, prepared=prepared, data_dir=data_dir
+    )
     if not isinstance(outcome, Recorded):
         return outcome
     created = next(item.created for item in _items(conn, source) if item.key == key)
@@ -166,5 +170,14 @@ def create_follow_up(
         "follow-up",
         f"requests/{request_id}/follow-ups/{key}",
         Body(),
-        partial(_create, ctx, request_id, key, http.app.state.registry, bundle=bundle, prepared=prepared),
+        partial(
+            _create,
+            ctx,
+            request_id,
+            key,
+            http.app.state.registry,
+            bundle=bundle,
+            prepared=prepared,
+            data_dir=http.app.state.settings.data_dir,
+        ),
     )

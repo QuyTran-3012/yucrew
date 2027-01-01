@@ -33,7 +33,13 @@ export function addArtifact(
       base_sha: requireSha(request.baseSha),
       head_sha: requireSha(request.headSha),
       snapshot_id: `snapshot-${request.data.request_id}`,
-      sha256: digest(content.value),
+      // System-design sample hashes match the server canonical contract; other fixture hashes are simulated.
+      sha256:
+        content.kind === "system_design" && request.workflow !== "scaffold-design"
+          ? content.value.scope === "full"
+            ? "0b058a1a320dcc754fce8f576bfdbe3440bbeac9c076b877286adb2ad5c25266"
+            : "7e5473f0bc7b3de295165d3c3ff9ae9f0c0056869682e877c4867491562bb2c0"
+          : digest(content.value),
       created_at: at,
     },
     content: structuredClone(content),

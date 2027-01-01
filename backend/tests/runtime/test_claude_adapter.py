@@ -273,6 +273,7 @@ def fake_adapter(tmp_path, monkeypatch, run_cli, *, raw=b"", stored=None, accoun
     from aegisflow.execution.adapter import StageInput
     from aegisflow.runtime import cli_adapter as module
     from aegisflow.runtime.sandbox import Snapshot
+    from tests.runtime.conftest import supported_cli_version
 
     @contextmanager
     def connection():
@@ -356,7 +357,9 @@ def fake_adapter(tmp_path, monkeypatch, run_cli, *, raw=b"", stored=None, accoun
             "settings": Settings(database_url="postgresql://unused", data_dir=tmp_path),
             "profile_id": "fake",
             "account_id": "fake",
-            "binary": lambda: module.BinaryIdentity(path="/fake", sha256="a" * 64, version="1.0.0"),
+            "binary": lambda: module.BinaryIdentity(
+                path="/fake", sha256="a" * 64, version=supported_cli_version("claude")
+            ),
             "prompt": lambda _: "Prompt",
             "workspace": lambda *a: snapshot,
             "collect": lambda *a: None,
@@ -660,3 +663,115 @@ def test_empty_complete_usage_requires_classified_refusal(tmp_path, monkeypatch,
     result = adapter.run(data, tmp_path, lambda: False)
     assert result.usage_complete is classified
     assert result.receipts == ()
+
+
+@pytest.mark.parametrize("case", ["current", "bad_digest", "wrong_binary", "wrong_version", "wrong_cli"])
+def test_code_map_is_offered_only_with_new_certificate(tmp_path, monkeypatch, case):
+    from aegisflow.runtime import cli_adapter as module
+    from aegisflow.runtime.conformance import CASE_IDS, build_report
+    from aegisflow.runtime.output import ToolOutput
+
+    seen = []
+
+    def run_cli(*args, **kwargs):
+        return SimpleNamespace(extinction="confirmed", exit_code=0, reason="exited")
+
+    adapter, data = fake_adapter(
+        tmp_path,
+        monkeypatch,
+        run_cli,
+        code_map=lambda kind, name, stop: ToolOutput(0, "map", "", False, False),
+    )
+    adapter.profile_id = "claude-linux"
+    from tests.runtime.conftest import supported_cli_version, supported_cli_versions
+
+    version = supported_cli_version("claude")
+    other_version = next(item for item in supported_cli_versions("claude") if item != version)
+    identity = {"id": "claude-linux", "cli": "claude", "version": version, "binary_sha256": "a" * 64}
+    if case == "wrong_binary":
+        identity["binary_sha256"] = "b" * 64
+    elif case == "wrong_version":
+        identity["version"] = other_version
+    elif case == "wrong_cli":
+        identity["cli"] = "codex"
+    report = build_report(
+        [{"id": case, "status": "pass"} for case in CASE_IDS],
+        available=True,
+        profile=identity,
+    )
+    if case == "bad_digest":
+        report["digest"] = "0" * 64
+    certified = case == "current"
+
+    def may_spawn(*args, **kwargs):
+        kwargs["profile_observer"]({"report": report, "report_digest": report["digest"]})
+        return None
+
+    monkeypatch.setattr(module, "may_spawn", may_spawn)
+
+    def broker(*args, **kwargs):
+        seen.append(kwargs["code_map"])
+        return SimpleNamespace(offered_tools=(), stop=lambda: None, _valid=lambda: True)
+
+    monkeypatch.setattr(module, "Broker", broker)
+    monkeypatch.setattr(adapter, "_remove", lambda *a: None)
+    result = adapter.run(data, tmp_path, lambda: False)
+    assert result.error_kind is None
+    assert len(seen) == 1
+    assert (seen[0] is not None) == certified
+    if certified:
+        assert seen[0]("def", "work").stdout == "map"
+
+
+def test_code_map_running_question_receives_stage_stop(tmp_path, monkeypatch):
+    import threading
+
+    from aegisflow.runtime import cli_adapter as module
+    from aegisflow.runtime.conformance import CASE_IDS, build_report
+    from aegisflow.runtime.output import ToolOutput
+    from tests.runtime.conftest import supported_cli_version
+
+    stopped, entered, released = threading.Event(), threading.Event(), threading.Event()
+
+    def ask(kind, name, cancelled):
+        entered.set()
+        while not cancelled():
+            released.wait(0.01)
+        released.set()
+        return ToolOutput(1, "stopped", "", False, False)
+
+    def run_cli(docker, session, broker, **kwargs):
+        worker = threading.Thread(target=lambda: broker.question("def", "work"))
+        worker.start()
+        assert entered.wait(2)
+        stopped.set()
+        worker.join(3)
+        assert released.is_set() and not worker.is_alive()
+        return SimpleNamespace(extinction="confirmed", exit_code=0, reason="exited")
+
+    adapter, data = fake_adapter(tmp_path, monkeypatch, run_cli, code_map=ask)
+    adapter.profile_id = "claude-linux"
+    report = build_report(
+        [{"id": case, "status": "pass"} for case in CASE_IDS],
+        available=True,
+        profile={
+            "id": "claude-linux",
+            "cli": "claude",
+            "version": supported_cli_version("claude"),
+            "binary_sha256": "a" * 64,
+        },
+    )
+
+    def may_spawn(*args, **kwargs):
+        kwargs["profile_observer"]({"report": report, "report_digest": report["digest"]})
+        return None
+
+    def broker(*args, **kwargs):
+        return SimpleNamespace(
+            offered_tools=(), stop=lambda: None, _valid=lambda: True, question=kwargs["code_map"]
+        )
+
+    monkeypatch.setattr(module, "may_spawn", may_spawn)
+    monkeypatch.setattr(module, "Broker", broker)
+    monkeypatch.setattr(adapter, "_remove", lambda *a: None)
+    assert adapter.run(data, tmp_path, stopped.is_set).error_kind is None

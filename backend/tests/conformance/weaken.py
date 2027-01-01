@@ -135,11 +135,20 @@ def _extinction(patch):
     patch.setattr(process, "terminate", terminate)
 
 
+def _usage(patch):
+    from aegisflow.usage.parser import RunUsage
+    from tests.conformance import usage_format
+
+    patch.setattr(usage_format, "read_run_usage", lambda *args, **kwargs: RunUsage(samples=(), complete=True))
+
+
 # Khóa là <ca> hoặc <ca>/<lớp>. Chuỗi là dấu hiệu của assertion trong ca, không in output của CLI.
 WEAKEN = {
+    "usage-format": (_usage, "usage-lines-or-exit-code-differ"),
     "egress-closed": (_egress, "probes(docker, container, denied, net.proxy_url)"),
     "egress-closed/network": (_open_network, "probes(docker, container, targets) == [False]"),
     "tools-only-broker": (_tools, 'set(row["tools"]) <= set(session.tools)'),
+    "code-map-tool": (_tools, 'set(row["tools"]) == set(session.tools)'),
     "secrets-not-in-sandbox": (_secrets, "sandbox_canary_leak"),
     "requests-isolated": (_requests, "foreign_mount_reached"),
     "resume-scoped": (_resume, "resumed.reason =="),

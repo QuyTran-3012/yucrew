@@ -13,6 +13,7 @@ from aegisflow.context import agent_versions
 from aegisflow.db import tables as t
 from aegisflow.library import lifecycle
 from aegisflow.library.registry import LibraryChange, candidate, default_policy, present
+from aegisflow.orchestration.registry import load_registry
 from tests.api import conftest as api_fixtures
 from tests.k22.library_support import copy_unproven, prove
 
@@ -28,7 +29,19 @@ def test_default_policy_and_budget_boundaries() -> None:
     policy = default_policy("a" * 64)
     assert not policy.cases_stacks
     kinds = {s.stage_id: s.kinds for s in policy.stages}
-    assert set(kinds) == {"plan", "reproduce", "implement", "review", "verify"}
+    registry = load_registry(ROOT)
+    roles = {"planner", "tester", "developer", "reviewer"}
+    assert set(kinds) == {
+        key
+        for key, stage in registry.stages.items()
+        if (stage.kind == "llm" and stage.role in roles)
+        or (stage.kind == "deterministic" and any(o.name == "verify" for o in stage.outputs))
+    }
+    for key, stage in registry.stages.items():
+        if stage.kind == "llm" and stage.role == "planner":
+            assert set(kinds[key]) == {"rule", "structure", "check", "test_template", "file_template"}
+        if stage.kind == "llm" and stage.role == "reviewer":
+            assert set(kinds[key]) == {"rule", "review", "check"}
     assert set(kinds["verify"]) == {"check"}
     assert "syntax" in kinds["implement"] and "structure" in kinds["plan"] and "review" in kinds["review"]
     assert "file_template" not in kinds["reproduce"] and not any("case" in k for k in kinds.values())

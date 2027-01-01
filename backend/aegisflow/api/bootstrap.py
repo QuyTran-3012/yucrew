@@ -13,6 +13,7 @@ from aegisflow.bootstrap.contracts import Template, TemplateRegistry
 from aegisflow.bootstrap.templates import TemplateError
 from aegisflow.bootstrap.wizard import Diff, Preview, compare, preview
 from aegisflow.contracts.base import Contract
+from aegisflow.effective_settings import for_request
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/bootstrap")
@@ -78,9 +79,7 @@ def compute(request: Request, body: PreviewBody) -> Preview:
         ):
             raise ApiError(422, "invalid_option", "Template options are invalid", input=name)
     try:
-        return preview(
-            template, body.options | {"profile": body.profile}, request.app.state.settings.bootstrap
-        )
+        return preview(template, body.options | {"profile": body.profile}, for_request(request).bootstrap)
     except TemplateError as error:
         code = {"invalid_profile": "profile_invalid", "unknown_option": "invalid_option"}.get(
             error.code, error.code

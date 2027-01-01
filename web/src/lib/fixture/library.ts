@@ -2,7 +2,7 @@ import type { components } from "../../generated/api";
 import type { LibraryClient, LibraryResult } from "../library";
 import type { OutsideChange, OutsidePackage } from "../library-outside";
 import { canonical, etag } from "./state";
-import type { Storage } from "./storage";
+import { load as loadStudio, type Storage } from "./storage";
 import {
   defaultLibraryStages,
   librarySeed,
@@ -92,7 +92,37 @@ export function libraryFixture(options: Options): LibraryClient {
     return options.locks.request(key, execute);
   }
   const outsideRows = (state: FixtureLibraryState): OutsidePackage[] =>
-    outsideSeed.map((row) => {
+    [
+      ...outsideSeed,
+      ...loadStudio(options.storage)
+        .data.projects.filter((s) => options.canRead(s.projectId))
+        .flatMap((s) =>
+          s.requests.flatMap((r): Omit<OutsidePackage, "etag">[] => {
+            const choice = r.outsideStackChoice;
+            if (!choice || choice.choice !== "continue" || r.plans.at(-1)?.data.digest !== choice.digest)
+              return [];
+            return choice.stacks.map((stack) => ({
+              ecosystem: "stack",
+              name: `${stack.name} ${stack.version}`,
+              purpose: stack.reason,
+              firstAt: r.updatedAt,
+              uses: [
+                {
+                  projectId: s.projectId,
+                  projectName: s.projectName,
+                  requestId: r.data.request_id,
+                  requestKey: r.data.key,
+                },
+              ],
+              usesTotal: 1,
+              projects: [{ projectId: s.projectId, projectName: s.projectName }],
+              state: "open",
+              reason: null,
+              revision: 0,
+            }));
+          }),
+        ),
+    ].map((row) => {
       const now = { ...row, ...state.outside?.[`${row.ecosystem}:${row.name}`] };
       return { ...now, etag: etag(`${row.ecosystem}:${row.name}`, now.revision) };
     });

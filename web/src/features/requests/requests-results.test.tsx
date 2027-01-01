@@ -6,6 +6,7 @@ import type { CommandResult } from "@/lib/studio-client";
 import { RequestDetail } from "./request-detail";
 import { RequestList } from "./request-list";
 import { renderRequest, requestHarness } from "./test-support";
+import { createHarness } from "@/lib/fixture/test-harness";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -267,4 +268,38 @@ it.each([
   renderRequest(<RequestDetail requestKey="REQ-071" />, h, "vi");
   expect(await screen.findByText(message)).toBeVisible();
   expect(screen.getByRole("button", { name: "Thử lại" })).toBeVisible();
+});
+
+it("explains an incompatible agent version on the form", async () => {
+  const h = requestHarness();
+  vi.spyOn(h.client, "createRequest").mockResolvedValue({
+    kind: "blocked",
+    reasons: ["snapshot_incompatible"],
+  });
+  renderRequest(<RequestList />, h);
+  fireEvent.click(await screen.findByRole("button", { name: "New request" }));
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Example" } });
+  fireEvent.click(screen.getByRole("radio", { name: /Small change/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Create request" }));
+  expect(
+    await screen.findByText(
+      "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+    ),
+  ).toBeVisible();
+});
+
+it("refuses creation in Vietnamese without changing the fixture", async () => {
+  const h = createHarness({ agentVersionState: "snapshot_incompatible" });
+  const before = h.currentSequence();
+  renderRequest(<RequestList />, h, "vi");
+  fireEvent.click(await screen.findByRole("button", { name: /Yêu cầu mới/i }));
+  fireEvent.change(screen.getByLabelText("Tiêu đề"), { target: { value: "Example" } });
+  fireEvent.click(screen.getByRole("radio", { name: /Thay đổi nhỏ/i }));
+  fireEvent.click(screen.getByRole("button", { name: /Tạo yêu cầu/i }));
+  expect(
+    await screen.findByText(
+      "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+    ),
+  ).toBeVisible();
+  expect(h.currentSequence()).toBe(before);
 });

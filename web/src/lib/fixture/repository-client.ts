@@ -42,6 +42,8 @@ export function createRepositoryClient(
   async function write(action: RepositoryInput): Promise<RepositoryResult> {
     const projectId = action.kind === "complete" ? action.projectId : action.input.projectId;
     if (!authorized(projectId)) return deny();
+    if (action.kind === "map" && options.libraryOwner === false)
+      return { kind: "blocked", reasons: ["owner_required"] };
     const reason = unavailable(projectId);
     if (reason) return { kind: "blocked", reasons: [reason] };
     return options.locks!.request(STORAGE_KEY, async () => {
@@ -82,6 +84,7 @@ export function createRepositoryClient(
     if (!repo || !project) throw new Error("repository_not_found");
     return {
       ...repo,
+      canWrite: (options.libraryOwner ?? true) && (repo.canWrite ?? true),
       clonePath: repo.data.status === "ready" || repo.data.status === "sync_failed" ? repo.clonePath : null,
       activeRequestKeys: activeKeys(project),
     };
@@ -154,6 +157,7 @@ export function createRepositoryClient(
       };
     },
     registerRepository: (input) => write({ kind: "register", input }),
+    codeMapCommand: (input) => write({ kind: "map", input }),
     repositoryCommand: (input) => write({ kind: "command", input }),
     updateRepositoryProfile: (input) => write({ kind: "profile", input }),
   };

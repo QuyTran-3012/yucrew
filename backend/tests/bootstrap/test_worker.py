@@ -315,6 +315,23 @@ def test_two_workers_real_connections(lab, engine):
     assert sum(m == "POST" for m, _ in fake.calls) == 1
 
 
+def test_terminal_bootstrap_token_is_reconciled_with_unknown_date(engine, db, tmp_path):
+    from aegisflow.db import tables as t
+
+    save_token(tmp_path, "bootstrap", "github" + "_pat_" + "x" * 30)
+    assert not run_bootstrap(
+        engine,
+        enabled=False,
+        data_dir=tmp_path,
+        github_for=lambda _: pytest.fail("GitHub called during reconciliation"),
+    )
+    with engine.connect() as conn:
+        row = conn.execute(select(t.bootstrap_token)).mappings().one()
+        assert row["stored"] is True
+        assert row["stored_at"] is None
+        assert row["result_code"] == "not_checked"
+
+
 def test_untrusted_errors_never_reach_metadata(lab, tmp_path, engine, caplog, client):
     fake, run, state, identifier, _ = lab
     secret = state().options["description"]

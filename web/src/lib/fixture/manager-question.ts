@@ -6,8 +6,27 @@ export function fixtureManagerQuestion(
   requestKey: string,
   locale: Locale,
 ): ManagerQuestion | null {
-  if (projectId !== "fixture-workspace" || requestKey !== "REQ-072") return null;
+  if (projectId !== "fixture-workspace" || !["REQ-072", "REQ-078"].includes(requestKey)) return null;
   const l = (en: string, vi: string) => (locale === "vi" ? vi : en);
+  if (requestKey === "REQ-078")
+    return {
+      id: "fixture-impact-question",
+      revision: 1,
+      etag: '"fixture-impact-question"',
+      at: "2026-12-29T07:32:00Z",
+      taskKey: null,
+      stuck: "impact_outside_scope",
+      tried: [],
+      question: "impact_outside_question",
+      options: [
+        { id: "replan", label: "replan", effect: "replan", needsApproval: true },
+        { id: "retry", label: "retry", effect: "retry", needsApproval: false },
+        { id: "cancel", label: "cancel", effect: "cancel", needsApproval: false },
+      ],
+      stillRunning: [],
+      answered: null,
+      canAnswer: true,
+    };
   return {
     id: "fixture-question",
     revision: 1,

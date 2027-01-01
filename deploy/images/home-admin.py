@@ -1,7 +1,9 @@
 """Bước quản trị trong image; không cần Python trên máy cài."""
 
 import json
+import logging
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -14,6 +16,8 @@ from aegisflow.runtime.worker_container import launch_arguments, read_configurat
 from sqlalchemy import create_engine, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
+
+log = logging.getLogger(__name__)
 
 
 def environment():
@@ -73,6 +77,37 @@ def pause():
         print("resume" if resume else "paused")
     finally:
         engine.dispose()
+
+
+def cleanup_conformance(client, install):
+    label = f"label=aegisflow.install={install}"
+    for kind, listing, removal in (
+        ("container", ("ps", "-aq", "--no-trunc"), ("rm", "-f")),
+        ("network", ("network", "ls", "-q", "--no-trunc"), ("network", "rm")),
+        ("volume", ("volume", "ls", "-q"), ("volume", "rm")),
+        ("image", ("image", "ls", "-q", "--no-trunc"), ("image", "rm", "-f")),
+    ):
+        try:
+            result = client.run(*listing, "--filter", label, check=False)
+            if result.returncode != 0:
+                log.warning("certification cleanup listing %s failed", kind)
+                continue
+            identifiers = tuple(dict.fromkeys(result.stdout.decode("ascii").split()))
+            patterns = {
+                "container": r"[a-fA-F0-9]{12,64}",
+                "network": r"[a-fA-F0-9]{12,64}",
+                "volume": r"tree-[a-fA-F0-9]{32,64}",
+                "image": r"sha256:[a-fA-F0-9]{64}",
+            }
+            if any(re.fullmatch(patterns[kind], value) is None for value in identifiers):
+                log.warning("certification cleanup listing %s invalid", kind)
+                continue
+            if identifiers:
+                removed = client.run(*removal, *identifiers, timeout=30, check=False)
+                if removed.returncode != 0:
+                    log.warning("certification cleanup removal %s failed", kind)
+        except Exception as error:
+            log.warning("certification cleanup %s %s", kind, type(error).__name__)
 
 
 def doctor(home):
@@ -192,6 +227,12 @@ def main():
     if mode == "--home-override":
         override(Path(args[0]))
         return 0
+    if mode == "--certify":
+        home, name = Path(args[0]), args[1]
+        target = home / "data" / "certification" / name
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "report.json").unlink(missing_ok=True)
+        (target / "progress.json").unlink(missing_ok=True)
     environment()
     if mode == "--admin":
         if args == ["--home-pause"]:
@@ -215,15 +256,17 @@ def main():
         return 0
     if mode == "--certify":
         home, name = Path(args[0]), args[1]
-        values = read_configuration(home / "config")
-        path = values["YUCREW_" + name.upper() + "_PATH"]
         target = home / "data" / "certification" / name
         from uuid import uuid4
 
+        values = read_configuration(home / "config")
+        path = values["YUCREW_" + name.upper() + "_PATH"]
         from aegisflow.runtime import conformance
         from aegisflow.runtime.docker import Docker
 
-        certification_install = "p-certify-" + uuid4().hex[:12]
+        certification_install = os.environ.get("YUCREW_CONFORMANCE_INSTALL")
+        if not certification_install or not certification_install.startswith("p-certify-"):
+            certification_install = "p-certify-" + uuid4().hex[:12]
         os.environ["YUCREW_CONFORMANCE_INSTALL"] = certification_install
 
         class CertificationDocker(Docker):
@@ -244,29 +287,10 @@ def main():
             result = conformance.main()
         finally:
             client = Docker(certification_install)
-            for kind, command in (
-                ("container", ("rm", "-f")),
-                ("network", ("network", "rm")),
-                ("volume", ("volume", "rm")),
-            ):
-                for identifier in client.owned(kind):
-                    client.run(*command, identifier)
-            images = (
-                client.run(
-                    "image",
-                    "ls",
-                    "-q",
-                    "--filter",
-                    f"label=aegisflow.install={certification_install}",
-                )
-                .stdout.decode()
-                .split()
-            )
-            for identifier in set(images):
-                client.run("image", "rm", "-f", identifier)
+            cleanup_conformance(client, certification_install)
         if result:
             return result
-        return cli.main(("runtime-certify", "--report", str(target / "report.json")))
+        return 0
     raise ValueError("home_mode_invalid")
 
 

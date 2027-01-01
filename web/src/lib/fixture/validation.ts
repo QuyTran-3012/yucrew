@@ -1,5 +1,8 @@
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import contextPack from "@contracts/context-pack.json";
+import intakeFacts from "@contracts/intake-facts.json";
+import systemDesign from "@contracts/system-design.json";
+import designReview from "@contracts/design-review.json";
 import { validLinks, linkErrors } from "./links";
 import request from "@contracts/request.json";
 import task from "@contracts/task.json";
@@ -34,6 +37,9 @@ ajv.addFormat(
 );
 const schemas = {
   context_pack: contextPack,
+  intake_facts: intakeFacts,
+  system_design: systemDesign,
+  system_design_review: designReview,
   request,
   task,
   stageRun,
@@ -76,6 +82,9 @@ const content = {
   oneOf: [
     ...[
       "context_pack",
+      "intake_facts",
+      "system_design",
+      "system_design_review",
       "plan",
       "acceptance",
       "verify",
@@ -127,11 +136,22 @@ const designView = object({
   createdAt: text,
   feedback: nullableText,
 });
+const requestFlags = object({
+  touches_ui: bool,
+  touches_backend: bool,
+  has_approved_baseline: bool,
+  design_choice: { enum: ["auto", "always", "skip", null] },
+  design: { enum: ["none", "delta", "full", null] },
+  design_large: { anyOf: [bool, { type: "null" }] },
+});
+requestFlags.required = requestFlags.required.filter(
+  (key) => !["design_choice", "design", "design_large"].includes(key),
+);
 const requestView = view("request", {
   title: text,
   description: nullableText,
   workflow: text,
-  flags: object({ touches_ui: bool, touches_backend: bool, has_approved_baseline: bool }),
+  flags: requestFlags,
   createdAt: text,
   updatedAt: text,
   draft: bool,
@@ -140,6 +160,12 @@ const requestView = view("request", {
   steps: array(step),
   plans: array(planView),
   designFeedback: nullableText,
+  designReview: object({
+    state: text,
+    findings: array({ type: "object" }),
+    leftAfterRepair: { type: "boolean" },
+    sameCli: { type: ["boolean", "null"] },
+  }),
   designs: array(designView),
   carryovers: array(view("carryover")),
   headSha: text,
@@ -171,8 +197,12 @@ const requestView = view("request", {
 });
 requestView.required = requestView.required.filter((key) => key !== "waitingForBase");
 Object.assign(requestView.properties, {
+  blockedReason: nullableText,
+  outsideStackChoice: { anyOf: [{ type: "object" }, { type: "null" }] },
+  canImportLibrary: bool,
   baseFetchedAt: nullableText,
   baseRefreshError: nullableText,
+  fixtureCurrentState: object({ baseSha: text, write: array(text), existing: array(text) }),
   fixtureLimitTokens: { type: "integer", minimum: 0 },
   fixtureLimitMinutes: { type: "integer", minimum: 0 },
 });
@@ -191,6 +221,8 @@ const withRuntime = <T extends { properties: object }>(schema: T) => ({
   ...schema,
   properties: {
     ...schema.properties,
+    outsideStacks: array({ type: "object" }),
+    canImportLibrary: bool,
     enabledClis: array(text),
     runtime: object({ cli: text, available: bool, reason: nullableText }),
   },
@@ -246,6 +278,7 @@ const optionalAttemptView = (extra: object) => {
 const properties = {
   projectId: text,
   projectName: text,
+  repositoryHasCode: { type: ["boolean", "null"] },
   streamSeq: integer,
   requests: array(requestView),
   tasks: array(
@@ -339,6 +372,7 @@ function shape() {
   for (const [name, schema] of Object.entries(schemas)) ajv.addSchema(schema, name);
   compiled = ajv.compile<FixtureSnapshot>({
     ...object(properties),
+    required: Object.keys(properties).filter((key) => key !== "repositoryHasCode"),
     properties: {
       ...properties,
       notice: { const: "reset" },

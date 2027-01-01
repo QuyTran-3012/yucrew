@@ -254,3 +254,17 @@ def test_a_container_that_cannot_be_read_is_never_confirmed():
     client = ScriptedDocker([("stuck",)], vanished=("stuck",))
     receipt = terminate(client, "attempt", 1)
     assert (receipt.extinction, receipt.survivors) == ("unknown", 1)
+
+
+def test_find_allows_slow_docker_answers(docker, image, monkeypatch):
+    attempt = uuid4().hex
+    docker.run("create", *docker.labels(attempt=attempt, role="controller"), image, "true")
+    original = docker.run
+
+    def slow(*args, **kwargs):
+        if args[0] in ("ps", "inspect"):
+            time.sleep(1.1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(docker, "run", slow)
+    assert len(find(docker, attempt)) == 1

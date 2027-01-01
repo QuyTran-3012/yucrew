@@ -4,6 +4,8 @@
 
 # YuCrew
 
+[Tiếng Việt](README.vi.md)
+
 **Run Claude Code and Codex as a small software team on your own machine.**
 
 _Describe a change, approve the plan, and get back a draft pull request that has been tested, scanned and reviewed._
@@ -41,6 +43,9 @@ _Screenshots use the sample data of the simulated mode._
 - **Ask Manager**: ask about your projects in plain language. Answers link to their sources, and it can only read.
 - **Cost**: tokens per project, day and step, with daily limits you set.
 - **System page**: the state, logs and disk use of the services in this installation.
+- **Code map**: see how to [enable it and understand impact checks](docs/operations/code-map.md).
+
+Hướng dẫn K32 bằng tiếng Việt: [thiết kế hệ thống, rà và duyệt, stack ngoài Library, ghi hiện trạng repo, sơ đồ và trần 10 skill](docs/operations/system-design.md). Hướng dẫn nêu giới hạn triển khai sơ đồ và phần chưa xác minh với model thật.
 
 |                    Approvals                     |                   Skills                   |
 | :----------------------------------------------: | :----------------------------------------: |

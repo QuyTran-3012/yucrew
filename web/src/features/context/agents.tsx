@@ -1,4 +1,5 @@
 "use client";
+import { AgentVersionNotice } from "@/components/agent-version-notice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -156,6 +157,7 @@ export function Agents() {
         </DialogContent>
       </Dialog>
       <PageHeader title="Agent Registry" description={m.description} />
+      <AgentVersionNotice state={data?.agentVersionState} />
       {error ? (
         <div role="alert" className="space-y-2">
           <p>{error === "context_config_unavailable" ? screenText[locale].error : m.error}</p>

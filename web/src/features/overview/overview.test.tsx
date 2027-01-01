@@ -253,3 +253,34 @@ it("shows the newest manager decisions even when input is unordered", async () =
   expect(await screen.findByText("decision_0")).toBeInTheDocument();
   expect(screen.queryByText("decision_5")).not.toBeInTheDocument();
 });
+
+it("shows an unavailable agent version on Overview", async () => {
+  const { createHarness } = await import("@/lib/fixture/test-harness");
+  const h = createHarness({ agentVersionState: "snapshot_incompatible" });
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <Overview />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(
+    await screen.findByText(
+      "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+    ),
+  ).toBeVisible();
+});
+
+it("does not show the version notice when the version is usable", async () => {
+  const { createHarness } = await import("@/lib/fixture/test-harness");
+  const h = createHarness();
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <Overview />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  await screen.findByRole("heading", { name: "Approval queue" });
+  expect(screen.queryByText(/active agent version cannot run/)).not.toBeInTheDocument();
+});

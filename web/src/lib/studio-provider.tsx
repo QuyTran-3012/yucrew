@@ -47,6 +47,7 @@ function storedChoice(): string | null {
 function scenarioFromUrl(): Scenario | undefined {
   const value = new URLSearchParams(window.location.search).get("scenario");
   switch (value) {
+    case "outside-stack":
     case "loading":
     case "empty":
     case "error":

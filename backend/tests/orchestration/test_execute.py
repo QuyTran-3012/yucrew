@@ -8,7 +8,7 @@ from aegisflow.execution.fake_adapter import FakeAdapter
 from aegisflow.orchestration.execute import run_stage
 from aegisflow.orchestration.outputs import file_name
 from aegisflow.orchestration.policy import EnginePolicy
-from tests.orchestration.conftest import REGISTRY
+from tests.orchestration.conftest import REGISTRY, expanded_stage
 
 
 @pytest.mark.parametrize("manager_enabled", [False, True])
@@ -844,9 +844,7 @@ def test_replanner_receives_the_rejected_plan_version(engine, task_run_seed, tmp
         conn.execute(update(t.approval).where(t.approval.c.request_id == request).values(decision="rejected"))
         plan = dict(conn.execute(select(t.plan).where(t.plan.c.request_id == request)).one()._mapping)
         conn.execute(insert(t.plan).values(plan | {"version": 2, "payload": {"newer": True}}))
-        stage = next(
-            s for s in REGISTRY.workflows["feature"].planning if REGISTRY.stages[s].role == "planner"
-        )
+        stage, step_index = expanded_stage("planner")
         run = uuid4().hex
         conn.execute(
             insert(t.stage_run).values(
@@ -857,7 +855,7 @@ def test_replanner_receives_the_rejected_plan_version(engine, task_run_seed, tmp
                 scope="request",
                 revision=1,
                 status="queued",
-                step_index=REGISTRY.workflows["feature"].planning.index(stage),
+                step_index=step_index,
             )
         )
         conn.execute(
@@ -1082,7 +1080,10 @@ def test_independent_repair_reuses_clean_checkpoints(
     repo = tmp_path / "repo"
     repo.mkdir()
     run_git(repo, "init", "--bare", "--quiet")
-    tree = run_git(repo, "mktree", input=b"").decode().strip()
+    blob = (
+        run_git(repo, "hash-object", "-w", "--stdin", input=b"def app():\n    return True\n").decode().strip()
+    )
+    tree = run_git(repo, "mktree", input=f"100644 blob {blob}\tapp.py\n".encode()).decode().strip()
     env = {
         f"GIT_{role}_{key}": value
         for role in ("AUTHOR", "COMMITTER")
@@ -1550,3 +1551,79 @@ def test_final_verify_routes_to_owner_and_gives_report(
     assert len(repairs) == 1 and repairs[0][0] == "TASK-001"
     assert b"README.md::test_bad" in repairs[0][1]["verify"].content
     assert b"expected 1, got 2" in repairs[0][1]["verify"].content
+
+
+@pytest.mark.parametrize("choice", [None, "auto"])
+def test_worker_intake_output_matches_request_generation(
+    engine, make_project, make_request, bind_repository, tmp_path, choice
+):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select, update
+
+    from aegisflow.db import tables as t
+    from aegisflow.orchestration.schedule import schedule_next
+
+    project = make_project("intake-facts")
+    binding = bind_repository(project)
+    with engine.connect() as conn:
+        base = conn.scalar(
+            select(t.repository_binding.c.remote_sha).where(t.repository_binding.c.id == binding)
+        )
+    request_id = make_request(project, base_sha=base)
+    with engine.begin() as conn:
+        conn.execute(update(t.request).where(t.request.c.id == request_id).values(design_choice=choice))
+        row = conn.execute(select(t.request).where(t.request.c.id == request_id).with_for_update()).one()
+        (context_run,) = schedule_next(conn, row, registry=REGISTRY, now=datetime.now(UTC))
+    store = BlobStore(tmp_path)
+
+    class AgentWithCorrection(FakeAdapter):
+        def run(self, stage_input, output_dir, stop):
+            result = super().run(stage_input, output_dir, stop)
+            facts_path = output_dir / file_name("intake_facts")
+            if facts_path.exists():
+                from aegisflow.context.outputs import OutputRejected
+                from aegisflow.runtime.submit import OutputBox
+
+                box = OutputBox(frozenset({"intake_facts"}))
+                with pytest.raises(OutputRejected) as error:
+                    box.submit("intake_facts", '{"changes_data":false}')
+                assert any(item.code == "required" for item in error.value.problems)
+                assert box.missing() == ("intake_facts",)
+                box.submit("intake_facts", facts_path.read_text())
+                assert not box.missing()
+            return result
+
+    adapter = AgentWithCorrection(REGISTRY)
+    assert (
+        run_stage(engine, store, adapter, REGISTRY, EnginePolicy(), project, context_run, "worker")
+        == "accepted"
+    )
+    with engine.connect() as conn:
+        intake_run = conn.scalar(
+            select(t.stage_run.c.id).where(
+                t.stage_run.c.request_id == request_id, t.stage_run.c.stage_id == "intake"
+            )
+        )
+    assert intake_run is not None
+    assert (
+        run_stage(engine, store, adapter, REGISTRY, EnginePolicy(), project, intake_run, "worker")
+        == "accepted"
+    )
+    with engine.connect() as conn:
+        names = set(conn.scalars(select(t.artifact.c.kind).where(t.artifact.c.stage_run_id == intake_run)))
+        facts = conn.scalar(
+            select(t.artifact.c.content).where(
+                t.artifact.c.stage_run_id == intake_run, t.artifact.c.kind == "intake_facts"
+            )
+        )
+    assert names == (
+        {"requirements", "acceptance", "intake_facts"} if choice else {"requirements", "acceptance"}
+    )
+    if choice:
+        assert facts == {
+            "changes_data": False,
+            "changes_api": False,
+            "large": False,
+            "reason": "Simulated request",
+        }

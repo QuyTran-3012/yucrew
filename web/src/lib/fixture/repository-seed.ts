@@ -1,7 +1,12 @@
+import { codeGraphSamples } from "./code-graph-samples";
 import type { RepositoryState } from "./repository-state";
 import { repositoryEtag, profilePermissions } from "./repository-state";
 export function repositorySeed(): RepositoryState {
   return {
+    currentStatePaths: {
+      "repository-1": ["src/notes.ts", "src/button.tsx", "src/legacy-button.tsx"],
+      "repository-2": ["README.md"],
+    },
     repositories: ["fixture-workspace", "fixture-sandbox"].map((projectId, i) => ({
       data: {
         repository_id: `repository-${i + 1}`,
@@ -23,7 +28,8 @@ export function repositorySeed(): RepositoryState {
       etag: repositoryEtag(`repository-${i + 1}`, 1),
       clonePath: i ? null : "/worker/clones/example/notes",
       contextStale: false,
-      graphifyStale: null,
+      canWrite: true,
+      codeMap: { ...(i ? codeGraphSamples.none : codeGraphSamples.current) },
       activeRequestKeys: [],
     })),
     operations: [],

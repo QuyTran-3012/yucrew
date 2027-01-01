@@ -1,0 +1,25 @@
+# Bản đồ mã và kiểm tra ảnh hưởng
+
+Ở trang kho, bật **Dùng bản đồ mã** để tạo bản đồ. Chọn **Dựng lại** để yêu cầu tạo lại. Bạn có thể tắt bản đồ cho từng kho. Việc này không sửa mã trong kho.
+
+Trạng thái **Đã tắt** nghĩa là kho không dùng bản đồ. **Chưa dựng** nghĩa là chưa có bản đồ. **Đang chờ** nghĩa là bản đồ đang đợi đến lượt. **Đang dựng** nghĩa là hệ thống đang tạo bản đồ. **Mới nhất** nghĩa là bản đồ đã sẵn sàng cho bản mã hiện tại. **Cũ hơn nhánh chính** nghĩa là bản đồ chưa theo kịp bản mã mới. **Dựng thất bại** nghĩa là không tạo được; hãy xem lỗi và thử dựng lại.
+
+Trong cài đặt hệ thống, **Đưa bản đồ vào prompt** quyết định có đưa bản đồ cho agent hay không. Mặc định là tắt. **Giới hạn token của bản đồ** (`code_map_prompt_tokens`) mặc định là 1.500 token mỗi stage, có thể chọn từ 1 đến 1.500. Công cụ `code_map` cần bản đồ sẵn sàng đúng phiên bản và CLI đã được chứng nhận. Kho dưới 30 file mã không đưa bản đồ vào prompt. Xem [cách chứng nhận CLI](first-run.md).
+
+Verify kiểm tra ảnh hưởng ngay cả khi không có bản đồ. Để tắt hoặc bật kiểm tra này, đặt `YUCREW_IMPACT_CHECK=false` hoặc `YUCREW_IMPACT_CHECK=true` trong môi trường worker, rồi khởi động lại worker. Tắt đưa bản đồ vào prompt không tắt kiểm tra ảnh hưởng.
+
+Trong kết quả ảnh hưởng, **Đã kiểm các nơi xác nhận** nghĩa là các nơi tìm thấy đã được kiểm. **Còn nơi cần sửa** nghĩa là còn nơi chưa phù hợp. **Đã trả lại cho agent** nghĩa là hệ thống đã yêu cầu agent sửa. **Có thể có dùng · chưa xác nhận** là một nơi cần xem thêm. **Chưa kiểm đầy đủ** nghĩa là thiếu chứng cứ cho ít nhất một phần kiểm tra. Khi hết thời gian hoặc có quá nhiều quan hệ cần dò, danh sách vòng chỉ gồm những vòng đã tìm được. Kết quả này không xác nhận thay đổi an toàn. Hãy đọc kết quả verify và chạy bộ test đầy đủ. Nếu dựng bản đồ lỗi, yêu cầu vẫn tiếp tục với các kiểm tra thông thường.
+
+Bản đồ nằm ngoài kho và không có trong backup. Khi khôi phục, hệ thống dựng lại bản đồ cho các kho đang bật. Bản đồ cũ được dọn theo chính sách lưu trữ. Xem [backup và retention](first-run.md#7-backup-restore-và-retention).
+
+## Đo đối chứng
+
+Người điều phối chạy `UV_CACHE_DIR=.uv-cache uv run --project backend python scripts/measure-code-map.py --runs 3 --expect-per-run N --max-tokens M --out DIR`; thêm `--dry-run` để dùng CLI giả, không dùng tài khoản thật. `--help` ghi lệnh chính xác cho ứng dụng đã cài và các mount cần thiết. Cần image Graphify có sẵn trong `YUCREW_GRAPH_IMAGE` và database scratch `aegisflow_test` trong `YUCREW_TEST_DATABASE_URL`, có quyền tạo schema. Mỗi lượt dùng schema riêng rồi xóa, bản sao riêng của revision đã ghim và plan một task duyệt thủ công; cả hai nhánh đều bật kiểm ảnh hưởng. Hai đề đổi chữ ký có nhiều nơi gọi và đổi trường API có trang đọc; test kín chỉ được chép vào bản sao khác sau khi worker dừng. CLI giả kiểm đường chạy, không chứng minh tiết kiệm token của model thật. Lệnh in dự toán trước khi gửi, từ chối vượt trần và dừng trước lượt tiếp theo khi thiếu hạn mức; lượt bị ngắt tính thất bại. Đọc `report.json` và `report.md`: chỉ kết luận **đạt** khi khoảng tổng token tách nhau theo chiều giảm và verify/test kín không kém; thiếu dữ liệu hoặc khoảng giao nhau là **chưa chứng minh**. Không bật mặc định chỉ dựa vào dry run.
+
+Bài đo dùng truy vấn bản đồ mặc định của sản phẩm. Chốt trước CLI yêu cầu nhánh bật thật sự có token bản đồ trong manifest; nếu thiếu, báo `measurement_map_prompt_missing` và dừng. Kết luận so từng task, chỉ đạt khi cả hai task giảm token không giao khoảng và chất lượng không giảm.
+
+Với ứng dụng đã cài không có lịch sử Git, thêm `--source-repository /source` và gắn kho nguồn chứa commit `0f36201198d0bf012b7db856d3a626ea7dadf3c1` vào `/source` ở chế độ chỉ đọc. Ví dụ: `/opt/aegisflow/backend/.venv/bin/python /opt/aegisflow/scripts/measure-code-map.py --source-repository /source --runs 3 --expect-per-run N --max-tokens M --out /var/lib/aegisflow/measurement`. Nếu không chỉ định, công cụ dùng thư mục mã ứng dụng. Công cụ kiểm revision trước khi tạo đầu ra hoặc gọi model; không đọc được thì in `measurement_source_revision_unavailable` và thoát với mã 2, không in lỗi Git chứa đường dẫn.
+
+Thư mục tạm riêng của lượt đo nằm dưới `/tmp`, không phụ thuộc độ dài `TMPDIR`; các thư mục tạm của stage cũng dùng gốc này và cấu hình cũ được khôi phục sau lượt đo. Trong container, `/tmp` phải dùng được cho bind mount Docker ở cùng đường dẫn trên host. Đường dẫn socket dự kiến quá dài thì dừng với `measurement_temporary_path_unsafe` trước khi gọi model, kể cả khi thư mục dữ liệu thật quá dài.
+
+Mỗi lượt đo dùng install id riêng và nhãn `aegisflow.measurement` ngẫu nhiên cho container, volume và network do nó tạo. Cleanup chỉ chọn đồng thời đúng install id và nhãn lượt đo; không quét toàn bộ tài nguyên của bản cài đang chạy. Nhãn lượt đo đã tồn tại hoặc không kiểm được quyền sở hữu Docker thì dừng với `measurement_cleanup_unsafe` trước khi dùng token. Khi lượt đo gặp exception, công cụ in loại lỗi và thông điệp đã qua bộ che secret, bỏ đường dẫn và giới hạn độ dài; không in traceback hay nội dung CLI.

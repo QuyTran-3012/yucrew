@@ -1,7 +1,6 @@
 """Điều phối công việc tài khoản ngoài luồng stage."""
 
 import logging
-import os
 from pathlib import Path
 from threading import Event
 from time import monotonic
@@ -27,9 +26,17 @@ log = logging.getLogger(__name__)
 
 class AccountCycle:
     def __init__(
-        self, engine: Engine, data_dir: Path, docker=None, binaries=None, stop=None, model_defaults=()
+        self,
+        engine: Engine,
+        data_dir: Path,
+        docker=None,
+        binaries=None,
+        stop=None,
+        model_defaults=(),
+        github_mode="simulated",
     ):
         self.model_defaults = model_defaults
+        self.github_mode = github_mode
         self.docker, self.binaries, self.stop = docker, binaries, stop or Event()
         self.next_sweep = 0.0
         self.engine = engine
@@ -103,7 +110,7 @@ class AccountCycle:
                 self.data_dir,
                 self.box,
                 self.worker,
-                mode=os.environ.get("YUCREW_GITHUB", "simulated"),
+                mode=self.github_mode,
             ):
                 return True
         except Exception:

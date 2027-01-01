@@ -7,15 +7,49 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
 import yaml
-from pydantic import Field, ValidationError, model_validator
+from pydantic import Field, ValidationError, model_serializer, model_validator
 from yaml.events import AliasEvent
 from yaml.nodes import MappingNode, Node
 
+from aegisflow.contracts.artifacts import DesignScope, IntakeFacts
 from aegisflow.contracts.base import Contract, Flag, FrozenMap, Id, Revision, Sha256, canonical_json
 from aegisflow.contracts.entities import Scope
 from aegisflow.orchestration.route_rules import RouteRules, load_rules
 
-type Condition = Literal["request.touches_ui", "request.touches_backend", "request.needs_design"]
+type Condition = Literal[
+    "request.touches_ui",
+    "request.touches_backend",
+    "request.needs_design",
+    "request.needs_system_design",
+    "request.needs_design_review",
+]
+type DesignChoice = Literal["auto", "always", "skip"]
+
+
+def has_system_design(registry: "Registry", workflow: str, choice: DesignChoice | None) -> bool:
+    """Whether this pinned workflow has the conditional system design step."""
+    if choice is None:
+        return False
+    definition = registry.workflows.get(workflow)
+    return bool(
+        definition
+        and any(
+            definition.planning_when.get(stage_id) == "request.needs_system_design"
+            for stage_id in definition.planning
+        )
+    )
+
+
+def decide_scope(facts: IntakeFacts, *, choice: DesignChoice, has_code: bool) -> DesignScope:
+    if not has_code:
+        return "full"
+    if choice == "skip":
+        return "none"
+    if choice == "always" or facts.changes_data or facts.changes_api or facts.large:
+        return "delta"
+    return "none"
+
+
 type WriteMode = Literal["read_only", "isolated_copy", "worker_git"]
 # Output model viết ở mọi workflow; chỉ workflow `generated` mới để worker dựng từ template.
 _AUTHORED = frozenset({"plan", "plan_md", "requirements", "acceptance", "diff", "handoff"})
@@ -58,6 +92,16 @@ class RequestFlags(Contract):
     touches_ui: Flag
     touches_backend: Flag
     has_approved_baseline: Flag
+    design_choice: DesignChoice | None = None
+    design: DesignScope | None = None
+    design_large: Flag | None = None
+
+    @model_serializer(mode="wrap")
+    def omit_unknown_design_size(self, handler):
+        values = handler(self)
+        if self.design_large is None:
+            values.pop("design_large", None)
+        return values
 
 
 class Budget(Contract):
@@ -158,6 +202,7 @@ class RequestSource(Contract):
 class WorkflowDef(Contract):
     name: Id
     planning: tuple[Id, ...]
+    planning_when: FrozenMap[Id, Condition] = Field(default_factory=dict, validate_default=True)
     after_plan: tuple[Id, ...] = ()
     design: DesignGroup
     per_task: tuple[Id, ...]
@@ -222,11 +267,17 @@ class Registry(Contract):
             raise RegistryError("unknown_workflow", "workflows")
         return self.workflows[workflow]
 
-    def condition(self, when: Condition, workflow: str, flags: RequestFlags) -> bool:
+    def condition(self, when: Condition, workflow: str, flags: RequestFlags) -> bool | None:
         conditions = {
             "request.touches_ui": flags.touches_ui,
             "request.touches_backend": flags.touches_backend,
             "request.needs_design": self.needs_design(workflow, flags),
+            "request.needs_system_design": None if flags.design is None else flags.design != "none",
+            "request.needs_design_review": (
+                None
+                if flags.design is None
+                else flags.design == "full" or (flags.design == "delta" and flags.design_large is True)
+            ),
         }
         return conditions[when]
 
@@ -248,9 +299,16 @@ class Registry(Contract):
                 if scope is not None and scope != self.stages[stage_id].scope and stage_id != "verify":
                     raise RegistryError("invalid_scope", path)
                 condition = group_condition
+                if group_index == 0:
+                    condition = definition.planning_when.get(stage_id)
                 if group_index == len(groups) - 1:
                     condition = definition.final.when.get(stage_id)
-                skipped = condition is not None and not self.condition(condition, workflow, flags)
+                if (
+                    condition in ("request.needs_system_design", "request.needs_design_review")
+                    and flags.design_choice is None
+                ):
+                    continue
+                skipped = condition is not None and self.condition(condition, workflow, flags) is False
                 reason = None
                 if skipped:
                     reason = f"condition false: {condition}"
@@ -294,7 +352,13 @@ class Registry(Contract):
         def step(stage: ResolvedStage, key: str | None = None, scope: Scope | None = None) -> Step:
             return Step(**stage.model_dump() | {"task_key": key, "scope": scope or stage.scope})
 
-        steps = [step(stage) for stage in take(len(definition.planning))]
+        planning_count = sum(
+            definition.planning_when.get(stage_id)
+            not in ("request.needs_system_design", "request.needs_design_review")
+            or flags.design_choice is not None
+            for stage_id in definition.planning
+        )
+        steps = [step(stage) for stage in take(planning_count)]
         for stage in take(len(definition.after_plan)):
             if stage.scope == Scope.TASK:
                 steps += [step(stage, key) for key in keys]
@@ -438,16 +502,26 @@ def _validate_workflow(registry: Registry, workflow: WorkflowDef) -> None:
         raise RegistryError("unknown_stage", path)
     if any(stage_id not in workflow.final.stages for stage_id in workflow.final.when):
         raise RegistryError("unknown_stage", path)
+    if any(stage_id not in workflow.planning for stage_id in workflow.planning_when):
+        raise RegistryError("unknown_stage", path)
     if len({source.name for source in workflow.request_sources}) != len(workflow.request_sources):
         raise RegistryError("invalid_contract", path)
     for stage_id in stage_ids:
         stage = registry.stages[stage_id]
         authored = {output.name for output in workflow_outputs(stage, workflow.name)} & _AUTHORED
-        if authored and (stage.kind == "deterministic") != workflow.generated:
+        intake_exception = (
+            workflow.name == "scaffold-design"
+            and stage_id == "intake"
+            and stage.kind == "llm"
+            and authored <= {"requirements", "acceptance"}
+        )
+        if authored and not intake_exception and (stage.kind == "deterministic") != workflow.generated:
             raise RegistryError("invalid_contract", path)
     branches: list[tuple[RequestFlags, tuple[ResolvedStage, ...]]] = []
     for ui, backend, baseline in product((False, True), repeat=3):
-        flags = RequestFlags(touches_ui=ui, touches_backend=backend, has_approved_baseline=baseline)
+        flags = RequestFlags(
+            touches_ui=ui, touches_backend=backend, has_approved_baseline=baseline, design_choice="auto"
+        )
         if workflow.name == "ui-feature" and not ui:
             continue
         run = registry.resolve(workflow.name, flags)
@@ -500,6 +574,9 @@ def load_registry(root: Path) -> Registry:
             )
         ),
     )
+    optional_workflow = "workflows/scaffold-design.yaml"
+    if (root / optional_workflow).exists():
+        paths += (optional_workflow,)
     parsed = {path: read_yaml(root, path) for path in paths}
     try:
         stages = _StageFile.model_validate(parsed[paths[0]]).stages

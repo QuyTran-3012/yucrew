@@ -11,6 +11,7 @@ from aegisflow.contracts.repositories import RepositoryPermissions
 from aegisflow.db.tables import repository_binding as binding
 from aegisflow.db.tables import repository_operation as operation
 from aegisflow.events import append_event
+from aegisflow.orchestration.code_graph import queue
 
 
 class GitResult(Contract):
@@ -124,12 +125,18 @@ def complete_operation(
                 if not simulated and result.remote_sha is not None:
                     values["remote_fetched_at"] = now
                 if op.action == "sync":
-                    values.update(
-                        context_stale=True, graphify_stale=True if row.graphify_stale is not None else None
-                    )
+                    values.update(context_stale=True)
     failed = error is not None
     if values:
         change(conn, binding, row, **values)
+    if not failed and values.get("status") == "ready" and result.remote_sha is not None:
+        queue(
+            conn,
+            project_id,
+            repository_id,
+            result.remote_sha,
+            "base_moved" if op.action == "sync" else "connected",
+        )
     status = "failed" if failed else "succeeded"
     conn.execute(
         update(operation)

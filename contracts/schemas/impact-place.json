@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "action": {
+      "anyOf": [
+        {
+          "enum": [
+            "ask_owner",
+            "repair"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Action"
+    },
+    "line": {
+      "title": "Line",
+      "type": "integer"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "path": {
+      "title": "Path",
+      "type": "string"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "state": {
+      "enum": [
+        "fixed",
+        "checked",
+        "broken",
+        "unknown"
+      ],
+      "title": "State",
+      "type": "string"
+    }
+  },
+  "required": [
+    "path",
+    "line",
+    "name",
+    "state",
+    "reason"
+  ],
+  "title": "ImpactPlace",
+  "type": "object"
+}

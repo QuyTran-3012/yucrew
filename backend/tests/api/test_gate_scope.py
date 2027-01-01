@@ -31,13 +31,15 @@ def project(member_project, bind_repository):
 
 
 def profile(engine, cli, enabled=True):
+    from tests.runtime.conftest import supported_cli_version
+
     with engine.begin() as conn:
         conn.execute(delete(t.runtime_profile).where(t.runtime_profile.c.id == f"{cli}-linux"))
         conn.execute(
             insert(t.runtime_profile).values(
                 id=f"{cli}-linux",
                 cli=cli,
-                cli_version="1",
+                cli_version=supported_cli_version(cli),
                 os="linux",
                 backend="docker",
                 binary_sha256="a" * 64,

@@ -15,6 +15,7 @@ from pydantic import Field
 from sqlalchemy import Connection, Row, Table, exists, insert, select, update
 from starlette.responses import Response
 
+from aegisflow.api import outside_stacks
 from aegisflow.api.commands import (
     Blocked,
     CommandContext,
@@ -31,11 +32,19 @@ from aegisflow.api.security import require_project
 from aegisflow.api.sessions import Actor
 from aegisflow.api.transitions import next_request_status
 from aegisflow.context import agent_pins
-from aegisflow.contracts.base import Contract, Revision
+from aegisflow.contracts.artifacts import (
+    ArtifactError,
+    ContextPack,
+    Plan,
+    validate_decision_file,
+    validate_plan_design,
+)
+from aegisflow.contracts.base import Contract, Revision, digest_of
 from aegisflow.contracts.entities import GateKind, RequestStatus, StageRunStatus, TaskStatus
 from aegisflow.db.tables import (
     approval,
     artifact,
+    attempt,
     design_thread,
     external_operation,
     gate,
@@ -43,6 +52,7 @@ from aegisflow.db.tables import (
     pr_check,
     repository_binding,
     request,
+    reservation,
     stage_run,
     task,
 )
@@ -54,6 +64,7 @@ from aegisflow.delivery.merge_state import (
     open_merge,
 )
 from aegisflow.events import append_event, enqueue
+from aegisflow.manager.design_bundle import bundles, current_design
 from aegisflow.orchestration.cli_scope import enabled_clis, gate_scope
 from aegisflow.orchestration.registry import Registry, RegistryError, RequestFlags, Step
 from aegisflow.settings import Settings
@@ -71,6 +82,9 @@ class DecisionBody(Contract):
     digest: _Str
     decision: Literal["approve", "request_changes"]
     comment: _Str | None = None
+    revise: Literal["design", "plan"] | None = None
+    outsideStackChoice: Literal["continue", "change", "wait"] | None = None
+    stackReplacement: Annotated[str, Field(strict=True, min_length=1, max_length=600)] | None = None
 
 
 class ClosePrBody(Contract):
@@ -78,6 +92,10 @@ class ClosePrBody(Contract):
     revision: Revision
     digest: _Str
     reason: _Str
+
+
+class RecreateLibraryBody(Contract):
+    revision: Revision
 
 
 def missing() -> ApiError:
@@ -124,6 +142,8 @@ def record(
     details = {"actor": actor.kind, "at": at.isoformat()}
     if "request_id" in payload:
         details["requestId"] = payload["request_id"]
+    if "revise" in payload:
+        details["revise"] = payload["revise"]
     append_event(conn, project_id, type, details, actor_id=actor.id)
 
 
@@ -132,6 +152,9 @@ def request_flags(row: Row[Any]) -> RequestFlags:
         touches_ui=row.touches_ui,
         touches_backend=row.touches_backend,
         has_approved_baseline=row.has_approved_baseline,
+        design_choice=row.design_choice,
+        design=row.design_scope,
+        design_large=(bool(row.intake_facts.get("large")) if row.intake_facts is not None else None),
     )
 
 
@@ -429,6 +452,7 @@ def _requested_changes(
     comment: str,
     decided_now: str,
     now: datetime,
+    revise: Literal["design", "plan"] = "plan",
 ) -> dict[str, object]:
     """Đóng các cổng bị thay thế và trả các cột của request cần đổi."""
     workflow = registry.workflows[request_row.workflow]
@@ -438,8 +462,80 @@ def _requested_changes(
         planner = next(
             index
             for index, step in enumerate(steps)
-            if any(output.name == "plan" for output in registry.stages[step.stage_id].outputs)
+            if (
+                any(output.name == "system_design" for output in registry.stages[step.stage_id].outputs)
+                if revise == "design"
+                else any(output.name == "plan" for output in registry.stages[step.stage_id].outputs)
+            )
         )
+        from aegisflow.api.controls import _attempts
+
+        tasks = _lock_tasks(conn, request_row.project_id, request_row.id)
+        runs = conn.execute(
+            select(stage_run)
+            .where(
+                stage_run.c.project_id == request_row.project_id,
+                stage_run.c.request_id == request_row.id,
+                stage_run.c.step_index >= planner,
+                stage_run.c.status.in_(("queued", "running", "waiting_approval")),
+            )
+            .order_by(stage_run.c.id)
+            .with_for_update()
+        ).all()
+        for run in runs:
+            change(conn, stage_run, run, status=StageRunStatus.CANCELLED, reason="superseded")
+        attempts = _attempts(conn, request_row.project_id, request_row.id)
+        replaced = {run.id for run in runs}
+        ledger = set(
+            conn.scalars(
+                select(reservation.c.attempt_id).where(
+                    reservation.c.project_id == request_row.project_id,
+                    reservation.c.attempt_id.in_([item.id for item in attempts]),
+                )
+            )
+        )
+        affected = set()
+        for item in attempts:
+            if item.stage_run_id not in replaced or item.ended_at is not None:
+                continue
+            legacy = {}
+            if item.id not in ledger:
+                affected.add(item.task_id)
+                legacy = {"pending_tokens": item.reserved_tokens, "reserved_tokens": None}
+            change(conn, attempt, item, ended_at=now, outcome="cancelled", holds_write=False, **legacy)
+        if affected:
+            attempts = _attempts(conn, request_row.project_id, request_row.id)
+            for item in tasks:
+                if item.id not in affected:
+                    continue
+                own = [entry for entry in attempts if entry.task_id == item.id]
+                values = {}
+                for name in ("reserved_tokens", "pending_tokens"):
+                    held = [entry._mapping[name] for entry in own if entry._mapping[name] is not None]
+                    values[name] = sum(held) if held else None
+                values["reconciled"] = values["pending_tokens"] is None
+                change(conn, task, item, **values)
+        conn.execute(
+            update(stage_run)
+            .where(
+                stage_run.c.project_id == request_row.project_id,
+                stage_run.c.request_id == request_row.id,
+                stage_run.c.step_index >= planner,
+                stage_run.c.status.in_(("succeeded", "failed")),
+            )
+            .values(reason="superseded", revision=stage_run.c.revision + 1)
+        )
+        if revise == "design":
+            return step_values(steps, planner) | {
+                "design_feedback": comment,
+                "design_review_state": (
+                    "pending"
+                    if request_row.design_scope == "full"
+                    or (request_row.intake_facts or {}).get("large", False)
+                    else None
+                ),
+                "design_review_repaired_digest": None,
+            }
         return step_values(steps, planner)
     supersede_gates(conn, request_row, (kind,), decided_now, now)
     first = workflow.design.stages[0] if kind == GateKind.DESIGN else workflow.per_task[0]
@@ -480,7 +576,7 @@ def decide(
         return Blocked(("merge_in_progress",))
     if open_close(conn, project_id, request_id) is not None:
         return Blocked(("close_in_progress",))
-    if payload.gate == GateKind.PR and payload.decision == "request_changes":
+    if payload.gate in (GateKind.PR, GateKind.PLAN) and payload.decision == "request_changes":
         _lock_tasks(conn, project_id, request_id)  # task khóa trước cổng
     target = lock_row(
         conn,
@@ -515,6 +611,41 @@ def decide(
         return Stale(target.revision)
 
     kind = GateKind(target.kind)
+    stack_items = (
+        outside_stacks.for_requests(conn, (current,)).get(current.id, ()) if kind == GateKind.PLAN else ()
+    )
+    stack_choice = payload.outsideStackChoice
+    if stack_choice is not None:
+        latest_digest = conn.scalar(
+            select(plan.c.digest)
+            .where(plan.c.project_id == project_id, plan.c.request_id == request_id)
+            .order_by(plan.c.version.desc())
+            .limit(1)
+        )
+        if latest_digest != target.digest:
+            return Stale(target.revision)
+        if target.design_bundle is not None and target.design_bundle != bundles(
+            conn, ((project_id, request_id),)
+        ).get((project_id, request_id), {}):
+            return Blocked(("design_changed",))
+    if stack_choice is not None and (kind != GateKind.PLAN or not stack_items):
+        return Blocked(("not_applicable",))
+    if payload.decision == "approve" and stack_items and stack_choice is None:
+        return Blocked(("outside_stack_choice_required",))
+    if stack_choice == "wait" and not outside_stacks.can_import(settings):
+        return Blocked(("library_import_unavailable",))
+    if stack_choice == "change" and not (payload.stackReplacement and payload.stackReplacement.strip(BLANK)):
+        return Blocked(("stack_replacement_required",))
+    if payload.stackReplacement is not None and stack_choice != "change":
+        return Blocked(("not_applicable",))
+    if stack_choice == "change":
+        payload = payload.model_copy(
+            update={"decision": "request_changes", "revise": "design", "comment": payload.stackReplacement}
+        )
+    elif stack_choice == "wait":
+        payload = payload.model_copy(
+            update={"decision": "request_changes", "revise": "plan", "comment": "library_update_required"}
+        )
     approved = payload.decision == "approve"
     action = f"{'approve' if approved else 'change'}_{kind}"
     comment = payload.comment if payload.comment and payload.comment.strip(BLANK) else None
@@ -524,6 +655,22 @@ def decide(
         return Blocked(("invalid_comment",))
     if not approved and comment is None:
         return Blocked(("comment_required",))
+    if payload.revise is not None and (approved or kind != GateKind.PLAN):
+        return Blocked(("not_applicable",))
+    if (
+        not approved
+        and kind == GateKind.PLAN
+        and current.design_choice is not None
+        and current.design_scope in ("delta", "full")
+        and payload.revise is None
+    ):
+        return Blocked(("revise_required",))
+    if payload.revise == "design" and not any(
+        any(output.name == "system_design" for output in registry.stages[step.stage_id].outputs)
+        and not step.skipped
+        for step in request_steps(conn, registry, current)
+    ):
+        return Blocked(("not_applicable",))
     if approved and (reasons := approval_blockers(conn, current, target, settings)):
         return Blocked(reasons)
     try:
@@ -539,6 +686,10 @@ def decide(
 
     scope_fields: dict[str, Any] = {}
     if approved and kind == GateKind.PLAN:
+        if target.design_bundle is not None and target.design_bundle != bundles(
+            conn, ((project_id, request_id),)
+        ).get((project_id, request_id), {}):
+            return Blocked(("design_changed",))
         latest = conn.execute(
             select(plan)
             .where(plan.c.project_id == project_id, plan.c.request_id == request_id)
@@ -547,6 +698,59 @@ def decide(
         ).first()
         if latest is None:
             return Blocked(("plan_required",))
+        # A request without a design is approved as before: only a design binds the exact plan.
+        designed = bool(latest.payload.get("design_digest")) or (
+            current.design_choice is not None and current.design_scope in ("delta", "full")
+        )
+        if designed and (latest.version != target.target_revision or latest.digest != target.digest):
+            return Stale(target.revision)
+        if designed and target.design_bundle is not None:
+            try:
+                value = Plan.model_validate(latest.payload)
+                if value.digest != latest.digest or digest_of(value, {"digest"}) != value.digest:
+                    return Blocked(("plan_changed",))
+            except (ValueError, TypeError):
+                return Blocked(("plan_changed",))
+        if current.design_choice is not None and current.design_scope in ("delta", "full"):
+            bundle = target.design_bundle or {}
+            if not bundle.get("system_design") or latest.payload.get("design_digest") != bundle.get(
+                "system_design_content"
+            ):
+                return Blocked(("design_changed",))
+            if current.design_review_state == "pending" or (
+                current.design_review_state == "reviewed" and not bundle.get("system_design_review")
+            ):
+                return Blocked(("design_review_missing",))
+            if bundle.get("system_design_review") and bundle.get("review_design_digest") != bundle.get(
+                "system_design_content"
+            ):
+                return Blocked(("design_changed",))
+            design = current_design(conn, project_id, request_id)
+            context = conn.scalar(
+                select(artifact.c.content)
+                .join(
+                    stage_run,
+                    (stage_run.c.project_id == artifact.c.project_id)
+                    & (stage_run.c.id == artifact.c.stage_run_id),
+                )
+                .where(
+                    artifact.c.project_id == project_id,
+                    artifact.c.request_id == request_id,
+                    artifact.c.kind == "context_pack",
+                    stage_run.c.status == "succeeded",
+                    stage_run.c.reason.is_distinct_from("superseded"),
+                )
+                .order_by(artifact.c.created_at.desc(), artifact.c.revision.desc(), artifact.c.id.desc())
+                .limit(1)
+            )
+            if design is None or context is None:
+                return Blocked(("design_facts_missing",))
+            try:
+                accepted = Plan.model_validate(latest.payload)
+                validate_plan_design(accepted, design)
+                validate_decision_file(accepted, design, ContextPack.model_validate(context).tree)
+            except (ArtifactError, ValueError, TypeError):
+                return Blocked(("plan_design_invalid",))
         scope = gate_scope(
             conn, registry, latest, enabled_clis(conn, lock=True), config_version=agent_version
         )
@@ -566,6 +770,7 @@ def decide(
             target_id=request_id,
             revision=target.target_revision,
             digest=target.digest,
+            design_bundle=target.design_bundle if kind == GateKind.PLAN else None,
             decision="approved" if approved else "rejected",
             actor_id=actor.id,
             comment=comment,
@@ -586,9 +791,26 @@ def decide(
         steps = request_steps(conn, registry, current)
         at = next(i for i, s in enumerate(steps) if s.stage_id == run.stage_id and s.task_key is None)
         values = step_values(steps, at + 1)
+    elif stack_choice == "wait":
+        values = {}
     else:
         assert comment is not None
-        values = _requested_changes(conn, registry, current, kind, comment, target.gate_run_id, now)
+        values = _requested_changes(
+            conn, registry, current, kind, comment, target.gate_run_id, now, payload.revise or "plan"
+        )
+    if stack_choice == "wait":
+        from aegisflow.api.controls import _cancel_remaining
+
+        _cancel_remaining(conn, current, now, closed_reason="library_update_required")
+        status = RequestStatus.CANCELLED
+        values = {"current_stage_id": None, "blocked_reason": "library_update_required"}
+    if stack_choice is not None:
+        values["outside_stack_choice"] = {
+            "digest": target.digest,
+            "choice": stack_choice,
+            "replacement": payload.stackReplacement,
+            "stacks": [item.model_dump(mode="json") for item in stack_items],
+        }
     change(conn, request, current, status=status, updated_at=now, **values)
     record(
         conn,
@@ -597,7 +819,8 @@ def decide(
         "decide",
         "request.advance",
         target.gate_run_id,
-        {"request_id": request_id, "gate_run_id": target.gate_run_id, "gate": kind},
+        {"request_id": request_id, "gate_run_id": target.gate_run_id, "gate": kind}
+        | ({"revise": payload.revise or "plan"} if not approved and kind == GateKind.PLAN else {}),
         now,
     )
     return Recorded({"decisionId": decision_id})
@@ -696,6 +919,90 @@ def _close_pr(
 
 
 router = APIRouter()
+
+
+@router.post("/api/v1/projects/{project_id}/requests/{request_id}/recreate-library")
+def recreate_library(
+    request_id: str,
+    body: RecreateLibraryBody,
+    http: Request,
+    ctx: Annotated[CommandContext, Depends(command_context)],
+) -> Response:
+    from aegisflow.api.requests import NewRequest, insert_request
+    from aegisflow.context import agent_versions
+
+    with ctx.engine.connect() as conn:
+        require_project(ctx.actor, ctx.project_id, conn)
+    bundle = http.app.state.agent_bundle
+    prepared = agent_pins.prepare(ctx.engine, bundle)
+
+    def handle(conn: Connection) -> Outcome:
+        if ctx.actor.kind != "owner":
+            raise ApiError(403, "owner_required", "Only the owner can do this")
+        current = lock_row(conn, request, ctx.project_id, id=request_id)
+        if failure := check_version(
+            current.id, current.revision, if_match=ctx.if_match, seen_revision=body.revision
+        ):
+            return failure
+        if not outside_stacks.can_import(http.app.state.settings):
+            return Blocked(("library_import_unavailable",))
+        choice = current.outside_stack_choice or {}
+        if current.status != "cancelled" or choice.get("choice") != "wait":
+            return Blocked(("not_applicable",))
+        latest_digest = conn.scalar(
+            select(plan.c.digest)
+            .where(plan.c.project_id == ctx.project_id, plan.c.request_id == request_id)
+            .order_by(plan.c.version.desc())
+            .limit(1)
+        )
+        if latest_digest is None or outside_stacks.active_choice(current, latest_digest) is None:
+            return Blocked(("not_applicable",))
+        old = agent_versions.cached(current.agent_version) if current.agent_version else None
+        if old is None and current.agent_version:
+            from aegisflow.db.tables import agent_snapshot
+
+            old = agent_versions.load(
+                conn.execute(
+                    select(agent_snapshot).where(agent_snapshot.c.version == current.agent_version)
+                ).first()
+            )
+        if (
+            prepared is None
+            or prepared.library_policy is None
+            or (
+                old is not None
+                and old.library_policy is not None
+                and old.library_policy.library_digest == prepared.library_policy.library_digest
+            )
+        ):
+            return Blocked(("new_library_required",))
+        if choice.get("recreated_key") is not None:
+            return Blocked(("not_applicable",))
+        result = insert_request(
+            ctx,
+            prepared.registry,
+            NewRequest(
+                title=current.title,
+                description=current.description,
+                workflow=current.workflow,
+                touchesUi=current.touches_ui,
+                touchesBackend=current.touches_backend,
+                hasApprovedBaseline=current.has_approved_baseline,
+                designChoice="always",
+            ),
+            conn,
+            bundle=bundle,
+            prepared=prepared,
+            generated=prepared.registry.workflows[current.workflow].generated,
+            data_dir=http.app.state.settings.data_dir,
+        )
+        if isinstance(result, Recorded):
+            change(
+                conn, request, current, outside_stack_choice=choice | {"recreated_key": result.value["key"]}
+            )
+        return result
+
+    return run_command(ctx, "recreate-library", f"requests/{request_id}/recreate-library", body, handle)
 
 
 @router.post("/api/v1/projects/{project_id}/requests/{request_id}/approvals")

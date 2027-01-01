@@ -2,6 +2,11 @@
 
 Cài bằng một lệnh, không cần Python/Node trên host: xem [cài bằng Docker](docker-install.md). Phần dưới dành cho cách cài systemd.
 
+Với bản Docker, dùng `./yucrew certify claude` hoặc `./yucrew certify codex`;
+image kiểm chứng được dựng cùng lúc cài/cập nhật và chạy bởi dịch vụ `ops` theo
+cấu hình worker. Phần chứng nhận systemd bên dưới vẫn dùng trực tiếp lệnh
+Python trên máy.
+
 Xem thêm [hướng dẫn chi phí và hạn mức](cost-and-limits.md) và [CLI và tài khoản](accounts.md)
 để hiểu nguồn hạn mức, lịch sử thay đổi, credential, model và quota.
 
@@ -11,8 +16,16 @@ khác đi. Không dán mật khẩu hoặc khóa vào terminal.
 
 YuCrew chỉ bind trên loopback: API `127.0.0.1:8100`, web `127.0.0.1:3100`,
 console `https://console.yucrew.localhost:8443` và PostgreSQL
-`127.0.0.1:5435`. Stage vẫn dùng adapter mô phỏng trong phiên bản này. Runtime
-CLI đã có nhưng chưa được stage gọi tự động.
+`127.0.0.1:5435`. Mặc định stage chạy mô phỏng; có thể chuyển sang CLI đã
+chứng nhận sau khi cấu hình tài khoản.
+
+Các biến chế độ chạy trong `api.env` và `worker.env` là giá trị mặc định lúc
+khởi tạo dịch vụ. Sau đó, đổi Thực thi, GitHub, Merge, Bootstrap và Dependencies
+trong Cài đặt trên trang: API đọc giá trị mới ở request kế tiếp, worker nhận
+revision mới và tự khởi động lại sau khi stage đang chạy kết thúc. Worker
+systemd dùng `Restart=always` để khởi chạy lại sau khi thoát mã 0. Preview cũng
+được cài như dịch vụ thường trực và không nhận việc khi đang mô phỏng.
+Sau khi cập nhật unit trên máy đã cài, chạy `systemctl daemon-reload` một lần.
 
 ## 1. Chuẩn bị
 
@@ -291,8 +304,10 @@ docker pull ghcr.io/astral-sh/uv:0.6.5-python3.12-bookworm-slim@sha256:cfb37d07d
 systemctl restart aegisflow-worker.service
 ```
 
-Phiên bản hỗ trợ: `2.1.319` và `2.1.332`. Bản khác không chạy được cho tới khi
-YuCrew hỗ trợ cách đọc số token của bản đó. Hai image chạy được dựng tự động từ
+Phiên bản và format usage được hỗ trợ nằm trong
+`backend/aegisflow/usage/cli_versions.json`. Bản không có trong danh sách không
+được bật và không bị tính thành 0 token. Xem [quy trình thêm phiên bản CLI mới](new-cli-version.md).
+Hai image chạy được dựng tự động từ
 image nền ở lần đầu, không cần mạng.
 
 ### Chứng nhận
@@ -306,7 +321,7 @@ install -d -o aegisflow-worker -g aegisflow -m 0700 /var/lib/aegisflow/certifica
 cat /var/lib/aegisflow/certification/report.md
 ```
 
-Dòng trạng thái phải là `certified` và đủ mười dòng "Đạt". Khi đó mới nhập báo cáo:
+Dòng trạng thái phải là `certified` và mọi dòng kiểm tra đều "Đạt". Khi đó mới nhập báo cáo:
 
 ```bash
 admin runtime-certify --report /var/lib/aegisflow/certification/report.json
@@ -321,6 +336,11 @@ nhận; `--accept-terms` ghi lại rằng bạn đã đọc.
 ```bash
 admin runtime-enable --profile claude-linux --accept-terms
 ```
+
+Để agent dùng công cụ `code_map`, chạy lại bộ chứng nhận bằng binary Claude đang dùng,
+nhập báo cáo mới và bật lại profile bằng hai lệnh trên. Báo cáo mới phải có mục
+`code-map-tool` đạt; báo cáo cũ vẫn dùng được cho lượt không có công cụ này.
+Sau khi chứng nhận, công cụ chỉ hiện khi `code_map_prompt` bật và bản đồ đúng commit sẵn sàng.
 
 Thêm tài khoản trên màn **Workspace → CLI và tài khoản**. Sau khi nâng cấp, mỗi tài
 khoản hiện có cần được Check một lần: chỉ model đã Check và khả dụng mới được chọn;
@@ -459,8 +479,9 @@ YUCREW_GITHUB=real
 YUCREW_MERGE=on
 ```
 
-Khởi động lại API và worker sau khi sửa. Muốn tắt, đặt `YUCREW_MERGE=off` ở cả
-hai file rồi khởi động lại.
+Với bản systemd, đây là cấu hình khởi đầu. Sau khi dịch vụ đã chạy, đổi GitHub và
+Merge trong Cài đặt trên trang; API áp dụng ngay, worker tự khởi động lại sau khi
+stage đang chạy xong. Muốn tắt, đặt Merge thành tắt trong Cài đặt.
 
 Trên GitHub, bảo vệ nhánh đích phải có các điều kiện sau:
 
@@ -568,6 +589,14 @@ chứng nhận cũ không đủ.
   nhưng phiên bản này chưa có bước nào mở bản xem thử.
 
 ## 7. Backup, restore và retention
+
+Dữ liệu bản đồ mã không nằm trong backup. Sau khi khôi phục, bản đồ của repository
+đang bật trở lại hàng chờ để worker dựng lại; repository tắt chỉ xếp lại khi bật.
+Retention giữ bản đồ của base hiện tại, ba commit gần nhất đã thấy trên nhánh
+chính và các commit thuộc yêu cầu chưa kết thúc. Bản đồ khác được dọn cùng hàng
+trạng thái; hàng đang chờ hoặc đang dựng được giữ để worker xử lý. Lượt dọn bỏ
+qua khi có bản đồ đang được dựng hoặc tra cứu. Khi lưu
+trữ hoặc xóa repository, worker dọn các tệp còn lại sau khi chúng hết được dùng.
 
 Backup bỏ dữ liệu hộp nhận, bản nháp, phiên đăng nhập và ý định Save; sau restore,
 mọi tài khoản chưa thu hồi phải đăng nhập hoặc nhập key và Check lại trên máy này.

@@ -28,6 +28,9 @@ def capture(monkeypatch, tmp_path, values, version="a" * 64):
     monkeypatch.setattr(
         worker, "make_engine", lambda url: SimpleNamespace(begin=lambda: nullcontext(object()))
     )
+    monkeypatch.setattr(worker, "resolve_effective_settings", lambda _conn, settings: settings)
+    monkeypatch.setattr(worker, "run_revision", lambda _conn: 0)
+    monkeypatch.setattr(worker, "mark_applied", lambda _conn, _service, _revision: None)
     monkeypatch.setattr(worker.shutil, "which", lambda name: None)
     monkeypatch.setattr(worker, "load_context_config", lambda *args: object())
     monkeypatch.setattr(

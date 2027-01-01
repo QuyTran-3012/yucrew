@@ -64,6 +64,48 @@ it("resolves the generated workflow with the same gates and no model-written cod
   expect(stageWithOutput("plan")).toBe("plan");
   expect(stageWithOutput("diff")).not.toBe("scaffold_code");
 });
+describe("system design review condition", () => {
+  for (const workflow of ["feature", "ui-feature", "refactor"] as const) {
+    it(`${workflow} resolves review from stored design facts`, () => {
+      for (const [design, design_large, skipped] of [
+        ["full", false, false],
+        ["delta", true, false],
+        ["delta", false, true],
+        ["none", true, true],
+      ] as const) {
+        const steps = resolveStages(
+          workflow,
+          {
+            touches_ui: true,
+            touches_backend: true,
+            has_approved_baseline: false,
+            design_choice: "auto",
+            design,
+            design_large,
+          },
+          [],
+        );
+        const ids = steps.map((step) => step.stageId);
+        const reviewIndex = ids.indexOf("system_design_review");
+        expect(reviewIndex).toBe(ids.indexOf("system_design") + 1);
+        expect(reviewIndex).toBeLessThan(ids.indexOf("plan"));
+        expect(steps[reviewIndex].skipped).toBe(skipped);
+        expect(steps[reviewIndex].reason).toBe(skipped ? "condition_false_design_review" : null);
+      }
+    });
+  }
+  it("omits both design stages until design choice is resolved", () => {
+    for (const workflow of ["feature", "ui-feature", "refactor"] as const) {
+      const ids = resolveStages(
+        workflow,
+        { touches_ui: true, touches_backend: true, has_approved_baseline: false, design_choice: null },
+        [],
+      ).map((step) => step.stageId);
+      expect(ids).not.toContain("system_design");
+      expect(ids).not.toContain("system_design_review");
+    }
+  });
+});
 it("rejects malformed registry fields instead of trusting an unknown value", async () => {
   const { parseRegistry } = await import("./registry");
   expect(() => parseRegistry({ digest: "invalid", stages: {}, workflows: {} })).toThrow();

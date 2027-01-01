@@ -13,18 +13,21 @@ from aegisflow.api.blobs import BlobStore
 from aegisflow.bootstrap.contracts import TemplateRegistry
 from aegisflow.bootstrap.scaffold import (
     ScaffoldBlocked,
+    TemplateDesignRejected,
     build,
     load_agreement,
     plan_outputs,
     read_base,
     task_outputs,
+    with_design_decisions,
 )
 from aegisflow.bootstrap.templates import TemplateError, load_templates
 from aegisflow.context.config import ContextConfig, load_context_config
 from aegisflow.context.outputs import OutputRejected
 from aegisflow.context.projection import mask_secrets
 from aegisflow.context.source_tree import SourceRejected, SourceTree
-from aegisflow.contracts.artifacts import Plan, Repro, Verify, VerifyLibraryOmission
+from aegisflow.contracts.artifacts import Plan, Repro, SystemDesign, Verify, VerifyLibraryOmission
+from aegisflow.contracts.base import digest_of
 from aegisflow.contracts.entities import ErrorKind
 from aegisflow.db import tables as t
 from aegisflow.delivery.candidate import DeliveryRejected
@@ -33,14 +36,23 @@ from aegisflow.delivery.github_api import GitHubClient
 from aegisflow.delivery.scope import compare_trees
 from aegisflow.delivery.transport import Transport
 from aegisflow.design.qa_stage import run_browser_qa
-from aegisflow.execution.adapter import StageInput, StageResult
-from aegisflow.execution.checks import run_security, run_verify, stoppable_install
+from aegisflow.execution.adapter import LastError, StageInput, StageResult
+from aegisflow.execution.checks import CheckOutcome, run_security, run_verify, stoppable_install
 from aegisflow.execution.design_stage import run_design_check, run_design_stage
+from aegisflow.execution.impact_check import VerifyImpact
 from aegisflow.execution.pr_stage import run_open_pr
 from aegisflow.execution.qa_stage import run_qa_stage
 from aegisflow.execution.stage_context import StageBlocked, lease_of
 from aegisflow.execution.stage_runtime import dependencies_installer
-from aegisflow.execution.task_source import _snapshot, load_candidate, load_task_source, tree_sha
+from aegisflow.execution.task_source import (
+    _snapshot,
+    load_candidate,
+    load_task_source,
+    queue_dependent_graphs,
+    queue_snapshot_task_graphs,
+    queue_task_graph,
+    tree_sha,
+)
 from aegisflow.library import bindings, use
 from aegisflow.library.checks import LibraryReport, run_library_checks
 from aegisflow.library.resolver import ResolutionError, resolve
@@ -79,6 +91,15 @@ LIBRARY_REASONS = frozenset(
     )
 )
 OWNER_REASONS = INSTALL_REJECTED | {"dependencies_disabled", "no_test_suite"} | LIBRARY_REASONS
+
+
+def _verify_passed(outcome: CheckOutcome) -> bool:
+    if outcome.error_kind is not None:
+        return False
+    try:
+        return Verify.model_validate_json(outcome.outputs["verify.json"]).passed
+    except (KeyError, ValueError):
+        return False
 
 
 def check_packages(
@@ -161,7 +182,21 @@ class SystemStages:
                 outputs = plan_outputs(scaffold, stage_input, config.digest)
             else:
                 plan = Plan.model_validate_json(stage_input.artifacts["plan"].content)
+                if stage_input.workflow == "scaffold-design":
+                    if "system_design" not in stage_input.artifacts:
+                        raise ScaffoldBlocked("design_facts_missing")
+                    design = SystemDesign.model_validate_json(stage_input.artifacts["system_design"].content)
+                    if plan.design_digest != digest_of(design):
+                        raise ScaffoldBlocked("stale_revision")
+                    scaffold = with_design_decisions(scaffold, design)
                 outputs = task_outputs(scaffold, plan, stage_input.task_key)
+        except TemplateDesignRejected as error:
+            return StageResult(
+                error_kind=ErrorKind.DESIGN_CHECK_FAIL,
+                block_reason=error.code,
+                cause=LastError(code=error.code, items=error.items),
+                model_called=False,
+            )
         except ScaffoldBlocked as error:
             log.info("system_stage %s", error.code)
             return StageResult(
@@ -335,6 +370,8 @@ class SystemStages:
                     if stage_input.task_key
                     else None
                 )
+                if source is not None:
+                    queue_task_graph(self.engine, stage_input, source.work_sha, clone)
                 candidate = (
                     None
                     if source
@@ -343,6 +380,7 @@ class SystemStages:
                     )
                 )
                 if candidate is not None:
+                    queue_task_graph(self.engine, stage_input, candidate.head_sha, clone)
                     with self.engine.connect() as conn:
                         decision = conn.execute(
                             select(t.approval.c.decision, t.approval.c.head_sha)
@@ -379,6 +417,19 @@ class SystemStages:
                 )
                 omitted: list[VerifyLibraryOmission] = []
                 library = self._library_checks(stage_input, clone, grant, stop, omitted)
+                impact = (
+                    VerifyImpact(
+                        self.engine,
+                        self.settings,
+                        stage_input,
+                        snapshot[0],
+                        clone,
+                        self.docker.install_id,
+                        stop,
+                    )
+                    if getattr(self.settings, "impact_check", True)
+                    else None
+                )
                 outcome = self.verify(
                     docker=self.docker,
                     clone=clone,
@@ -392,6 +443,7 @@ class SystemStages:
                     stop=stop,
                     repros=repros,
                     keep_cases=stage_input.workflow == "refactor",
+                    **({"impact": impact, "impact_finish": impact.finish} if impact else {}),
                     **({"library": library} if library is not None else {}),
                     **check_packages(
                         self.settings,
@@ -400,6 +452,10 @@ class SystemStages:
                         fresh=stage_input.fresh_environment,
                     ),
                 )
+                if source is not None and _verify_passed(outcome):
+                    queue_dependent_graphs(self.engine, self.store, clone, stage_input, snapshot)
+                elif source is None and _verify_passed(outcome):
+                    queue_snapshot_task_graphs(self.engine, self.store, clone, stage_input, snapshot)
                 if omitted and "verify.json" in outcome.outputs:
                     report = Verify.model_validate_json(outcome.outputs["verify.json"])
                     report = report.model_copy(update={"library_omitted": tuple(omitted)})

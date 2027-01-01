@@ -187,6 +187,9 @@ class CloseCycle(PullWatch):
                 head_sha=request.head_sha,
             )
         with self.engine.begin() as conn:
+            from aegisflow.delivery.merge_state import lock_scaffold_repository
+
+            lock_scaffold_repository(conn, row.project_id, row.request_id)
             locked = conn.execute(
                 select(t.request)
                 .where(t.request.c.project_id == row.project_id, t.request.c.id == row.request_id)

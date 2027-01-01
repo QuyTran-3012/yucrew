@@ -1,0 +1,32 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "broken": {
+      "default": 0,
+      "title": "Broken",
+      "type": "integer"
+    },
+    "checked": {
+      "default": 0,
+      "title": "Checked",
+      "type": "integer"
+    },
+    "fixed": {
+      "default": 0,
+      "title": "Fixed",
+      "type": "integer"
+    },
+    "not_checked": {
+      "default": 0,
+      "title": "Not Checked",
+      "type": "integer"
+    },
+    "unknown": {
+      "default": 0,
+      "title": "Unknown",
+      "type": "integer"
+    }
+  },
+  "title": "ImpactCounts",
+  "type": "object"
+}

@@ -490,6 +490,27 @@ def test_chatgpt_config_and_hosts():
     assert ClaudeDriver().hosts("api_key") == ClaudeDriver.model_hosts
 
 
+def test_effort_is_added_only_to_model_sessions():
+    from aegisflow.runtime.claude_driver import ClaudeDriver
+
+    value = session()
+    value.credential = "api_key"
+    value.output_tokens = None
+    base = CodexDriver().session_config(value)
+    assert "model_reasoning_effort" not in " ".join(base["argv"])
+    value.effort = "medium"
+    codex = CodexDriver().session_config(value)
+    assert 'model_reasoning_effort="medium"' in " ".join(codex["argv"])
+    claude = ClaudeDriver().session_config(value)
+    argv = claude["argv"]
+    index = argv.index("--model")
+    assert argv[index : index + 4] == ["--model", "fake", "--effort", "medium"]
+    value.operation = "list_models"
+    value.credential = "chatgpt"
+    listed = CodexDriver().session_config(value)
+    assert "model_reasoning_effort" not in " ".join(listed["argv"])
+
+
 def test_codex_provider_paths_are_exact():
     assert CodexDriver().api_paths("/v1") == (("POST", "/v1/responses"),)
     assert CodexDriver().api_paths("/gateway") == (("POST", "/gateway/responses"),)
@@ -522,3 +543,10 @@ def test_installed_codex_accepts_the_config(tmp_path, credential, relay):
     assert result.returncode != 0
     assert b"loading config" not in result.stderr
     assert b"broker" in result.stderr + result.stdout
+
+
+def test_code_map_is_an_approved_broker_tool(bundled):
+    value = session()
+    value.tools = (*value.tools, "mcp__broker__code_map")
+    config = CodexDriver().session_config(value)
+    assert 'mcp_servers.broker.tools.code_map.approval_mode="approve"' in " ".join(config["argv"])

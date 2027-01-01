@@ -310,8 +310,11 @@ def copy_files(old: Path, home: Path) -> None:
     for path in (blobs, *blobs.rglob("*")):
         if not path.is_symlink():
             path.chmod(0o700 if path.is_dir() else 0o600)
-    for name in ("login", "backups"):
-        shutil.copytree(old / name, home / name, symlinks=True, dirs_exist_ok=True)
+    shutil.copytree(old / "backups", home / "backups", symlinks=True, dirs_exist_ok=True)
+    if (old / "login").exists():
+        shutil.copytree(old / "login", home / "login", symlinks=True, dirs_exist_ok=True)
+    else:
+        (home / "login").mkdir(mode=0o700, exist_ok=True)
     shutil.copytree(old / "certification", home / "data/certification", symlinks=True)
     print("paths.rewritten: certification.directory")
     # Chỉ đổi đích liên kết, không mở nội dung file đăng nhập.
@@ -334,8 +337,9 @@ def copy_files(old: Path, home: Path) -> None:
                 path.unlink()
                 path.symlink_to(mapped)
                 print("paths.rewritten: files.symlink")
-    shutil.copyfile(old / "github-token", home / "github-token")
-    (home / "github-token").chmod(0o600)
+    if (old / "github-token").exists():
+        shutil.copyfile(old / "github-token", home / "github-token")
+        (home / "github-token").chmod(0o600)
     shutil.copyfile(old / "secrets/owner-recovery", home / "secrets/owner-recovery")
     (home / "secrets/owner-recovery").chmod(0o600)
     verify_blobs(old / "data", home / "data")
@@ -578,6 +582,9 @@ def adopt(old: Path, home: Path, execution: str, config: Path | None = None) -> 
         (home / "config").write_text(configuration)
         (home / "config").chmod(0o600)
         with target.begin() as connection:
+            from aegisflow.admin.restore import requeue_restored_graphs
+
+            requeue_restored_graphs(connection)
             rewrite_paths(connection, old, home)
             mark(home, "keys")
             prove_keys(connection, home)

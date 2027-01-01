@@ -58,7 +58,7 @@ class FakeAdapter:
             )
         if isinstance(error, ErrorKind):
             return StageResult(error_kind=error, receipts=receipts)
-        names = sorted(adapter_outputs(stage, stage_input.workflow))
+        names = sorted(adapter_outputs(stage, stage_input.workflow, stage_input.design_choice))
         head = (
             sha256(f"{stage_input.run_id}:{stage_input.generation}".encode()).hexdigest()[:40]
             if set(names) & {"diff", "patch"}

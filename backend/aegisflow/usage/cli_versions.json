@@ -1,0 +1,30 @@
+[
+  {
+    "cli": "claude",
+    "version": "2.1.319",
+    "format": "claude-result-v1",
+    "date": "2026-12-20",
+    "note": "Claude result JSON and session usage records"
+  },
+  {
+    "cli": "claude",
+    "version": "2.1.332",
+    "format": "claude-result-v1",
+    "date": "2026-12-24",
+    "note": "Claude result JSON and session usage records"
+  },
+  {
+    "cli": "codex",
+    "version": "0.167.0",
+    "format": "codex-turn-v1",
+    "date": "2026-12-20",
+    "note": "Codex turn.completed usage"
+  },
+  {
+    "cli": "codex",
+    "version": "0.171.0",
+    "format": "codex-turn-v1",
+    "date": "2026-12-24",
+    "note": "Codex turn.completed usage"
+  }
+]

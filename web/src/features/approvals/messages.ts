@@ -1,4 +1,24 @@
 export const en = {
+  "approvals.block.documents_exist":
+    "Equivalent architecture and design system documents already exist. Nothing needs to be written.",
+  "approvals.block.repository_base_unreadable":
+    "The repository base commit cannot be read. Wait for a successful clone or sync, then try again.",
+  "approvals.block.empty_repository_use_feature":
+    "The repository has no code. Create a feature request first.",
+
+  "approvals.block.outside_stack_choice_required": "Choose how to handle the stack outside the Library.",
+  "approvals.block.stack_replacement_required": "Specify an available stack.",
+  "approvals.block.library_import_unavailable": "This installation cannot import Library content.",
+  "approvals.block.new_library_required": "Activate a newer Library before recreating.",
+
+  "approvals.block.snapshot_incompatible":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+  "approvals.block.snapshot_missing":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+  "approvals.block.snapshot_corrupt":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
+  "approvals.block.snapshot_invalid":
+    "The active agent version cannot run with this version of YuCrew. New requests will be blocked.",
   "approvals.outsideLibrary": "Outside the Library",
   "approvals.outsideWarning": "Agents have no rules or checks for these packages.",
   "approvals.ecosystem": "Ecosystem",
@@ -332,6 +352,25 @@ export const en = {
   "approvals.statusField": "Decision state",
 };
 export const vi = {
+  "approvals.block.documents_exist":
+    "Đã có đủ tài liệu kiến trúc và hệ thống thiết kế tương đương. Không cần ghi thêm.",
+  "approvals.block.repository_base_unreadable":
+    "Không đọc được commit gốc của kho mã. Hãy chờ clone hoặc đồng bộ thành công rồi thử lại.",
+  "approvals.block.empty_repository_use_feature": "Kho mã chưa có mã nguồn. Hãy tạo yêu cầu tính năng trước.",
+
+  "approvals.block.outside_stack_choice_required": "Chọn cách xử lý stack ngoài Library.",
+  "approvals.block.stack_replacement_required": "Nêu stack có sẵn muốn dùng.",
+  "approvals.block.library_import_unavailable": "Bản cài này chưa nhập được nội dung Library.",
+  "approvals.block.new_library_required": "Cần kích hoạt Library mới hơn trước khi tạo lại.",
+
+  "approvals.block.snapshot_incompatible":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+  "approvals.block.snapshot_missing":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+  "approvals.block.snapshot_corrupt":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+  "approvals.block.snapshot_invalid":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
   "approvals.outsideLibrary": "Ngoài Library",
   "approvals.outsideWarning": "Agent chưa có quy tắc hoặc kiểm tra cho các gói này.",
   "approvals.ecosystem": "Hệ sinh thái",

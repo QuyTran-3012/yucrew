@@ -13,15 +13,19 @@ from tests.orchestration.test_stage_context import _prepare, prepared
 LLM_STAGES = sorted(key for key, stage in _config_and_registry()[0].stages.items() if stage.kind == "llm")
 # Lấy bằng chính `snapshot` trên mã trước khi thêm truy hồi (cd298ca).
 # `learn` lấy lại ở K20 7a: prompt và hợp đồng đề xuất đổi có chủ ý.
+# Lấy lại cả tám ở K32 S1: câu thứ tự ưu tiên trong khung đổi có chủ ý; trả khung cũ thì ra đúng mốc cũ.
+# K32: lấy lại cả mười sau khi dữ liệu mẫu tính lại digest của plan và thêm thiết kế hệ thống.
 BEFORE = {
-    "implement": "39b46eeb46b7a13af44608440bb835cdc3265fc33db4db0ebc52287bb319bed4",
-    "intake": "6588e9ba74e5bd388abc1da27602b4908826b194585cf7190f099127b941a41f",
-    "learn": "7aee1e53810e30ee3c8825c080dbc0e7b8ef21b2daf2a15dd734f99698265365",
-    "plan": "1a46b6744cceeb2ed679b1d7e7886c97952036a3a45394f0444efa7468354323",
-    "reproduce": "d96b654945b086a11bfaea3df236289c7ec49317f6776e3626a7c3481bfa8a95",
-    "review": "b568dcae74f20844a731d0101a6b0f5c4d670eda11a79404d2eeba784bb9a043",
-    "ui_design": "248b057e120b1ea041662a3ed34dbb15b4e44f5a3eb67db9bc4006de9ca49dc0",
-    "ui_prototype": "f558e892592b51d499403e4336c97d38bad260b4286b928b7820a0dbd4a408b1",
+    "implement": "fdd481cc0385a4e0be83c00d456528c3f5e1fda0e307abc8c3ffa3e0a5b7c518",
+    "intake": "ead11ca03f5d3d4853c62cd58d942b0de27421f66056032163c4e39f63b18656",
+    "learn": "02f6b21e9219f748d15d2d4cd872a9256db7f9b743b1c4abdf030006eeeb1a93",
+    "plan": "7db0e2d038ee98466aa0d822d66e514726c5645490dc8ae413c44e6f96077549",
+    "reproduce": "5ce77576a4c3ef05cbb0524f0828d7d49cf02f280c26d8419ecbce1663043f08",
+    "review": "922aa05fcf07162f17ebb8d9e0a6457fc5a733db47ab6a250008bab6f04eab76",
+    "system_design": "d7d4e569506003d838be0d56e177d7df3dfe7df810d70084e542ec064746b2cd",
+    "system_design_review": "88da2426e62b1d309226fb9b43bec485a7e9d1e986653f933f13476c0877a80d",
+    "ui_design": "957f7a24f68119d792f165e2747447a93a829a34a77771bb7bb71d87155442a7",
+    "ui_prototype": "3cf11f6670b12ff0e021a2b611a2750e563b48e4cef9b6336ec2cdf6d8d12679",
 }
 
 

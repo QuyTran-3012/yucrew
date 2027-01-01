@@ -13,6 +13,7 @@ from aegisflow.runtime import gates
 from aegisflow.settings import Settings
 from tests.orchestration.conftest import *  # noqa: F403
 from tests.orchestration.test_claim_route import account, llm_seed, profile, routed  # noqa: F401
+from tests.runtime.conftest import supported_cli_version
 from tests.runtime.test_claude_adapter import fake_adapter
 from tests.usage.test_worker_budget import model_case  # noqa: F401
 
@@ -49,7 +50,8 @@ def make_runtime(engine, tmp_path, monkeypatch, lease, attempt, stage):
     adapter.engine = engine
     adapter.account_id = identity
     adapter.profile_id = "claude-linux"
-    adapter.binary = lambda: module.BinaryIdentity(path="fake", sha256="a" * 64, version="1")
+    version = supported_cli_version("claude")
+    adapter.binary = lambda: module.BinaryIdentity(path="fake", sha256="a" * 64, version=version)
     key = tmp_path / "key"
     key.write_text("fake")
     adapter.settings = Settings(database_url="postgresql://unused", data_dir=tmp_path, key_file=key)
@@ -83,10 +85,12 @@ def make_runtime(engine, tmp_path, monkeypatch, lease, attempt, stage):
 
 def test_runtime_records_exact_route(engine, pinned, tmp_path):
     adapter, data, calls, _ = pinned
+    data = data.model_copy(update={"route": data.route.model_copy(update={"effort": "low"})})
     result = adapter.run(data, tmp_path / "out", lambda: False)
     assert result.error_kind is None
     assert len(calls) == 1
     assert calls[0].model == data.route.model
+    assert calls[0].effort == "low"
     assert calls[0].token_path.parent.name == data.route.account_id
     with engine.connect() as conn:
         row = conn.execute(select(t.runtime_attempt)).one()
@@ -188,7 +192,17 @@ def test_execute_loads_route_from_claimed_attempt(engine, db, model_case, tmp_pa
     profile(engine, "claude")
     p, _, run, store = model_case()
     with engine.begin() as conn:
-        account(conn)
+        identity = account(conn)
+        conn.execute(
+            t.assignment.insert().values(
+                scope="stage",
+                item=run.stage_id,
+                level="",
+                choices=[{"account_id": identity, "model": "strong", "effort": "medium"}],
+                revision=1,
+                changed_by="owner",
+            )
+        )
     seen = []
 
     class Capturing(FakeAdapter):
@@ -205,6 +219,7 @@ def test_execute_loads_route_from_claimed_attempt(engine, db, model_case, tmp_pa
     assert seen[0].model_dump() == dict(
         cli=attempt.cli,
         model=attempt.model,
+        effort="medium",
         account_id=attempt.account_id,
         account_epoch=attempt.account_epoch,
         reason=attempt.route_reason,

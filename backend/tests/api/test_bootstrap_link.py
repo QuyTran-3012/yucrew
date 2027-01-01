@@ -58,6 +58,63 @@ def count(engine, table):
         return conn.scalar(select(func.count()).select_from(table))
 
 
+def test_seed_waits_for_first_content(client, signed_in, finished, engine, bind_repository):
+    from aegisflow.orchestration.code_graph import discover, queue
+
+    project = link(client, signed_in, finished).json()["value"]["projectId"]
+    repo = bind_repository(project, remote_sha=SHA)
+    with engine.begin() as conn:
+        queue(conn, project, repo, SHA, "connected")
+        assert not discover(conn)
+        assert conn.execute(select(t.code_graph)).all() == []
+        conn.execute(
+            update(t.repository_binding).where(t.repository_binding.c.id == repo).values(remote_sha="b" * 40)
+        )
+        queue(conn, project, repo, "b" * 40, "base_moved")
+        row = conn.execute(select(t.code_graph)).one()
+        assert (row.commit_sha, row.state) == ("b" * 40, "queued")
+
+
+def test_scaffold_merge_queues_first_content_atomically(
+    client, signed_in, finished, engine, bind_repository, make_request
+):
+    from datetime import UTC, datetime
+
+    from aegisflow.delivery.merge_state import record_merged
+
+    project = link(client, signed_in, finished).json()["value"]["projectId"]
+    repo = bind_repository(project, remote_sha=SHA)
+    request_id = make_request(project, status="pr_open")
+    with engine.begin() as conn:
+        conn.execute(update(t.bootstrap_link).values(request_id=request_id))
+        request = conn.execute(select(t.request).where(t.request.c.id == request_id)).one()
+        record_merged(
+            conn,
+            request,
+            sha="b" * 40,
+            source="external",
+            verification="verified",
+            at=datetime.now(UTC),
+            actor_id=None,
+        )
+        record_merged(
+            conn,
+            request,
+            sha="b" * 40,
+            source="external",
+            verification="verified",
+            at=datetime.now(UTC),
+            actor_id=None,
+        )
+        graph = conn.execute(select(t.code_graph)).one()
+        assert (graph.repository_id, graph.commit_sha, graph.reason, graph.state) == (
+            repo,
+            "b" * 40,
+            "base_moved",
+            "queued",
+        )
+
+
 @pytest.mark.parametrize("status", ["agreed", "active", "stopped"])
 def test_unfinished_has_zero_project_rows(client, signed_in, finished, engine, status):
     with engine.begin() as conn:
@@ -320,3 +377,32 @@ def test_repository_uses_confirmed_receipt(client, signed_in, finished, engine):
             "trunk",
             73,
         )
+
+
+def test_late_scaffold_merge_keeps_newer_base(
+    client, signed_in, finished, engine, bind_repository, make_request
+):
+    from datetime import UTC, datetime
+
+    from aegisflow.delivery.merge_state import lock_scaffold_repository, record_merged
+    from aegisflow.orchestration.code_graph import queue
+
+    project = link(client, signed_in, finished).json()["value"]["projectId"]
+    repo = bind_repository(project, remote_sha="c" * 40)
+    request_id = make_request(project, status="pr_open")
+    with engine.begin() as conn:
+        conn.execute(update(t.bootstrap_link).values(request_id=request_id))
+        queue(conn, project, repo, "c" * 40, "base_moved")
+        lock_scaffold_repository(conn, project, request_id)
+        request = conn.execute(select(t.request).where(t.request.c.id == request_id).with_for_update()).one()
+        record_merged(
+            conn,
+            request,
+            sha="b" * 40,
+            source="external",
+            verification="verified",
+            at=datetime.now(UTC),
+            actor_id=None,
+        )
+        graph = conn.execute(select(t.code_graph)).one()
+        assert (graph.commit_sha, graph.reason) == ("c" * 40, "base_moved")

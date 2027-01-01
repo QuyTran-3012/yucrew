@@ -24,6 +24,8 @@ from aegisflow.db.tables import (
     task,
 )
 from aegisflow.events import append_event, enqueue
+from aegisflow.manager.design_bundle import bundles
+from aegisflow.manager.plan_approval import approved_plan
 from aegisflow.orchestration.cli_scope import enabled_clis, gate_scope
 from aegisflow.orchestration.learning import has_something_to_learn
 from aegisflow.orchestration.outputs import available_inputs
@@ -128,6 +130,13 @@ def first_final(steps: Sequence[Step], count: int) -> int | None:
     return next((i for i in range(len(steps) - count, len(steps)) if not steps[i].skipped), None)
 
 
+def plan_after_design_review(steps: Sequence[Step], review_index: int) -> int:
+    """The terminal review bypass resumes at the immediately following plan stage."""
+    if review_index + 1 >= len(steps):
+        raise ValueError("design_review_without_plan")
+    return review_index + 1
+
+
 def schedule_next(
     conn: Connection,
     request_row: Row,
@@ -192,6 +201,11 @@ def schedule_next(
         start = max(start, merge_index + 1)
     for index in range(start, len(steps)):
         step = steps[index]
+        if (
+            workflow.planning_when.get(step.stage_id) == "request.needs_system_design"
+            and request_row.design_scope is None
+        ):
+            return ()
         definition = registry.stages[step.stage_id]
         if after_merge(request_row) and definition.write_mode != "read_only":
             return ()
@@ -216,6 +230,8 @@ def schedule_next(
         digest = None
         draft_receipt = None
         if step.task_key is not None:
+            if approved_plan(conn, project_id, request_id) is None:
+                return ()
             task_row = conn.execute(
                 select(task)
                 .where(
@@ -433,6 +449,11 @@ def schedule_next(
                     target_revision=version,
                     revision=1,
                     digest=digest,
+                    design_bundle=(
+                        bundles(conn, ((project_id, request_id),)).get((project_id, request_id), {})
+                        if kind == "plan"
+                        else None
+                    ),
                     blockers=[],
                     opened_at=now,
                     **(

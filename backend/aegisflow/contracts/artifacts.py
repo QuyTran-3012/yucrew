@@ -10,6 +10,7 @@ from types import MappingProxyType
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, Field, ValidationError, model_validator
+from pydantic_core import PydanticCustomError
 
 from aegisflow.contracts.base import (
     Contract,
@@ -25,6 +26,7 @@ from aegisflow.contracts.base import (
     digest_of,
 )
 from aegisflow.contracts.entities import Scope
+from aegisflow.contracts.impact import ImpactResult
 
 
 def _repo_path(value: str, *, glob: bool = False) -> str:
@@ -66,6 +68,198 @@ type Result = Literal["pass", "fail", "skip", "unverified"]
 type PreviewMode = Literal["route", "storybook", "static_html"]
 type SystemKind = Literal["approval", "merge_receipt", "checkpoint"]
 type TokenValue = str | ExitCode | Number | Flag | None | tuple[TokenValue, ...] | FrozenMap[Id, TokenValue]
+type DesignScope = Literal["none", "delta", "full"]
+
+
+class IntakeFacts(Contract):
+    changes_data: Flag
+    changes_api: Flag
+    large: Flag
+    reason: Text
+
+
+MAX_DESIGN_STACK = 12
+MAX_DESIGN_COMPONENTS = 20
+MAX_DESIGN_CONNECTIONS = 40
+MAX_DESIGN_TABLES = 30
+MAX_DESIGN_FIELDS = 40
+MAX_DESIGN_ENDPOINTS = 60
+MAX_DESIGN_LAYOUT = 30
+MAX_DESIGN_DECISIONS = 20
+MAX_DESIGN_ASSUMPTIONS = 20
+MAX_DESIGN_TEXT = 600
+MAX_DESIGN_BYTES = 128 * 1024
+
+type DesignId = Annotated[
+    str, Field(strict=True, min_length=1, max_length=100, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+]
+type DesignText = Annotated[str, Field(strict=True, min_length=1, max_length=MAX_DESIGN_TEXT, pattern=r"\S")]
+
+
+class DesignStack(Contract):
+    id: DesignId
+    name: DesignText
+    version: DesignText
+    library_id: DesignId | None
+    in_library: Flag
+    reason: DesignText
+    change_reason: DesignText | None = None
+
+
+class DesignComponent(Contract):
+    id: DesignId
+    name: DesignText
+    responsibility: DesignText
+
+
+class DesignConnection(Contract):
+    id: DesignId
+    source: DesignId
+    target: DesignId
+    description: DesignText
+
+
+class DesignField(Contract):
+    id: DesignId
+    name: DesignText
+    type: DesignText
+    key: Flag
+
+
+class DesignRelation(Contract):
+    id: DesignId
+    table: DesignId
+    description: DesignText
+
+
+class DesignTable(Contract):
+    id: DesignId
+    name: DesignText
+    fields: Annotated[tuple[DesignField, ...], Field(max_length=MAX_DESIGN_FIELDS)]
+    relations: Annotated[tuple[DesignRelation, ...], Field(max_length=MAX_DESIGN_FIELDS)]
+
+
+class DesignEndpoint(Contract):
+    id: DesignId
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+    path: Annotated[UrlPath, Field(max_length=MAX_DESIGN_TEXT)]
+    input: DesignText
+    output: DesignText
+    permission: DesignText
+
+
+class DesignLayout(Contract):
+    id: DesignId
+    path: Annotated[RepoPath, Field(max_length=MAX_DESIGN_TEXT)]
+    responsibility: DesignText
+
+
+class DesignDecision(Contract):
+    id: DesignId
+    choice: DesignText
+    alternatives: DesignText
+    reason: DesignText
+
+
+class DesignAssumption(Contract):
+    id: DesignId
+    text: DesignText
+
+
+class SystemDesign(Contract):
+    stack: Annotated[tuple[DesignStack, ...], Field(max_length=MAX_DESIGN_STACK)]
+    components: Annotated[tuple[DesignComponent, ...], Field(max_length=MAX_DESIGN_COMPONENTS)]
+    connections: Annotated[tuple[DesignConnection, ...], Field(max_length=MAX_DESIGN_CONNECTIONS)]
+    data: Annotated[tuple[DesignTable, ...], Field(max_length=MAX_DESIGN_TABLES)]
+    api: Annotated[tuple[DesignEndpoint, ...], Field(max_length=MAX_DESIGN_ENDPOINTS)]
+    layout: Annotated[tuple[DesignLayout, ...], Field(max_length=MAX_DESIGN_LAYOUT)]
+    decisions: Annotated[tuple[DesignDecision, ...], Field(max_length=MAX_DESIGN_DECISIONS)]
+    assumptions: Annotated[tuple[DesignAssumption, ...], Field(max_length=MAX_DESIGN_ASSUMPTIONS)]
+    scope: DesignScope
+    designer: Id
+    change_reason: DesignText | None = None
+
+    @model_validator(mode="after")
+    def validate_design(self) -> Self:
+        from aegisflow.context.source_tree import is_protected
+
+        entries = [
+            *self.stack,
+            *self.components,
+            *self.connections,
+            *self.data,
+            *self.api,
+            *self.layout,
+            *self.decisions,
+            *self.assumptions,
+        ]
+        entries += [child for table in self.data for child in (*table.fields, *table.relations)]
+        seen: set[str] = set()
+        for entry in entries:
+            if entry.id in seen:
+                raise PydanticCustomError(
+                    "design_duplicate_id", "duplicate entry {entry}", {"entry": entry.id}
+                )
+            seen.add(entry.id)
+        components = {item.id for item in self.components}
+        for item in self.connections:
+            if item.source not in components or item.target not in components:
+                raise PydanticCustomError(
+                    "design_unknown_component", "unknown component in {entry}", {"entry": item.id}
+                )
+        tables = {item.id for item in self.data}
+        for table in self.data:
+            for relation in table.relations:
+                if relation.table not in tables:
+                    raise PydanticCustomError(
+                        "design_unknown_table", "unknown table in {entry}", {"entry": relation.id}
+                    )
+        endpoints: set[tuple[str, str]] = set()
+        for item in self.api:
+            key = (item.method, re.sub(r"\{[^{}]+\}", "{}", item.path))
+            if key in endpoints:
+                raise PydanticCustomError(
+                    "design_duplicate_endpoint", "duplicate endpoint {entry}", {"entry": item.id}
+                )
+            endpoints.add(key)
+        paths: set[str] = set()
+        for item in self.layout:
+            if is_protected(item.path):
+                raise PydanticCustomError(
+                    "design_protected_path", "protected path in {entry}", {"entry": item.id}
+                )
+            if item.path in paths:
+                raise PydanticCustomError(
+                    "design_duplicate_path", "duplicate path in {entry}", {"entry": item.id}
+                )
+            paths.add(item.path)
+        if (
+            len(json.dumps(self.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":")).encode())
+            > MAX_DESIGN_BYTES
+        ):
+            raise PydanticCustomError("design_too_large", "design too large", {})
+        return self
+
+
+class DesignFinding(Contract):
+    id: DesignId
+    level: Literal["must_fix", "consider"]
+    section: DesignId
+    reason: DesignText
+    suggestion: DesignText
+
+
+class DesignReview(Contract):
+    findings: Annotated[tuple[DesignFinding, ...], Field(max_length=100)]
+    design_digest: Sha256
+    same_cli: Flag
+
+    @model_validator(mode="after")
+    def validate_findings(self) -> Self:
+        if len({finding.id for finding in self.findings}) != len(self.findings):
+            raise PydanticCustomError("review_duplicate_id", "duplicate finding id", {})
+        return self
+
 
 MAX_ARTIFACT_BYTES = 5 * 1024 * 1024
 BLOB_KINDS = frozenset({"diff", "plan_md", "requirements", "design_spec", "patch", "screenshots"})
@@ -81,6 +275,61 @@ class ArtifactError(ValueError):
     def __init__(self, code: str):
         self.code = code
         super().__init__(code)
+
+
+def validate_system_design(
+    design: SystemDesign,
+    *,
+    scope: DesignScope,
+    library: Mapping[str, Mapping[str, str]],
+    current_stack: Mapping[str, str],
+    commit_files: Collection[str],
+    previous: SystemDesign | None = None,
+) -> None:
+    from aegisflow.library.scopes import matches_versions
+
+    if design.scope != scope:
+        raise ArtifactError("design_scope_mismatch")
+    for item in design.stack:
+        if item.library_id is not None and item.library_id not in library:
+            raise ArtifactError("design_unknown_library:" + item.id)
+        candidates = (library[item.library_id],) if item.library_id is not None else tuple(library.values())
+        supported = any(
+            item.name in supports
+            and matches_versions({item.name: item.version}, {item.name: supports[item.name]})
+            for supports in candidates
+        )
+        if item.in_library and not supported:
+            raise ArtifactError("design_library_version:" + item.id)
+        if not item.in_library and supported:
+            raise ArtifactError("design_library_misclassified:" + item.id)
+    present = {item.name for item in design.stack}
+    for name in current_stack:
+        if name not in present and design.change_reason is None:
+            raise ArtifactError("design_removed_stack:" + name)
+    if scope == "full" and not design.decisions:
+        raise ArtifactError("design_full_without_decision:decisions")
+    if scope == "delta":
+        if previous is not None:
+            changed = design.model_dump(exclude={"scope", "designer"}) != previous.model_dump(
+                exclude={"scope", "designer"}
+            )
+        else:
+            changed = bool(
+                design.components
+                or design.connections
+                or design.data
+                or design.api
+                or design.decisions
+                or design.assumptions
+            )
+            changed |= any(current_stack.get(item.name) != item.version for item in design.stack)
+            changed |= any(
+                not any(path == item.path or path.startswith(item.path + "/") for path in commit_files)
+                for item in design.layout
+            )
+        if not changed:
+            raise ArtifactError("design_delta_no_change:design")
 
 
 def requires_head(kind: str) -> bool:
@@ -107,7 +356,11 @@ class ArtifactEnvelope(Contract):
     def validate_envelope(self) -> Self:
         if (self.scope == Scope.TASK) != (self.task_id is not None):
             raise ValueError("task_id required exactly for task scope")
-        if self.kind not in ARTIFACT_KINDS and self.kind not in TEXT_KINDS:
+        if (
+            self.kind not in ARTIFACT_KINDS
+            and self.kind not in DESIGN_ARTIFACT_KINDS
+            and self.kind not in TEXT_KINDS
+        ):
             raise ValueError("unknown artifact kind")
         if self.scope == Scope.REQUEST and requires_head(self.kind) and self.head_sha is None:
             raise ValueError("final evidence requires head_sha")
@@ -256,6 +509,7 @@ class PlanTask(Contract):
     ui: TaskUi | None = None
     skills: tuple[Skill, ...]
     file_templates: tuple[Id, ...] = Field(default=(), max_length=8, exclude_if=lambda value: not value)
+    design_refs: tuple[DesignId, ...] = Field(default=(), exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def validate_ui(self) -> Self:
@@ -281,6 +535,11 @@ class OutsideLibrary(Contract):
     reason: Annotated[str, Field(strict=True, min_length=1, max_length=1000, pattern=r"\S")]
 
 
+class Uncovered(Contract):
+    id: DesignId
+    reason: DesignText
+
+
 class Plan(Contract):
     version: Revision
     digest: Sha256
@@ -299,6 +558,8 @@ class Plan(Contract):
     outside_library: tuple[OutsideLibrary, ...] = Field(
         default=(), max_length=20, exclude_if=lambda value: not value
     )
+    design_digest: Sha256 | None = Field(default=None, exclude_if=lambda value: value is None)
+    uncovered: tuple[Uncovered, ...] = Field(default=(), exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def validate_graph(self) -> Self:
@@ -314,7 +575,7 @@ class Plan(Contract):
         return self
 
 
-def validate_plan(plan: Plan, acceptance: Acceptance) -> None:
+def validate_plan(plan: Plan, acceptance: Acceptance, design: SystemDesign | None = None) -> None:
     if plan.acceptance_digest != digest_of(acceptance):
         raise ArtifactError("acceptance_digest_mismatch")
     known = {item.id for item in acceptance.criteria}
@@ -322,6 +583,103 @@ def validate_plan(plan: Plan, acceptance: Acceptance) -> None:
     required = {item.id for item in acceptance.criteria if item.required}
     if not covered <= known or not required <= covered:
         raise ArtifactError("criterion_coverage")
+    validate_plan_design(plan, design)
+
+
+def design_ids(design: SystemDesign) -> set[str]:
+    return {
+        item.id
+        for part in (
+            design.stack,
+            design.components,
+            design.connections,
+            design.data,
+            design.api,
+            design.layout,
+            design.decisions,
+            design.assumptions,
+        )
+        for item in part
+    } | {child.id for table in design.data for child in (*table.fields, *table.relations)}
+
+
+def validate_plan_design(plan: Plan, design: SystemDesign | None) -> None:
+    refs = [ref for task in plan.tasks for ref in task.design_refs]
+    uncovered = [item.id for item in plan.uncovered]
+    if design is None:
+        if plan.design_digest is not None or refs or uncovered:
+            raise ArtifactError("plan_design_missing:" + (refs + uncovered + ["design_digest"])[0])
+        return
+    if plan.design_digest != digest_of(design):
+        raise ArtifactError("plan_design_digest_mismatch:design_digest")
+    unknown = sorted(set(refs + uncovered) - design_ids(design))
+    if unknown:
+        raise ArtifactError("plan_unknown_design_ref:" + unknown[0])
+    if len(set(uncovered)) != len(uncovered):
+        duplicate = next(item for i, item in enumerate(uncovered) if item in uncovered[:i])
+        raise ArtifactError("plan_duplicate_uncovered:" + duplicate)
+    both = sorted(set(refs) & set(uncovered))
+    if both:
+        raise ArtifactError("plan_design_covered_and_uncovered:" + both[0])
+    required = {item.id for part in (design.data, design.api, design.decisions) for item in part}
+    missing = sorted(required - set(refs + uncovered))
+    if missing:
+        raise ArtifactError("plan_design_coverage:" + missing[0])
+    for decision in design.decisions:
+        if sum(decision.id in task.design_refs for task in plan.tasks) != 1:
+            raise ArtifactError("plan_decision_owner:" + decision.id)
+
+
+def validate_decision_file(plan: Plan, design: SystemDesign, tree: tuple[str, ...]) -> None:
+    """Require a named decision file and one task with permission to write it."""
+    if not design.decisions:
+        return
+    from aegisflow.context.globs import matches
+    from aegisflow.context.source_tree import is_protected
+
+    existing = {
+        "/".join(parts[: index + 1])
+        for path in tree
+        if not any(char in path for char in "*?[]")
+        for parts in (path.split("/"),)
+        for index, part in enumerate(parts[:-1])
+        if part.lower() in {"adr", "adrs", "decisions"}
+    }
+    directory = min(existing, key=lambda path: (path.count("/"), path)) if existing else "docs/architecture"
+    paths = {
+        path
+        for task in plan.tasks
+        for path in task.allowed_files
+        if path.startswith(directory + "/")
+        and path.endswith(".md")
+        and not any(char in path for char in "*?[]")
+    }
+    if len(paths) != 1:
+        raise ArtifactError("plan_decision_file")
+    path = next(iter(paths))
+    if is_protected(path):
+        raise ArtifactError("plan_decision_file")
+    writers = [task for task in plan.tasks if any(matches(path, rule) for rule in task.allowed_files)]
+    if len(writers) != 1:
+        raise ArtifactError("plan_decision_file_owner")
+
+
+def validate_design_review(review: DesignReview, design: SystemDesign) -> None:
+    if review.design_digest != digest_of(design):
+        raise ArtifactError("review_design_digest_mismatch:design_digest")
+    sections = design_ids(design) | {
+        "stack",
+        "components",
+        "connections",
+        "data",
+        "api",
+        "layout",
+        "decisions",
+        "assumptions",
+    }
+    for finding in review.findings:
+        if finding.section not in sections:
+            raise ArtifactError("review_unknown_section:" + finding.id)
 
 
 class Repro(Contract):
@@ -513,6 +871,7 @@ class Verify(Contract):
     commands: tuple[VerifyCommand, ...]
     suites: tuple[VerifySuite, ...]
     passed: Flag
+    impact: ImpactResult | None = Field(default=None, exclude_if=lambda value: value is None)
     library: tuple[VerifyLibraryCheck, ...] = Field(default=(), exclude_if=lambda value: not value)
     library_omitted: tuple[VerifyLibraryOmission, ...] = Field(default=(), exclude_if=lambda value: not value)
 
@@ -527,6 +886,7 @@ class Verify(Contract):
             or not any(suite.executed > 0 for suite in self.suites)
             or any(command.exit_code != 0 for command in self.commands)
             or any(suite.failed != 0 for suite in self.suites)
+            or (self.impact is not None and self.impact.code == "impact_unresolved")
             or any(c.mode == "blocking" and c.state not in ("passed", "sample_only") for c in self.library)
         ):
             raise ValueError("verify contradicts command or suite results")
@@ -675,6 +1035,9 @@ def verify_system_ref(ref: SystemRef, record: SystemRecord | None, *, producer: 
 
 
 ARTIFACT_KINDS: dict[str, type[Contract]] = {
+    "intake_facts": IntakeFacts,
+    "system_design": SystemDesign,
+    "system_design_review": DesignReview,
     "acceptance": Acceptance,
     "context_pack": ContextPack,
     "plan": Plan,
@@ -690,6 +1053,12 @@ ARTIFACT_KINDS: dict[str, type[Contract]] = {
     "evidence": Evidence,
     "pr": PullRequestRef,
     "lessons": Lessons,
+}
+
+# Các loại này được đăng ký trước stage tương ứng ở E2/E3.
+DESIGN_ARTIFACT_KINDS: dict[str, type[Contract]] = {
+    "system_design": SystemDesign,
+    "system_design_review": DesignReview,
 }
 
 
@@ -732,7 +1101,7 @@ def read_artifact_json(raw: bytes) -> Any:
 
 
 def parse_artifact(kind: str, raw: bytes) -> Contract:
-    model = ARTIFACT_KINDS.get(kind)
+    model = ARTIFACT_KINDS.get(kind) or DESIGN_ARTIFACT_KINDS.get(kind)
     if model is None:
         raise ArtifactError("unknown_artifact_kind")
     data = read_artifact_json(raw)

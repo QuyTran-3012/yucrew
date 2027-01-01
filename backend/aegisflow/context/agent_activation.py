@@ -15,6 +15,7 @@ from aegisflow.ask_manager.reading import hidden_questions
 from aegisflow.context import agent_versions as av
 from aegisflow.context.agent_bundle import AgentVersionError, Bundle, bundle_settings
 from aegisflow.context.agent_proposals import evidence_query
+from aegisflow.context.output_schema import NOT_IN_PROMPT
 from aegisflow.contracts.base import Contract, Sha256, canonical_json
 from aegisflow.db import tables as t
 from aegisflow.evaluation.subject import installed_subject
@@ -61,9 +62,7 @@ def prepare(row: Any, installed: Bundle) -> str | None:
                 return "snapshot_incompatible"
         for key, prompt in loaded.config.prompts.items():
             stage = loaded.registry.stages[key]
-            outputs = (
-                o.name for o in stage.all_outputs if o.owner == "llm" and o.name not in ("diff", "patch")
-            )
+            outputs = (o.name for o in stage.all_outputs if o.owner == "llm" and o.name not in NOT_IN_PROMPT)
             if not 1 <= len(prompt) <= 6000 or any(name not in prompt for name in outputs):
                 return "check_failed"
             budget = stage.budget

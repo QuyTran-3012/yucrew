@@ -19,7 +19,7 @@ from aegisflow.orchestration import commit, execute
 from aegisflow.orchestration.execute import run_stage
 from aegisflow.runtime.refusal import Refusal
 from tests.api.conftest import artifact_row
-from tests.orchestration.conftest import REGISTRY
+from tests.orchestration.conftest import REGISTRY, expanded_stage
 from tests.orchestration.test_claim_route import account, policy, profile
 
 POLICY = policy()
@@ -27,11 +27,9 @@ POLICY = policy()
 
 def account_case(db, run_seed, task_run_seed, **seed):
     project, request, run = run_seed(**seed)
-    stage = next(s for s in REGISTRY.workflows["feature"].planning if REGISTRY.stages[s].role == "planner")
+    stage, step_index = expanded_stage("planner")
     db.execute(
-        update(t.stage_run)
-        .where(t.stage_run.c.id == run)
-        .values(stage_id=stage, step_index=REGISTRY.workflows["feature"].planning.index(stage))
+        update(t.stage_run).where(t.stage_run.c.id == run).values(stage_id=stage, step_index=step_index)
     )
     db.execute(update(t.request).where(t.request.c.id == request).values(base_sha="a" * 40))
     db.commit()

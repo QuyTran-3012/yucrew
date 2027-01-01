@@ -123,6 +123,25 @@ def envelope(**changes: Any) -> dict[str, Any]:
 def samples() -> dict[str, dict[str, Any]]:
     return {
         "acceptance": {"criteria": [criterion()]},
+        "system_design": {
+            "stack": [],
+            "components": [],
+            "connections": [],
+            "data": [],
+            "api": [],
+            "layout": [],
+            "decisions": [
+                {
+                    "id": "decision-1",
+                    "choice": "Keep the current stack",
+                    "alternatives": "Replace it",
+                    "reason": "Fits the request",
+                }
+            ],
+            "assumptions": [],
+            "scope": "full",
+            "designer": "worker",
+        },
         "context_pack": dict(
             base_sha=HEAD,
             summary="Python",
@@ -580,7 +599,13 @@ def test_every_registry_output_has_schema() -> None:
     seen: set[str] = set()
     for workflow in registry.workflows:
         for ui, backend, baseline in product((False, True), repeat=3):
-            flags = RequestFlags(touches_ui=ui, touches_backend=backend, has_approved_baseline=baseline)
+            flags = RequestFlags(
+                touches_ui=ui,
+                touches_backend=backend,
+                has_approved_baseline=baseline,
+                design_choice="always",
+                design="full",
+            )
             try:
                 resolved = registry.resolve(workflow, flags)
             except RegistryError as error:
@@ -1074,3 +1099,14 @@ def test_plan_outside_library_count_and_worker_marker():
     old = Plan.model_validate(plan())
     assert "package_policy" not in old.model_dump(mode="json")
     assert old.package_policy is None
+
+
+def test_legacy_plan_design_fields_do_not_change_digest():
+    old = Plan.model_validate(plan())
+    restored = Plan.model_validate_json(old.model_dump_json())
+    explicit = Plan.model_validate(plan(design_digest=None, uncovered=[], tasks=[task(design_refs=[])]))
+    assert restored == old
+    assert digest_of(explicit) == digest_of(old)
+    assert "design_digest" not in old.model_dump(mode="json")
+    assert "uncovered" not in old.model_dump(mode="json")
+    assert "design_refs" not in old.model_dump(mode="json")["tasks"][0]

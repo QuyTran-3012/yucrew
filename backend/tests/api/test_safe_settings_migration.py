@@ -1,7 +1,7 @@
 from sqlalchemy import inspect, text
 
 
-def test_safe_settings_table_has_fixed_keys_and_downgrades_with_rows(engine):
+def test_safe_settings_table_has_fixed_keys_and_downgrades_with_rows(engine, db):
     from alembic import command
 
     from aegisflow.db.migrate import alembic_config

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import yaml
+
 from aegisflow.context.agent_bundle import materialize
 from aegisflow.context.agent_versions import installed_bundle
 from aegisflow.context.config import load_context_config
@@ -22,7 +24,11 @@ def test_every_configured_skill_ships_with_the_product(tmp_path):
     assert config.skills
     assert [skill.id for skill in config.skills if not skill.available] == []
     shipped = {path.name for path in (PRODUCT_ROOT / "skills/builtin").iterdir() if path.is_dir()}
-    assert shipped == {skill.source.path for skill in config.skills}
+    configured = {skill.source.path for skill in config.skills}
+    unattached = yaml.safe_load((PRODUCT_ROOT / "skills/builtin/unattached.yaml").read_text())["skills"]
+    extra = {item["path"] for item in unattached}
+    assert configured.isdisjoint(extra)
+    assert shipped == configured | extra
 
 
 def test_a_clean_install_packs_and_reloads_its_agent_version(tmp_path):

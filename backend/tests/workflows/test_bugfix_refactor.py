@@ -131,7 +131,10 @@ def test_refactor_reaches_a_verified_merge(small_lab, app):
     lab = setup_lab(small_lab, app)
     configure(lab, workflow="refactor")
     request = lab.run(workflow="refactor")
-    assert not any(s.stage_id == REGISTRY.workflows["bugfix"].after_plan[0] for s in stages(lab, request))
+    runs = stages(lab, request)
+    design = next(s for s in runs if s.stage_id == "system_design")
+    assert (design.status, design.reason) == ("skipped", "condition false: request.needs_system_design")
+    assert not any(s.stage_id == REGISTRY.workflows["bugfix"].after_plan[0] for s in runs)
     complete(lab, request)
     assert "const requestedLimit  =" in lab.git(lab.remote, "show", "main:src/list-notes.mjs")
     assert lab.git(lab.remote, "diff", "--name-only", lab.base, "main") == "src/list-notes.mjs"

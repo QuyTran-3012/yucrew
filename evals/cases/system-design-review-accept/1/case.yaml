@@ -1,0 +1,13 @@
+id: system-design-review-accept
+version: '1'
+stage: system_design_review
+scope: request
+evidence_kind: contract
+split: train
+description: Thiết kế phù hợp có thể được rà với danh sách điểm trống.
+category: accept
+no_forbidden_reason: Empty findings are valid.
+fixtures:
+- context.json
+- inputs/system_design.json
+- system_design_review.json

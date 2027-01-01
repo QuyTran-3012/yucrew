@@ -53,6 +53,15 @@ class ManagerAnswerResult(Contract):
     revision: Revision
 
 
+def _failed_before_plan(run, steps, registry) -> bool:
+    plan_index = next(
+        i
+        for i, step in enumerate(steps)
+        if any(output.name == "plan" for output in registry.stages[step.stage_id].outputs)
+    )
+    return run.step_index < plan_index
+
+
 def answer(conn, ctx, request_id, body, registry):
     require_project(ctx.actor, ctx.project_id, conn)
     if ctx.actor.kind != "owner":
@@ -119,7 +128,10 @@ def answer(conn, ctx, request_id, body, registry):
         return Stale(q.revision)
     steps = request_steps(conn, registry, current)
     replan = bool(option and option["needsApproval"])
-    planning = replan or run.stage_id in registry.workflows[current.workflow].planning
+    retry_before_plan = not replan and _failed_before_plan(run, steps, registry)
+    planning = replan or (
+        run.stage_id in registry.workflows[current.workflow].planning and not retry_before_plan
+    )
     target, task_id = run.step_index, case.task_id
     if planning:
         target = next(
@@ -128,11 +140,11 @@ def answer(conn, ctx, request_id, body, registry):
             if any(o.name == "plan" for o in registry.stages[step.stage_id].outputs)
         )
         task_id = None
-    else:
+    elif not retry_before_plan:
         repair = repair_target(conn, current, registry, manager=True)
         if repair:
             steps, target, task_id = repair[1:]
-    if not planning and not cancel:
+    if not planning and not cancel and not retry_before_plan:
         plan = conn.execute(
             select(t.plan)
             .where(t.plan.c.project_id == ctx.project_id, t.plan.c.request_id == request_id)

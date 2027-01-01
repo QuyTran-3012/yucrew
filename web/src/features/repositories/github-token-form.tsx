@@ -136,6 +136,7 @@ export function GitHubTokenForm({ locale, onSend, onRemove, simulated, result, s
       <Input
         id={id}
         type="password"
+        className="w-full min-w-0"
         autoComplete="off"
         value={token}
         onChange={(event) => setToken(event.target.value)}

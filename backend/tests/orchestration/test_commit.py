@@ -162,7 +162,14 @@ def test_plan_versions_keep_keys_and_cancel_removed(db, commit_case):
     from aegisflow.contracts.artifacts import Plan
 
     value = Plan.model_validate(case.values["plan"])
-    extra = value.tasks[0].model_copy(update={"key": "TASK-002", "depends_on": ("TASK-001",)})
+    extra = value.tasks[0].model_copy(
+        update={
+            "key": "TASK-002",
+            "depends_on": ("TASK-001",),
+            "design_refs": (),
+            "allowed_files": ("README.md",),
+        }
+    )
     value = value.model_copy(update={"tasks": (*value.tasks, extra)})
     value = value.model_copy(update={"digest": digest_of(value, {"digest"})})
     (case.output / "plan.json").write_bytes(canonical_json(value.model_dump(mode="json")))
@@ -274,8 +281,10 @@ def test_temporary_retry_backoff_and_grant(db, commit_case, kind):
         ("review", ErrorKind.REVIEW_CHANGES, "implement"),
     ],
 )
-def test_routed_retry_and_used_grant(db, commit_case, stage, kind, target):
+def test_routed_retry_and_used_grant(db, commit_case, task_run_seed, stage, kind, target):
     case = commit_case(stage, touches_ui=stage in ("design_check", "browser_qa"))
+    task_run_seed.p, task_run_seed.r = case.p, case.r
+    task_run_seed.approve(db)
     result = c.fail_attempt(db, case.lease, kind, registry=REGISTRY, policy=EnginePolicy(), now=case.at)
     assert result.action == "route" and len(result.next_run_ids) == 1
     run = db.execute(select(t.stage_run).where(t.stage_run.c.id == result.next_run_ids[0])).one()
@@ -649,8 +658,10 @@ def test_replan_cancels_every_removed_task_status(db, commit_case, status):
     assert db.scalar(select(t.task.c.status).where(t.task.c.id == "removed")) == "cancelled"
 
 
-def test_final_verify_routes_to_task_and_charges_fix_grant(db, commit_case):
+def test_final_verify_routes_to_task_and_charges_fix_grant(db, commit_case, task_run_seed):
     case = commit_case("verify", final=True)
+    task_run_seed.p, task_run_seed.r = case.p, case.r
+    task_run_seed.approve(db)
     result = c.fail_attempt(
         db, case.lease, ErrorKind.TEST_FAIL, registry=REGISTRY, policy=EnginePolicy(), now=case.at
     )
@@ -864,8 +875,10 @@ def test_acceptance_reader_ignores_failed_run(db, commit_case):
 
 
 @pytest.mark.parametrize("previous", [None, "b" * 40])
-def test_failed_request_verify_new_head_is_stored_and_routes(db, commit_case, previous):
+def test_failed_request_verify_new_head_is_stored_and_routes(db, commit_case, task_run_seed, previous):
     case = commit_case("verify", final=True)
+    task_run_seed.p, task_run_seed.r = case.p, case.r
+    task_run_seed.approve(db)
     candidate = "c" * 40
     db.execute(update(t.request).where(t.request.c.id == case.r).values(head_sha=previous))
     value = dict(case.values["verify"], head_sha=candidate, passed=False)

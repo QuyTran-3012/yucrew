@@ -266,11 +266,23 @@ def preview_port(environ: dict[str, str]) -> int:
 
 def main() -> None:
     settings = Settings.from_env(os.environ)
-    if settings.preview_install_id is None or settings.execution == "simulated":
+    if settings.preview_install_id is None:
         raise SystemExit("preview_disabled")
+    install_id = settings.preview_install_id
+    from aegisflow.effective_settings import effective, mark_applied, run_revision
+
     engine = make_engine(settings.database_url)
+    with engine.begin() as conn:
+        while True:
+            before = run_revision(conn)
+            resolved = effective(conn, settings)
+            revision = run_revision(conn)
+            if before == revision:
+                settings = resolved
+                break
+        mark_applied(conn, "preview", revision)
     builder = Builder(engine, settings)
-    server = PreviewServer(engine, settings.preview_install_id, build=builder, cleanup=builder.cleanup)
+    server = PreviewServer(engine, install_id, build=builder, cleanup=builder.cleanup)
     stopping = False
 
     def stop(*_):
@@ -289,10 +301,17 @@ def main() -> None:
         )
     )
     thread = threading.Thread(target=gateway.run, daemon=True)
+    checked_at = time.monotonic()
     try:
         server.start()
         thread.start()
         while not stopping and thread.is_alive():
+            if time.monotonic() - checked_at >= 5:
+                checked_at = time.monotonic()
+                with engine.connect() as conn:
+                    if run_revision(conn) != revision:
+                        stopping = True
+                        break
             try:
                 server.tick()
             except Exception:

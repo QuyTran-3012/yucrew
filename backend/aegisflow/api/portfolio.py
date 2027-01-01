@@ -13,6 +13,7 @@ from aegisflow.api.request_views import quota_wait_rows
 from aegisflow.api.security import require_actor
 from aegisflow.api.sessions import Actor
 from aegisflow.api.usage_views import _row, load_calls
+from aegisflow.context.agent_versions import AgentVersionState, version_state
 from aegisflow.contracts.base import Contract
 from aegisflow.contracts.entities import RequestStatus
 from aegisflow.db import tables as t
@@ -78,6 +79,7 @@ class Digest(Contract):
 
 
 class Portfolio(Contract):
+    agentVersionState: AgentVersionState | None
     projects: tuple[ProjectOverview, ...]
     waitingForOwner: OwnerQueue
     digest: Digest
@@ -359,6 +361,7 @@ def _snapshot(conn, http, actor, since):
     }
     usage, calls = project_daily_usage(conn, http, actor, ids, until, since)
     return Portfolio(
+        agentVersionState=version_state(conn, http.app.state.agent_bundle),
         projects=tuple(
             ProjectOverview(
                 **project.model_dump(),

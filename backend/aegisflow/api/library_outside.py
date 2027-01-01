@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import Field, ValidationError
-from sqlalchemy import Connection, and_, insert, select
+from sqlalchemy import Connection, Select, and_, insert, or_, select
 from sqlalchemy.dialects.postgresql import insert as upsert
 
 from aegisflow.api.budget_policy import _context
@@ -26,7 +26,7 @@ from aegisflow.library.packages import Package, known_packages, normal
 from aegisflow.manager.plan_approval import approved_plans
 
 router = APIRouter()
-Ecosystem = Literal["npm", "pypi", "cargo"]
+Ecosystem = Literal["npm", "pypi", "cargo", "stack"]
 _USES = 20
 
 
@@ -64,7 +64,7 @@ class OutsidePackagesView(Contract):
 
 class OutsideTarget(Contract):
     ecosystem: Ecosystem
-    name: Annotated[str, Field(strict=True, min_length=1, max_length=200)]
+    name: Annotated[str, Field(strict=True, min_length=1, max_length=1201)]
     revision: Annotated[int, Field(strict=True, ge=0)]
 
 
@@ -95,16 +95,17 @@ def _known(conn: Connection, http: Request) -> set[Package]:
     return known_packages(tuple(s.metadata for s in _content(row, policy.library_digest).stacks))
 
 
-def _planned(conn: Connection, actor: Actor) -> dict[Package, list[tuple[Any, str]]]:
-    """Gói từng plan còn hiệu lực duyệt, plan mới nhất trước."""
+def _planned_query(actor: Actor) -> Select:
+    """Truy vấn chung cho gói và stack, phạm vi theo thành viên project."""
     a, p, r, member = t.approval, t.plan, t.request, t.project_member
-    rows = conn.execute(
+    return (
         select(
             a.c.id.label("approval_id"),
             p.c.payload["outside_library"].label("entries"),
             a.c.decided_at,
             r.c.id.label("request_id"),
             r.c.key,
+            r.c.outside_stack_choice,
             t.project.c.id.label("project_id"),
             t.project.c.name.label("project_name"),
         )
@@ -124,11 +125,18 @@ def _planned(conn: Connection, actor: Actor) -> dict[Package, list[tuple[Any, st
             a.c.gate == "plan",
             a.c.decision == "approved",
             a.c.active,
-            p.c.payload.has_key("outside_library"),
+            or_(
+                p.c.payload.has_key("outside_library"),
+                r.c.outside_stack_choice["choice"].astext == "continue",
+            ),
         )
         .order_by(a.c.decided_at.desc(), a.c.id.desc())
     )
-    rows = rows.all()
+
+
+def _planned(conn: Connection, actor: Actor) -> dict[Package, list[tuple[Any, str]]]:
+    """Gói từng plan còn hiệu lực duyệt, plan mới nhất trước."""
+    rows = conn.execute(_planned_query(actor)).all()
     accepted = approved_plans(conn, tuple({(row.project_id, row.request_id) for row in rows}))
     result: dict[Package, list[tuple[Any, str]]] = {}
     for row in rows:
@@ -144,6 +152,15 @@ def _planned(conn: Connection, actor: Actor) -> dict[Package, list[tuple[Any, st
             uses = result.setdefault(package, [])
             if all((use.project_id, use.request_id) != (row.project_id, row.request_id) for use, _ in uses):
                 uses.append((row, entry.purpose))
+        choice = row.outside_stack_choice
+        if choice and choice.get("digest") == current.plan.digest and choice.get("choice") == "continue":
+            for stack in choice.get("stacks", ()):
+                package = ("stack", stack["name"] + " " + stack["version"])
+                uses = result.setdefault(package, [])
+                if all(
+                    (use.project_id, use.request_id) != (row.project_id, row.request_id) for use, _ in uses
+                ):
+                    uses.append((row, stack["reason"]))
     return result
 
 
@@ -245,7 +262,10 @@ def outside_packages(http: Request, actor: Reader) -> OutsidePackagesView:
 def _change(body: OutsideTarget, reason: str | None, http: Request, actor: Actor) -> Response:
     _owner(actor)
     try:
-        package = (body.ecosystem, normal(body.ecosystem, body.name))
+        package = (
+            body.ecosystem,
+            body.name if body.ecosystem == "stack" else normal(body.ecosystem, body.name),
+        )
     except ValueError:
         raise missing() from None
     if reason is not None and find_secrets(reason.encode()):

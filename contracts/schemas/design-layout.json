@@ -1,0 +1,39 @@
+{
+  "$defs": {
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "RepoPath": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/DesignId"
+    },
+    "path": {
+      "$ref": "#/$defs/RepoPath",
+      "maxLength": 600
+    },
+    "responsibility": {
+      "$ref": "#/$defs/DesignText"
+    }
+  },
+  "required": [
+    "id",
+    "path",
+    "responsibility"
+  ],
+  "title": "DesignLayout",
+  "type": "object"
+}

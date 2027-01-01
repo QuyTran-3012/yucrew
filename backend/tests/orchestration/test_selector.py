@@ -2,6 +2,8 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Literal, cast
 
+import pytest
+
 from aegisflow.orchestration.route_rules import RoleRule, RouteRules
 from aegisflow.orchestration.selector import Account, Chosen, Facts, Step, Wait, select_route
 
@@ -275,6 +277,165 @@ def test_quota_order_ignores_legacy_account_model_override():
     assert result.skipped == (("a", "quota"), ("c", "model_not_checked"), ("b", "quota"))
 
 
+def test_system_design_review_prefers_the_other_cli_and_waits_for_its_quota():
+    from aegisflow.orchestration.selector import Assignment
+
+    review = SimpleNamespace(role="reviewer", id="system_design_review")
+    facts = Facts(accounts=(account("a", "claude"), account("b", "codex")))
+    result = select_route(
+        facts,
+        Step(),
+        RULES,
+        review,
+        None,
+        False,
+        frozenset(("claude", "codex")),
+        frozenset(("claude", "codex")),
+        "claude",
+        {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        NOW,
+    )
+    assert isinstance(result, Chosen) and (result.cli, result.independence) == ("codex", "different")
+    result = select_route(
+        facts,
+        Step(),
+        RULES,
+        review,
+        None,
+        False,
+        frozenset(("claude", "codex")),
+        frozenset(("claude", "codex")),
+        "codex",
+        {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        NOW,
+    )
+    assert isinstance(result, Chosen) and (result.cli, result.independence) == ("claude", "different")
+
+    quota = account("b", "codex", quota_exhausted_at=NOW, next_try_at=NOW + timedelta(hours=1))
+    result = select_route(
+        Facts(accounts=(account("a", "claude"), quota)),
+        Step(),
+        RULES,
+        review,
+        None,
+        False,
+        frozenset(("claude", "codex")),
+        frozenset(("claude", "codex")),
+        "claude",
+        {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        NOW,
+    )
+    assert isinstance(result, Wait) and result.cli == "codex" and result.reason == "quota"
+    due = account("b", "codex", quota_exhausted_at=NOW, next_try_at=NOW)
+    result = select_route(
+        Facts(accounts=(account("a", "claude"), due)),
+        Step(),
+        RULES,
+        review,
+        None,
+        False,
+        frozenset(("claude", "codex")),
+        frozenset(("claude", "codex")),
+        "claude",
+        {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        NOW,
+    )
+    assert isinstance(result, Chosen) and (result.cli, result.independence) == ("codex", "different")
+
+    role_assignment = Assignment(
+        scope="role", item="reviewer", level="", choices=(("a", "model"), ("b", "model")), revision=1
+    )
+    assigned = Facts(accounts=facts.accounts, assignments=(role_assignment,))
+    result = select_route(
+        assigned,
+        Step(),
+        RULES,
+        review,
+        None,
+        False,
+        frozenset(("claude", "codex")),
+        frozenset(("claude", "codex")),
+        "claude",
+        {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        NOW,
+    )
+    assert isinstance(result, Chosen) and result.cli == "codex"
+
+    stage_assignment = Assignment(
+        scope="stage",
+        item="system_design_review",
+        level="",
+        choices=(("a", "model"), ("b", "model")),
+        revision=1,
+    )
+    assigned = Facts(accounts=facts.accounts, assignments=(stage_assignment,))
+    result = select_route(
+        assigned,
+        Step(),
+        RULES,
+        review,
+        None,
+        False,
+        frozenset(("claude", "codex")),
+        frozenset(("claude", "codex")),
+        "claude",
+        {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        NOW,
+    )
+    assert isinstance(result, Chosen) and result.cli == "claude"
+
+
+def test_system_design_review_falls_back_only_when_other_cli_is_unusable():
+    review = SimpleNamespace(role="reviewer", id="system_design_review")
+    unusable = (
+        (
+            Facts(accounts=(account("a", "claude"),)),
+            frozenset(("claude", "codex")),
+            frozenset(("claude", "codex")),
+            {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        ),
+        (
+            Facts(accounts=(account("a", "claude"), account("b", "codex"))),
+            frozenset(("claude",)),
+            frozenset(("claude", "codex")),
+            {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        ),
+        (
+            Facts(accounts=(account("a", "claude"), account("b", "codex"))),
+            frozenset(("claude", "codex")),
+            frozenset(("claude",)),
+            {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        ),
+        (
+            Facts(accounts=(account("a", "claude"), account("b", "codex", enabled=False))),
+            frozenset(("claude", "codex")),
+            frozenset(("claude", "codex")),
+            {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        ),
+        (
+            Facts(accounts=(account("a", "claude"), account("b", "codex"))),
+            frozenset(("claude", "codex")),
+            frozenset(("claude", "codex")),
+            {"claude": {"strong": "model"}, "codex": {"strong": None}},
+        ),
+    )
+    for facts, allowed, certified, defaults in unusable:
+        result = select_route(
+            facts,
+            Step(),
+            RULES,
+            review,
+            None,
+            False,
+            allowed,
+            certified,
+            "claude",
+            cast(dict[str, dict[str, str | None]], defaults),
+            NOW,
+        )
+        assert isinstance(result, Chosen) and (result.cli, result.independence) == ("claude", "same")
+
+
 def test_switch_off_without_a_pinned_account_still_finds_one():
     facts = Facts(accounts=(account("a", "claude"),), auto_switch=(("claude", False),))
     both = frozenset(("claude", "codex"))
@@ -437,3 +598,42 @@ def test_manager_wish_keeps_matching_account_pin_when_switching_is_off():
         wish=ManagerWish(action="other_cli", cli="claude", model="model"),
     )
     assert isinstance(result, Wait) and result.reason == "busy"
+
+
+def test_design_review_uses_free_author_account_after_busy_one():
+    review = SimpleNamespace(role="reviewer", id="system_design_review")
+    facts = Facts(accounts=(account("a", "claude", running_count=1, max_parallel=1), account("c", "claude")))
+    result = select_route(
+        facts,
+        Step(),
+        RULES,
+        review,
+        None,
+        False,
+        frozenset(("claude", "codex")),
+        frozenset(("claude", "codex")),
+        "claude",
+        {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        NOW,
+    )
+    assert isinstance(result, Chosen) and result.account_id == "c"
+
+
+@pytest.mark.parametrize("unavailable", [{"enabled": False}, {"needs_signin": True}])
+def test_design_review_releases_pin_when_other_cli_disabled(unavailable):
+    review = SimpleNamespace(role="reviewer", id="system_design_review")
+    facts = Facts(accounts=(account("a", "claude"), account("b", "codex", **unavailable)))
+    result = select_route(
+        facts,
+        Step(cli="codex", account_id="b"),
+        RULES,
+        review,
+        None,
+        False,
+        frozenset(("claude", "codex")),
+        frozenset(("claude", "codex")),
+        "claude",
+        {"claude": {"strong": "model"}, "codex": {"strong": "model"}},
+        NOW,
+    )
+    assert isinstance(result, Chosen) and result.account_id == "a"

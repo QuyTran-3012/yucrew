@@ -17,6 +17,7 @@ export function QuestionCard({
   refreshQuestion,
   onRecorded,
   onUnavailable,
+  heading: Heading = "h2",
 }: {
   question: ManagerQuestion;
   projectId?: string;
@@ -25,6 +26,7 @@ export function QuestionCard({
   refreshQuestion?: () => Promise<ManagerQuestion | null>;
   onRecorded?: (answer: NonNullable<ManagerQuestion["answered"]>) => void;
   onUnavailable?: () => void;
+  heading?: "h2" | "h4";
 }) {
   const { locale } = useLocale();
   const l = (en: string, vi: string) => (locale === "vi" ? vi : en);
@@ -133,15 +135,17 @@ export function QuestionCard({
   return (
     <section className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-5 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">
+        <Heading className="text-lg font-semibold">
           {answered
             ? l("Your answer to the Manager", "Câu trả lời của bạn cho Manager")
             : l("The Manager needs your decision", "Manager cần bạn quyết")}
-        </h2>
-        <StatusBadge
-          code={answered ? "succeeded" : "waiting_answer"}
-          label={answered ? l("Answered", "Đã trả lời") : undefined}
-        />
+        </Heading>
+        <div className="min-w-0 max-w-full [&>span]:max-w-full [&>span]:whitespace-normal [&>span>svg]:shrink-0">
+          <StatusBadge
+            code={answered ? "succeeded" : "waiting_answer"}
+            label={answered ? l("Answered", "Đã trả lời") : undefined}
+          />
+        </div>
       </div>
       {answered ? (
         <div className="space-y-2">
@@ -255,6 +259,7 @@ export function QuestionCard({
           {question.canAnswer && (
             <div className="space-y-2">
               <Button
+                className="h-auto max-w-full whitespace-normal py-2 text-left"
                 disabled={locked || !sendAnswer || !selected || (selected.kind === "other" && !text.trim())}
                 onClick={() => void submit()}
               >

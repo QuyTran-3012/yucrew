@@ -1,0 +1,53 @@
+groups:
+  implement-core:
+    stage: implement
+    skills: [karpathy-guidelines]
+    tasks: [task-1, task-2]
+  implement-fastapi:
+    stage: implement
+    skills: [fastapi]
+    tasks: [task-1, task-2]
+  implement-vue:
+    stage: implement
+    skills: [vue-best-practices]
+    tasks: []
+  implement-nestjs:
+    stage: implement
+    skills: [nestjs-best-practices]
+    tasks: []
+  implement-mongodb:
+    stage: implement
+    skills: [mongodb-schema-design]
+    tasks: []
+  implement-redis:
+    stage: implement
+    skills: [redis-core]
+    tasks: []
+  implement-rust:
+    stage: implement
+    skills: [rust-best-practices]
+    tasks: []
+  implement-mysql:
+    stage: implement
+    skills: [mysql-patterns]
+    tasks: []
+  review-core:
+    stage: review
+    skills: [karpathy-guidelines]
+    tasks: [task-1, task-2]
+  review-stack:
+    stage: review
+    skills: [fastapi]
+    tasks: []
+  plan-core:
+    stage: plan
+    skills: [spec-task-split]
+    tasks: []
+  system-design-core:
+    stage: system_design
+    skills: [codebase-design]
+    tasks: []
+  system-design-review-core:
+    stage: system_design_review
+    skills: [codebase-design]
+    tasks: []

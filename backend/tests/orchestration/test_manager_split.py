@@ -259,6 +259,102 @@ def test_five_tasks_split_third_into_three_and_seal_latest(engine, db, split_cas
     assert db.scalar(select(func.count()).select_from(t.manager_question)) == 0
 
 
+def test_split_replays_with_the_approved_design(engine, db, split_case):
+    from hashlib import sha256
+
+    from aegisflow.contracts.base import digest_of
+    from aegisflow.manager.design_bundle import bundles
+    from aegisflow.manager.plan_approval import approved_plan
+    from tests.manager.test_refine import design
+
+    item = split_case
+    d = design().model_copy(update={"scope": "delta", "decisions": ()})
+    with engine.begin() as conn:
+        run_id, attempt_id = uuid4().hex, uuid4().hex
+        conn.execute(
+            insert(t.stage_run).values(
+                project_id=item.case.p,
+                request_id=item.case.r,
+                id=run_id,
+                stage_id="system_design",
+                scope="request",
+                status="succeeded",
+                revision=1,
+            )
+        )
+        conn.execute(
+            insert(t.attempt).values(
+                project_id=item.case.p,
+                request_id=item.case.r,
+                stage_run_id=run_id,
+                id=attempt_id,
+                generation=1,
+                policy_epoch=0,
+                ended_at=item.case.at,
+            )
+        )
+        data = d.model_dump(mode="json")
+        digest = sha256(canonical_json(data)).hexdigest()
+        assert item.case.store.write(canonical_json(data)) == digest
+        conn.execute(
+            insert(t.artifact).values(
+                **artifact_row(
+                    item.case.p,
+                    item.case.r,
+                    run_id,
+                    attempt_id,
+                    "system_design",
+                    content=data,
+                    sha256=digest,
+                    blob_sha256=digest,
+                )
+            )
+        )
+        old = Plan.model_validate(conn.scalar(select(t.plan.c.payload)))
+        tasks = tuple(
+            task.model_copy(update={"design_refs": ("component",)}) if task.key == "TASK-3" else task
+            for task in old.tasks
+        )
+        value = old.model_copy(update={"tasks": tasks, "design_digest": digest_of(d)})
+        value = value.model_copy(update={"digest": digest_of(value, {"digest"})})
+        conn.execute(update(t.plan).values(payload=value.model_dump(mode="json"), digest=value.digest))
+        approval = dict(conn.execute(select(t.approval)).one()._mapping)
+        conn.execute(delete(t.approval))
+        bundle = bundles(conn, ((item.case.p, item.case.r),))[(item.case.p, item.case.r)]
+        conn.execute(insert(t.approval).values(approval | {"digest": value.digest, "design_bundle": bundle}))
+        assert approved_plan(conn, item.case.p, item.case.r) is not None
+    proposal = Proposal(
+        pieces=tuple(
+            piece.model_copy(update={"design_refs": ("component",) if i == 0 else ()})
+            for i, piece in enumerate(item.proposed)
+        )
+    )
+    original_call = item.cycle.call
+
+    def answer(*args, **kwargs):
+        result = original_call(*args, **kwargs)
+        return (
+            result.model_copy(update={"text": proposal.model_dump_json()})
+            if kwargs["call_id"].startswith("split-")
+            else result
+        )
+
+    item.cycle.call = answer
+    db.rollback()
+    assert item.cycle.run()
+    with engine.connect() as conn:
+        accepted = approved_plan(conn, item.case.p, item.case.r)
+        assert accepted is not None and accepted.plan.version == 2
+        value = Plan.model_validate(accepted.plan.payload)
+        assert value.design_digest == digest_of(d)
+        assert sum("component" in task.design_refs for task in value.tasks) == 1
+        from aegisflow.api.request_views import load_requests
+
+        request = conn.execute(select(t.request).where(t.request.c.id == item.case.r)).one()
+        views, _, _ = load_requests(conn, REGISTRY, item.case.p, [request])
+        assert views[0].plans[-1].refinement is not None
+
+
 def test_split_api_exposes_latest_origin_and_approved_difference(engine, db, split_case):
     from aegisflow.api.request_views import load_requests
 
@@ -713,7 +809,8 @@ def test_final_bugfix_check_retains_repros_from_completed_tasks(
                 )
             )
     monkeypatch.setattr(module, "_snapshot", lambda *args: (value, (), (), None))
-    monkeypatch.setattr(module, "load_candidate", lambda *args, **kwargs: object())
+    monkeypatch.setattr(module, "load_candidate", lambda *args, **kwargs: SimpleNamespace(head_sha="a" * 40))
+    monkeypatch.setattr(module, "queue_task_graph", lambda *args: None)
     monkeypatch.setattr(module, "load_scripts", lambda *args: ())
     monkeypatch.setattr(module, "load_commands", lambda *args: ())
     seen = []

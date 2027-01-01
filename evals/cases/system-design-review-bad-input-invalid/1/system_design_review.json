@@ -1,0 +1,1 @@
+{"findings":[{"id":"finding-one","level":"must_fix","section":"missing-section","reason":"The design misses a requirement.","suggestion":"Add the missing part."}]}

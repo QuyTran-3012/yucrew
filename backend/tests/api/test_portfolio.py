@@ -517,9 +517,9 @@ def test_quota_wait_views_count_live_requests_and_scope_projects(
     profile(engine, "claude")
     planning_request = make_request(visible, status="planning")
     planning_run = "quota-planning"
-    planning_stage = next(
-        stage for stage in workflow.planning if app.state.registry.stages[stage].role == "planner"
-    )
+    from tests.orchestration.conftest import expanded_stage
+
+    planning_stage, planning_index = expanded_stage("planner", registry=app.state.registry)
     with engine.begin() as conn:
         conn.execute(
             insert(t.stage_run).values(
@@ -530,7 +530,7 @@ def test_quota_wait_views_count_live_requests_and_scope_projects(
                 scope="request",
                 revision=1,
                 status="queued",
-                step_index=workflow.planning.index(planning_stage),
+                step_index=planning_index,
             )
         )
         quota_account = account(conn, quota_exhausted_at=now, next_try_at=due)

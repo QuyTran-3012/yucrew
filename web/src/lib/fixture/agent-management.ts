@@ -28,6 +28,7 @@ function roleOf(id: string): string | null {
 export function agentManagementFixture(
   snapshots: () => StudioSnapshot[],
   clock: () => string,
+  agentVersionState: import("../studio-client").Portfolio["agentVersionState"] = "ok",
 ): AgentManagementClient & {
   setRegistry(value: Awaited<ReturnType<AgentManagementClient["agentRegistry"]>>): void;
 } {
@@ -242,6 +243,7 @@ export function agentManagementFixture(
       });
       return {
         value: {
+          agentVersionState,
           version: registry.digest,
           installedVersion: registry.digest,
           active: false,

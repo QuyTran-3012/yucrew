@@ -354,7 +354,14 @@ def test_gate_missing_digest_blocks(db, make_project, seed_gate, kind, source):
     assert (current.status, current.blocked_reason) == ("blocked", "input_missing")
 
 
-def test_feature_walk_two_dependent_tasks_to_pr_gate(db, make_project, seed_gate, add_artifact):
+@pytest.mark.parametrize("choice", [None, "skip"])
+def test_feature_walk_two_dependent_tasks_to_pr_gate(
+    db, make_project, seed_gate, add_artifact, owner, choice
+):
+    from aegisflow.contracts.base import digest_of
+    from tests.manager.test_refine import plan as make_plan
+    from tests.manager.test_refine import task as make_task
+
     seeded = seed_gate(
         make_project("walk"),
         workflow="feature",
@@ -372,6 +379,15 @@ def test_feature_walk_two_dependent_tasks_to_pr_gate(db, make_project, seed_gate
         "review",
     ):
         add_artifact(seeded, kind, None)
+    value = make_plan(make_task("TASK-1"), make_task("TASK-2", depends_on=("TASK-1",)))
+    value = value.model_copy(update={"workflow": "feature"})
+    value = value.model_copy(update={"digest": digest_of(value, {"digest"})})
+    db.execute(
+        update(tables.plan)
+        .where(tables.plan.c.request_id == seeded.request_id)
+        .values(payload=value.model_dump(mode="json"), digest=value.digest)
+    )
+    db.execute(update(request).where(request.c.id == seeded.request_id).values(base_sha=value.base_sha))
     registry = load_registry(Path(__file__).resolve().parents[3])
     w = registry.workflows["feature"]
     db.execute(
@@ -382,13 +398,21 @@ def test_feature_walk_two_dependent_tasks_to_pr_gate(db, make_project, seed_gate
         .where(tables.gate.c.gate_run_id == seeded.gate_run_id)
         .values(closed_at=datetime.now(UTC), closed_reason="superseded")
     )
-    db.execute(update(request).where(request.c.id == seeded.request_id).values(status="planning", cursor=0))
-    expected = [
-        (w.planning[0], None, "queued", None),
-        (w.planning[1], None, "queued", None),
-        (w.planning[2], None, "queued", None),
-        (w.planning[3], None, "waiting_approval", None),
+    db.execute(
+        update(request)
+        .where(request.c.id == seeded.request_id)
+        .values(status="planning", cursor=0, design_choice=choice, design_scope="none" if choice else None)
+    )
+    expected: list[tuple[str, str | None, str, str | None]] = [
+        ("context_pack", None, "queued", None),
+        ("intake", None, "queued", None),
     ]
+    if choice:
+        expected.append(("system_design", None, "skipped", "condition false: request.needs_system_design"))
+        expected.append(
+            ("system_design_review", None, "skipped", "condition false: request.needs_design_review")
+        )
+    expected += [("plan", None, "queued", None), ("gate_plan", None, "waiting_approval", None)]
     expected += [(s, None, "skipped", "condition false: request.needs_design") for s in w.design.stages]
     expected += [
         (w.per_task[0], "TASK-1", "queued", None),
@@ -426,6 +450,24 @@ def test_feature_walk_two_dependent_tasks_to_pr_gate(db, make_project, seed_gate
             update(tables.stage_run).where(tables.stage_run.c.id == current.id).values(status="succeeded")
         )
         if current.status == "waiting_approval":
+            current_gate = db.execute(
+                select(tables.gate).where(tables.gate.c.gate_run_id == current.id)
+            ).one()
+            db.execute(
+                insert(tables.approval).values(
+                    project_id=seeded.project_id,
+                    id=uuid4().hex,
+                    request_id=seeded.request_id,
+                    gate_run_id=current.id,
+                    gate="plan",
+                    target_id=seeded.request_id,
+                    revision=current_gate.target_revision,
+                    digest=current_gate.digest,
+                    design_bundle=current_gate.design_bundle,
+                    decision="approved",
+                    actor_id=owner,
+                )
+            )
             db.execute(
                 update(tables.gate)
                 .where(tables.gate.c.gate_run_id == current.id)

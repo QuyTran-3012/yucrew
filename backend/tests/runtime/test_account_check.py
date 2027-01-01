@@ -383,13 +383,15 @@ def test_replacement_crash_blocks_check_and_spawn_until_reconciled(engine, db, t
         key = tmp_path / "gate-key"
         key.write_text("fake")
         settings = Settings(database_url="postgresql://unused", data_dir=tmp_path, key_file=key)
-        binary = BinaryIdentity(path="fake", sha256="a" * 64, version="1")
+        from tests.runtime.conftest import supported_cli_version
+
+        binary = BinaryIdentity(path="fake", sha256="a" * 64, version=supported_cli_version("claude"))
         with engine.begin() as conn:
             conn.execute(
                 insert(t.runtime_profile).values(
                     id="p",
-                    cli="x",
-                    cli_version="1",
+                    cli="claude",
+                    cli_version=supported_cli_version("claude"),
                     os="linux",
                     backend="x",
                     binary_sha256="a" * 64,

@@ -16,6 +16,8 @@ import { ProjectPreview } from "./project-preview";
 import { BootstrapStatus } from "./bootstrap-status";
 import { CreateRepository } from "./create-repository";
 import { ProjectList } from "./project-list";
+import { ExistingRepositorySetup } from "./existing/existing-repository-setup";
+import { useIntentIdFromUrl, useProjectIdFromUrl } from "./existing/use-existing-repository";
 
 type Values = {
   project_name: string;
@@ -31,7 +33,7 @@ const initial: Values = {
   integrations: [],
   domains: [],
 };
-export function NewProject() {
+function NewRepositoryFromTemplate() {
   const { client } = useStudio();
   const { locale } = useLocale();
   const t = messages[locale];
@@ -204,6 +206,7 @@ export function NewProject() {
         />
       ) : (
         <>
+          <Card className="text-sm text-muted-foreground">{t.designFlow}</Card>
           {error && (
             <div role="alert">
               {error === "templates_unavailable"
@@ -339,6 +342,57 @@ export function NewProject() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+export function NewProject() {
+  const { locale } = useLocale();
+  const projectIdFromUrl = useProjectIdFromUrl();
+  const intentIdFromUrl = useIntentIdFromUrl();
+  const [choice, setChoice] = useState<"choose" | "existing" | "template">("choose");
+  // Liên kết tới một lần tạo repository mở thẳng trạng thái của nó, không qua màn chọn.
+  if (choice === "template" || intentIdFromUrl) return <NewRepositoryFromTemplate />;
+  if (choice === "existing" || projectIdFromUrl) return <ExistingRepositorySetup />;
+  const t =
+    locale === "vi"
+      ? {
+          title: "Dự án mới",
+          description: "Chọn cách bắt đầu project.",
+          existing: "Repository có sẵn",
+          existingDescription: "Nối một repository GitHub đã có.",
+          template: "Tạo repository mới",
+          templateDescription: "Tạo repository từ một mẫu có sẵn.",
+        }
+      : {
+          title: "New project",
+          description: "Choose how to start your project.",
+          existing: "Existing repository",
+          existingDescription: "Connect an existing GitHub repository.",
+          template: "Create a new repository",
+          templateDescription: "Create a repository from a template.",
+        };
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-6 min-w-0">
+      <PageHeader title={t.title} description={t.description} />
+      <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+        <button
+          type="button"
+          className="rounded-lg border border-border bg-card p-6 text-left text-card-foreground transition-colors hover:bg-accent focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ring"
+          onClick={() => setChoice("existing")}
+        >
+          <span className="block text-lg font-semibold">{t.existing}</span>
+          <span className="mt-2 block text-sm text-muted-foreground">{t.existingDescription}</span>
+        </button>
+        <button
+          type="button"
+          className="rounded-lg border border-border bg-card p-6 text-left text-card-foreground transition-colors hover:bg-accent focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ring"
+          onClick={() => setChoice("template")}
+        >
+          <span className="block text-lg font-semibold">{t.template}</span>
+          <span className="mt-2 block text-sm text-muted-foreground">{t.templateDescription}</span>
+        </button>
+      </div>
     </div>
   );
 }

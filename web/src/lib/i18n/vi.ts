@@ -9,6 +9,9 @@ import { vi as repositories } from "@/features/repositories/messages";
 import { vi as session } from "@/features/session/messages";
 import type { Messages } from "./en";
 export const vi: Messages = {
+  "agentVersion.unavailable":
+    "Phiên bản agent đang dùng không chạy được với bản YuCrew này. Yêu cầu mới sẽ bị chặn.",
+  "agentVersion.review": "Xem phiên bản agent",
   "repositories.newProject": "Dự án mới",
   "assignments.title": "Phân công",
   "evaluation.title": "Đánh giá",

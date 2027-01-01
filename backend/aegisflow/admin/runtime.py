@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import Engine, func, insert, select, update
+from sqlalchemy import Connection, Engine, func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from aegisflow.admin.owner import BAD_INPUT, OwnerError
@@ -40,6 +40,10 @@ def validate_report(report: dict[str, Any]) -> None:
     ):
         raise OwnerError(BAD_INPUT, "report exceptions not valid")
     cases = report.get("cases")
+    if isinstance(cases, list) and not any(
+        isinstance(case, dict) and case.get("id") == "code-map-tool" for case in cases
+    ):
+        required = {key: value for key, value in required.items() if key != "code-map-tool"}
     if (
         not isinstance(cases, list)
         or len(cases) != len(required)
@@ -54,6 +58,13 @@ def certify(engine: Engine, path: Path) -> None:
         report = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(report, dict):
             raise ValueError
+    except (OSError, ValueError, TypeError):
+        raise OwnerError(BAD_INPUT, "invalid report") from None
+    certify_report(engine, report)
+
+
+def certify_report(engine: Engine, report: dict[str, Any]) -> None:
+    try:
         validate_report(report)
         profile = report["profile"]
         profile_id = profile["id"]
@@ -64,7 +75,7 @@ def certify(engine: Engine, path: Path) -> None:
             raise OwnerError(BAD_INPUT, "invalid report")
         version = profile["version"]
         if not isinstance(version, str) or not supports(f"{profile['cli']}/{version}"):
-            raise OwnerError(BAD_INPUT, f"cli version not supported: {profile['cli']} {version}")
+            raise OwnerError(BAD_INPUT, "cli_version_unknown")
         values = dict(
             id=profile_id,
             cli=profile["cli"],
@@ -102,47 +113,71 @@ def set_enabled(
     if enabled and not accept_terms:
         raise OwnerError(BAD_INPUT, "terms acceptance required")
     with engine.begin() as conn:
-        row = (
-            conn.execute(select(runtime_profile).where(runtime_profile.c.id == profile_id).with_for_update())
-            .mappings()
-            .one_or_none()
+        set_enabled_in_transaction(
+            conn,
+            profile_id,
+            enabled=enabled,
+            accept_terms=accept_terms,
+            accept_exceptions=accept_exceptions,
         )
-        if row is None:
-            raise OwnerError(BAD_INPUT, "profile not found")
-        if enabled:
-            cli_version = row["cli_version"]
-            if not supports(f"{row['cli']}/{cli_version}"):
-                raise OwnerError(BAD_INPUT, f"cli version not supported: {row['cli']} {cli_version}")
-            if (
-                row["report"] is None
-                or row["certified_at"] is None
-                or row["report_digest"] != row["report"].get("digest")
-            ):
-                raise OwnerError(BAD_INPUT, "invalid report")
-            validate_report(row["report"])
-            expected = tuple(row["report"].get("exceptions", []))
-            if set(accept_exceptions) != set(expected) or len(accept_exceptions) != len(expected):
-                names = ", ".join(expected) if expected else "none"
-                raise OwnerError(BAD_INPUT, f"exceptions must be accepted: {names}")
-        conn.execute(
-            update(runtime_profile)
-            .where(runtime_profile.c.id == profile_id)
-            .values(
-                status="enabled" if enabled else "disabled",
-                enabled_at=func.now() if enabled else None,
-                revision=runtime_profile.c.revision + 1,
-            )
+
+
+def set_enabled_in_transaction(
+    conn: Connection,
+    profile_id: str,
+    *,
+    enabled: bool,
+    accept_terms: bool = False,
+    accept_exceptions: tuple[str, ...] = (),
+    actor_id: str | None = None,
+    audit_metadata: dict[str, Any] | None = None,
+) -> None:
+    if enabled and not accept_terms:
+        raise OwnerError(BAD_INPUT, "terms acceptance required")
+    row = (
+        conn.execute(select(runtime_profile).where(runtime_profile.c.id == profile_id).with_for_update())
+        .mappings()
+        .one_or_none()
+    )
+    if row is None:
+        raise OwnerError(BAD_INPUT, "profile not found")
+    if enabled:
+        cli_version = row["cli_version"]
+        if not supports(f"{row['cli']}/{cli_version}"):
+            raise OwnerError(BAD_INPUT, "cli_version_unknown")
+        if (
+            row["report"] is None
+            or row["certified_at"] is None
+            or row["report_digest"] != row["report"].get("digest")
+        ):
+            raise OwnerError(BAD_INPUT, "invalid report")
+        validate_report(row["report"])
+        expected = tuple(row["report"].get("exceptions", []))
+        if set(accept_exceptions) != set(expected) or len(accept_exceptions) != len(expected):
+            names = ", ".join(expected) if expected else "none"
+            raise OwnerError(BAD_INPUT, f"exceptions must be accepted: {names}")
+    conn.execute(
+        update(runtime_profile)
+        .where(runtime_profile.c.id == profile_id)
+        .values(
+            status="enabled" if enabled else "disabled",
+            enabled_at=func.now() if enabled else None,
+            revision=runtime_profile.c.revision + 1,
         )
-        conn.execute(
-            insert(audit_log).values(
-                action="runtime.enable" if enabled else "runtime.disable",
-                detail=(
-                    {"profile": profile_id, "exceptions": list(row["report"].get("exceptions", []))}
-                    if enabled and row["report"].get("exceptions")
-                    else {"profile": profile_id}
-                ),
-            )
+    )
+    conn.execute(
+        insert(audit_log).values(
+            actor_id=actor_id,
+            action="runtime.enable" if enabled else "runtime.disable",
+            detail=(
+                {
+                    "profile": profile_id,
+                    **({"exceptions": list(row["report"].get("exceptions", []))} if enabled else {}),
+                    **(audit_metadata or {}),
+                }
+            ),
         )
+    )
 
 
 def _account_dir(data_dir: Path, account_id: str, *, create: bool) -> int:

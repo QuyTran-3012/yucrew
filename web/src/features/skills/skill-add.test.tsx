@@ -57,19 +57,19 @@ it("keeps the newest preview when responses arrive out of order", async () => {
   await waitFor(() => expect(replies).toHaveLength(2));
   await act(async () =>
     replies[1]({
-      perStage: [{ stage: "plan", projectId: null, now: 1, after: 2, limit: 6 }],
+      perStage: [{ stage: "plan", projectId: null, now: 1, after: 2, limit: 10, leftOut: [] }],
       blocked: [],
       pullRequests: 2,
     }),
   );
   await act(async () =>
     replies[0]({
-      perStage: [{ stage: "plan", projectId: null, now: 0, after: 1, limit: 6 }],
+      perStage: [{ stage: "plan", projectId: null, now: 0, after: 1, limit: 10, leftOut: [] }],
       blocked: [],
       pullRequests: 1,
     }),
   );
-  expect(screen.getByText("Selected stages have room, at most 2/6 skills")).toBeVisible();
+  expect(screen.getByText("Selected stages have room, at most 2/10 skills")).toBeVisible();
 });
 
 it("hides the block when the endpoint does not exist", async () => {
@@ -393,4 +393,40 @@ it("shows the community failure code", async () => {
     </LocaleProvider>,
   );
   expect(await screen.findByText("The post search timed out.")).toBeVisible();
+});
+
+it.each(["en", "vi"] as const)("shows a nonblocking skill ceiling warning in %s", async (locale) => {
+  const base = createHarness().client;
+  const { searchId } = await base.createSkillSearch({ kind: "link", url: "test" }, `warn-${locale}`);
+  const before = await base.skillSearch(searchId);
+  await base.readSkillSearch(searchId, before.candidates[0].id, before.etag, "read");
+  const search = await base.skillSearch(searchId);
+  search.ticket!.stages = ["plan"];
+  const client = {
+    ...base,
+    previewSkillSearch: async () => ({
+      perStage: [
+        { stage: "plan", projectId: null, now: 10, after: 11, limit: 10 as const, leftOut: ["extra-skill"] },
+      ],
+      blocked: [],
+      pullRequests: 0,
+    }),
+  };
+  localStorage.setItem("aegisflow.locale", locale);
+  render(
+    <LocaleProvider>
+      <StudioProvider client={client}>
+        <SkillTicket search={search} stages={[]} projects={[]} />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  expect(
+    await screen.findByText(
+      locale === "vi"
+        ? /Skill bị bỏ do vượt giới hạn: extra-skill/
+        : /Skills left out because the limit is exceeded: extra-skill/,
+    ),
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: locale === "vi" ? "Thêm skill" : "Add skill" })).toBeEnabled();
+  localStorage.clear();
 });

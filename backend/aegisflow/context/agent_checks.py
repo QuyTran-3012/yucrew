@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from aegisflow.api.secret_filter import find_secrets
 from aegisflow.context.agent_bundle import AgentVersionError, Bundle, materialize
 from aegisflow.context.agent_changes import Changes, apply_changes
+from aegisflow.context.output_schema import NOT_IN_PROMPT
 from aegisflow.contracts.library import LibraryBinding, LibraryScope
 from aegisflow.execution.claude_build import CERTIFIED
 from aegisflow.library import loader, resolver
@@ -37,8 +38,7 @@ def check(
 
     prompt = data.get("prompts", {}).get(stage_id, base.config.prompts[stage_id])
     add("prompt_length", 1 <= len(prompt) <= 6000, value=len(prompt), limit=6000)
-    # `diff` và `patch` lấy từ bản làm việc, agent không tự ghi file đó.
-    names = [o.name for o in stage.all_outputs if o.owner == "llm" and o.name not in ("diff", "patch")]
+    names = [o.name for o in stage.all_outputs if o.owner == "llm" and o.name not in NOT_IN_PROMPT]
     add("prompt_outputs", all(name in prompt for name in names))
     add("prompt_secret", not bool(find_secrets(prompt.encode("utf-8"))))
     limits = []

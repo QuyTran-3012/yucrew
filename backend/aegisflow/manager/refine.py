@@ -9,7 +9,16 @@ from pydantic import Field, ValidationError
 
 from aegisflow.context.estimate import estimate
 from aegisflow.context.globs import matches
-from aegisflow.contracts.artifacts import AllowedFile, Plan, PlanTask, Skill
+from aegisflow.contracts.artifacts import (
+    AllowedFile,
+    ArtifactError,
+    Plan,
+    PlanTask,
+    Skill,
+    SystemDesign,
+    validate_decision_file,
+    validate_plan_design,
+)
 from aegisflow.contracts.base import Contract, Flag, Id, TaskKey, Text, digest_of
 from aegisflow.contracts.entities import TaskStatus
 from aegisflow.manager.ticket import _constant, _pairs
@@ -29,6 +38,7 @@ class Piece(Contract):
     touches_backend: Flag
     risk: Literal["low", "med", "high"]
     skills: tuple[Skill, ...]
+    design_refs: tuple[Id, ...] = Field(default=(), exclude_if=lambda value: not value)
 
 
 class Proposal(Contract):
@@ -62,7 +72,13 @@ def _covered(pattern: str, rules: tuple[str, ...]) -> bool:
     return not any(c in pattern for c in "*?[") and any(matches(pattern, rule) for rule in rules)
 
 
-def refine(plan: Plan, task_key: str, pieces: tuple[Piece, ...], task_states: TaskStates) -> Plan | Refused:
+def refine(
+    plan: Plan,
+    task_key: str,
+    pieces: tuple[Piece, ...],
+    task_states: TaskStates,
+    design: SystemDesign | None = None,
+) -> Plan | Refused:
     """Chỉ thay task lỗi; dữ liệu lịch sử và giới hạn do bộ điều phối cung cấp."""
     old = next((task for task in plan.tasks if task.key == task_key), None)
     if old is None:
@@ -76,6 +92,12 @@ def refine(plan: Plan, task_key: str, pieces: tuple[Piece, ...], task_states: Ta
         return Refused(code="task_state")
     if len(pieces) not in (2, 3, 4):
         return Refused(code="piece_count")
+    old_refs = set(old.design_refs)
+    piece_refs = tuple(ref for piece in pieces for ref in piece.design_refs)
+    if old_refs != set(piece_refs) or any(
+        len(set(piece.design_refs)) != len(piece.design_refs) for piece in pieces
+    ):
+        return Refused(code="design")
     if states[task_key].depth >= 2:
         return Refused(code="depth")
     if len(plan.tasks) - 1 + len(pieces) > task_states.max_tasks:
@@ -121,6 +143,7 @@ def refine(plan: Plan, task_key: str, pieces: tuple[Piece, ...], task_states: Ta
             ui=old.ui if piece.touches_ui else None,
             skills=piece.skills,
             file_templates=old.file_templates,
+            design_refs=piece.design_refs,
         )
         for index, piece in enumerate(pieces)
     )
@@ -141,7 +164,16 @@ def refine(plan: Plan, task_key: str, pieces: tuple[Piece, ...], task_states: Ta
         result = Plan.model_validate(plan.model_dump() | {"version": plan.version + 1, "tasks": tuple(tasks)})
     except ValidationError:
         return Refused(code="dependencies")
-    return result.model_copy(update={"digest": digest_of(result, {"digest"})})
+    result = result.model_copy(update={"digest": digest_of(result, {"digest"})})
+    try:
+        validate_plan_design(result, design)
+        if design is not None:
+            validate_decision_file(
+                result, design, tuple(path for task in plan.tasks for path in task.allowed_files)
+            )
+    except (ArtifactError, ValueError):
+        return Refused(code="design")
+    return result
 
 
 SYSTEM = """You are the Manager proposing a split of one failed task, separately from diagnosis.
@@ -153,11 +185,19 @@ inherit the old dependencies in code. Together cover exactly the old criteria an
 all old tests, use only old skills and keep risk at least as high. Keep wildcard file patterns
 verbatim in at least one piece; literal files may be distributed. A UI task must retain at least
 one touches_ui piece; code copies the existing UI metadata. Preserve the language of the task.
+Carry every design ref from the failed task at least once and invent no refs; each decision ref must
+belong to exactly one piece. An invalid design ref split is refused with code design.
 The response schema is:
 """ + json.dumps(Proposal.model_json_schema(), separators=(",", ":"))
 
 
-def propose(plan: Plan, task_key: str, task_states: TaskStates, ask: Ask) -> Proposal | Refused:
+def propose(
+    plan: Plan,
+    task_key: str,
+    task_states: TaskStates,
+    ask: Ask,
+    design: SystemDesign | None = None,
+) -> Proposal | Refused:
     """Hỏi tối đa hai lần; bên gọi giữ lease và dùng đường quỹ Manager chung."""
     from aegisflow.manager.evidence import clean_evidence
 
@@ -175,7 +215,34 @@ def propose(plan: Plan, task_key: str, task_states: TaskStates, ask: Ask) -> Pro
             return [clean(item) for item in value]
         return value
 
-    data = {key: clean(value) for key, value in task.model_dump(mode="json").items()}
+    data = {key: clean(value) for key, value in task.model_dump(mode="json").items() if key != "design_refs"}
+    design_items = {}
+    if design is not None:
+        for part in (
+            design.stack,
+            design.components,
+            design.connections,
+            design.data,
+            design.api,
+            design.layout,
+            design.decisions,
+            design.assumptions,
+        ):
+            for item in part:
+                design_items[item.id] = next(
+                    (
+                        getattr(item, field)
+                        for field in ("name", "choice", "text", "path", "description")
+                        if getattr(item, field, None) is not None
+                    ),
+                    item.id,
+                )
+                for child in (*getattr(item, "fields", ()), *getattr(item, "relations", ())):
+                    design_items[child.id] = getattr(child, "name", getattr(child, "description", child.id))
+    if task.design_refs:
+        data["design_refs"] = [
+            {"id": ref, "title": clean(design_items.get(ref, ref))} for ref in task.design_refs
+        ]
     failure = Refused(code="proposal_invalid")
     for _ in range(2):
         content = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -190,7 +257,7 @@ def propose(plan: Plan, task_key: str, task_states: TaskStates, ask: Ask) -> Pro
         except (ValueError, TypeError, RecursionError):
             failure = Refused(code="proposal_invalid")
         else:
-            result = refine(plan, task_key, proposal.pieces, task_states)
+            result = refine(plan, task_key, proposal.pieces, task_states, design)
             if isinstance(result, Plan):
                 return proposal
             failure = result

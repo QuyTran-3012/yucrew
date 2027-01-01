@@ -902,3 +902,56 @@ it("lets a project without requests create its first one", async () => {
   fireEvent.click(screen.getByRole("button", { name: "New request" }));
   expect(screen.getByRole("button", { name: "Create request" })).toBeEnabled();
 });
+
+it.each([
+  ["en", "New request", "Title", /Feature/, /Always design/, "Create request"],
+  ["vi", "Yêu cầu mới", "Tiêu đề", /Feature/, /Luôn thiết kế/, "Tạo yêu cầu"],
+])("chooses design for a request in %s", async (locale, open, title, feature, always, createLabel) => {
+  const { createHarness } = await import("@/lib/fixture/test-harness");
+  const h = createHarness();
+  localStorage.setItem("aegisflow.locale", locale);
+  const create = vi.spyOn(h.client, "createRequest");
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RequestList />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: open }));
+  fireEvent.change(screen.getByLabelText(title), { target: { value: "Orders" } });
+  fireEvent.click(screen.getByRole("radio", { name: feature }));
+  fireEvent.click(screen.getByRole("radio", { name: always }));
+  fireEvent.click(screen.getByRole("button", { name: createLabel }));
+  await waitFor(() =>
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ designChoice: "always" })),
+  );
+  await waitFor(async () =>
+    expect(
+      (await h.client.snapshot(h.projectId)).requests.find((r) => r.title === "Orders")?.flags.design_choice,
+    ).toBe("always"),
+  );
+});
+
+it.each([
+  ["en", "New request", /Skip/, /repository has no code/],
+  ["vi", "Yêu cầu mới", /Bỏ qua/, /repo chưa có mã/],
+])("locks skip for an empty repository in %s", async (locale, open, skip, reason) => {
+  const { createHarness } = await import("@/lib/fixture/test-harness");
+  const h = createHarness();
+  const snapshot = await h.client.snapshot(h.projectId);
+  snapshot.repositoryHasCode = false;
+  vi.spyOn(h.client, "snapshot").mockResolvedValue(snapshot);
+  localStorage.setItem("aegisflow.locale", locale);
+  render(
+    <LocaleProvider>
+      <StudioProvider client={h.client}>
+        <RequestList />
+      </StudioProvider>
+    </LocaleProvider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: open }));
+  fireEvent.click(screen.getByRole("radio", { name: /^Feature/ }));
+  expect(screen.getByRole("radio", { name: skip })).toBeDisabled();
+  expect(screen.getByText(reason)).toBeVisible();
+});

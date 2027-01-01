@@ -225,7 +225,7 @@ describe("states of the path", () => {
     expect(screen.getByText(/nothing is written before you approve/i)).toBeVisible();
     read.mockResolvedValue(linked({ repository: "ready", baseMatchesSeed: true, requestId: "q1" }));
     await press("Open the first request");
-    expect(scaffold).toHaveBeenCalledWith("p1", expect.any(String));
+    expect(scaffold).toHaveBeenCalledWith("p1", { designChoice: "auto" }, expect.any(String));
     expect(states()[4]).toBe("done");
     expect(screen.getByRole("link", { name: /REQ-001/ })).toHaveAttribute(
       "href",
@@ -235,6 +235,35 @@ describe("states of the path", () => {
     // jsdom hẹn giờ selectionchange khi chuyển tiêu điểm; chạy nốt rồi mới đếm.
     await settle(100);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(["en", "vi"] as const)("offers the quick path in %s", async (locale) => {
+    localStorage.setItem("aegisflow.locale", locale);
+    const scaffold = vi
+      .spyOn(h.client, "bootstrapScaffold")
+      .mockResolvedValue({ requestId: "q1", key: "REQ-001" });
+    await mount(linked({ repository: "ready", baseMatchesSeed: true }));
+    const choices = screen.getAllByRole("radio");
+    expect(choices[0]).toBeChecked();
+    expect(screen.getByText(locale === "vi" ? /AI thiết kế và rà/ : /AI designs and reviews/)).toBeVisible();
+    fireEvent.click(choices[1]);
+    await press(locale === "vi" ? "Mở request đầu tiên" : "Open the first request");
+    expect(scaffold).toHaveBeenCalledWith("p1", { designChoice: "skip" }, expect.any(String));
+  });
+
+  it("keeps the uncertain command's key bound to its design choice", async () => {
+    const scaffold = vi.spyOn(h.client, "bootstrapScaffold").mockRejectedValue(new Error("response_lost"));
+    await mount(linked({ repository: "ready", baseMatchesSeed: true }));
+    await press("Open the first request");
+    fireEvent.click(screen.getAllByRole("radio")[1]);
+    await press("Open the first request");
+    fireEvent.click(screen.getAllByRole("radio")[0]);
+    await press("Open the first request");
+    const calls = scaffold.mock.calls;
+    expect(calls[0][1]).toEqual({ designChoice: "auto" });
+    expect(calls[1][1]).toEqual({ designChoice: "skip" });
+    expect(calls[0][2]).not.toBe(calls[1][2]);
+    expect(calls[2][2]).toBe(calls[0][2]);
   });
 
   it("explains a moved base and offers no dead button", async () => {

@@ -51,3 +51,18 @@ def test_content_size_and_missing():
         box.submit("requirements", "x" * (5 * 1024 * 1024 + 1))
     assert error.value.problems[0].code == "too_large"
     assert box.missing() == ("requirements",)
+
+
+def test_intake_facts_errors_are_returned_to_agent():
+    box = OutputBox(frozenset({"intake_facts"}))
+    with pytest.raises(OutputRejected) as missing:
+        box.submit("intake_facts", '{"changes_data":false,"changes_api":false,"reason":"small"}')
+    assert any(problem.path == "large" and problem.code == "required" for problem in missing.value.problems)
+    assert box.missing() == ("intake_facts",)
+    with pytest.raises(OutputRejected) as wrong:
+        box.submit(
+            "intake_facts", '{"changes_data":false,"changes_api":"yes","large":false,"reason":"small"}'
+        )
+    assert any(problem.path == "changes_api" for problem in wrong.value.problems)
+    box.submit("intake_facts", '{"changes_data":false,"changes_api":false,"large":false,"reason":"small"}')
+    assert box.missing() == ()

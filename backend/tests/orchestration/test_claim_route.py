@@ -15,7 +15,7 @@ from aegisflow.orchestration.claim import Lease, NotClaimed, claim
 from aegisflow.orchestration.cli_scope import gate_scope
 from aegisflow.orchestration.policy import EnginePolicy
 from tests.api.test_gate_scope import profile
-from tests.orchestration.conftest import REGISTRY
+from tests.orchestration.conftest import REGISTRY, expanded_stage
 
 NOW = datetime(2026, 12, 26, tzinfo=UTC)
 
@@ -24,14 +24,12 @@ NOW = datetime(2026, 12, 26, tzinfo=UTC)
 def llm_seed(run_seed, engine):
     def seed(**kwargs):
         p, r, run = run_seed(**kwargs)
-        stage = next(
-            s for s in REGISTRY.workflows["feature"].planning if REGISTRY.stages[s].role == "planner"
-        )
+        stage, step_index = expanded_stage("planner")
         with engine.begin() as conn:
             conn.execute(
                 update(t.stage_run)
                 .where(t.stage_run.c.id == run)
-                .values(stage_id=stage, step_index=REGISTRY.workflows["feature"].planning.index(stage))
+                .values(stage_id=stage, step_index=step_index)
             )
         return p, r, run
 
@@ -74,6 +72,18 @@ def account(conn, cli="claude", **values):
 
 def routed(conn, p, run, **kwargs):
     return claim(conn, p, run, "worker", policy=policy(), now=NOW, **kwargs)
+
+
+def test_design_review_author_comes_from_design_attempt_when_planner_ran_later():
+    from types import SimpleNamespace
+
+    from aegisflow.orchestration.claim_route import author_cli_for_stage
+
+    design = SimpleNamespace(
+        stage_id="system_design", reason=None, error_kind=None, status="succeeded", cli="claude"
+    )
+    planner = SimpleNamespace(stage_id="plan", reason=None, error_kind=None, status="succeeded", cli="codex")
+    assert author_cli_for_stage((planner, design), {}, "system_design_review") == "claude"
 
 
 def row(conn, table):

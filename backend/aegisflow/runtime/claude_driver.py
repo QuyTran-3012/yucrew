@@ -56,25 +56,29 @@ class ClaudeDriver:
             if host:
                 env["NO_PROXY"] += "," + host
                 env["no_proxy"] = env["NO_PROXY"]
+        argv = [
+            "/opt/cli/cli",
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--mcp-config",
+            "/run/aegis/mcp.json",
+            "--allowedTools",
+            "mcp__broker__*",
+            "--setting-sources",
+            "",
+            "--model",
+            session.model,
+        ]
+        effort = getattr(session, "effort", None)
+        if effort is not None:
+            argv += ["--effort", effort]
         return {
-            "argv": [
-                "/opt/cli/cli",
-                "-p",
-                "--output-format",
-                "stream-json",
-                "--verbose",
-                "--tools",
-                "",
-                "--strict-mcp-config",
-                "--mcp-config",
-                "/run/aegis/mcp.json",
-                "--allowedTools",
-                "mcp__broker__*",
-                "--setting-sources",
-                "",
-                "--model",
-                session.model,
-            ],
+            "argv": argv,
             "env": env,
             "cwd": "/home/agent",
             "prompt": session.prompt,

@@ -57,6 +57,11 @@ export function systemFixture(owner = true, scenario?: string): SystemClient {
             },
           ],
     boxLimit: 4,
+    backups: [],
+    paused: false,
+    pauseReason: null,
+    restoredAt: null,
+    restoreReview: { requestsWithOpenPullRequests: 0, requestsWithUnfinishedGithubOperations: 0 },
     storage: { imagesBytes: 9800000000, dataBytes: 1200000000, cleanableBytes: 3100000000 },
     tools: ["codex", "claude", "gitleaks", "semgrep", "browser"].map((id) => ({
       id: id as SystemView["tools"][number]["id"],
@@ -104,7 +109,19 @@ export function systemFixture(owner = true, scenario?: string): SystemClient {
     },
     systemCommand: async () => {
       allowed();
-      return { state: "done", code: null };
+      return { state: "done", code: null, progress: null, report: null };
+    },
+    systemBackup: async () => {
+      allowed();
+      return { commandId: "backup" };
+    },
+    systemBackupCheck: async () => {
+      allowed();
+      return { commandId: "backup-check" };
+    },
+    systemResume: async () => {
+      allowed();
+      return { resumed: true };
     },
   };
 }

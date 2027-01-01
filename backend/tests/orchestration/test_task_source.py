@@ -391,3 +391,309 @@ def test_repair_round_ignores_temporary_grants_and_replaces_older_report(source_
         current.queued_at = at + timedelta(seconds=7)
         later = repair_round(conn, request_row, current)
         assert later is not None and later[1].id == report_ids[1] and later[3] == {"TASK-3"}
+
+
+def test_task_graph_queues_source_and_survives_database_failure(source_fixture, bind_repository, caplog):
+    from typing import Any, cast
+
+    from sqlalchemy import select
+
+    from aegisflow.execution.task_source import queue_task_graph
+
+    f = source_fixture
+    repo = bind_repository(f.data.project_id, remote_sha=f.base)
+    queue_task_graph(f.engine, f.data, f.base, f.repo)
+    with f.engine.connect() as conn:
+        row = conn.execute(select(t.code_graph)).one()
+        assert (row.repository_id, row.commit_sha, row.reason) == (repo, f.base, "task")
+
+    class Broken:
+        def begin(self):
+            raise RuntimeError("private")
+
+    queue_task_graph(cast(Any, Broken()), f.data, f.base, f.repo)
+    assert "graph_queue_failed" in caplog.text
+    assert "private" not in caplog.text
+
+
+def test_dependent_start_and_verified_work_have_same_tree_but_distinct_commits(source_fixture):
+    f = source_fixture
+    f.add("TASK-1", "diff", patch("TASK-1.txt", "a"))
+    f.add("TASK-1", "handoff", b"handoff")
+    f.data.task_key = "TASK-1"
+    first = load_task_source(f.engine, f.store, clone=f.repo, stage_input=f.data)
+    f.data.task_key = "TASK-2"
+    second = load_task_source(f.engine, f.store, clone=f.repo, stage_input=f.data)
+    assert first is not None and second is not None
+    assert first.work_sha != second.start_sha
+    assert tree_sha(f.repo, first.work_sha) == tree_sha(f.repo, second.start_sha)
+
+
+def test_verified_task_queues_dependent_start_early(source_fixture, bind_repository):
+    from sqlalchemy import select
+
+    from aegisflow.execution.task_source import _snapshot, queue_dependent_graphs
+
+    f = source_fixture
+    bind_repository(f.data.project_id, remote_sha=f.base)
+    f.add("TASK-1", "diff", patch("TASK-1.txt", "a"))
+    f.add("TASK-1", "handoff", b"handoff")
+    f.data.task_key = "TASK-1"
+    snapshot = _snapshot(f.engine, f.data)
+    queue_dependent_graphs(f.engine, f.store, f.repo, f.data, snapshot)
+    f.data.task_key = "TASK-2"
+    second = load_task_source(f.engine, f.store, clone=f.repo, stage_input=f.data)
+    assert second is not None
+    with f.engine.connect() as conn:
+        assert conn.scalar(select(t.code_graph.c.commit_sha)) == second.start_sha
+
+
+def test_worker_graph_builds_task_commits_after_base_moves(
+    source_fixture, bind_repository, tmp_path, monkeypatch
+):
+    from datetime import UTC, datetime
+    from unittest.mock import MagicMock
+
+    from sqlalchemy import select
+
+    from aegisflow.delivery.git import commit_tree
+    from aegisflow.execution.task_source import _snapshot, queue_dependent_graphs, queue_task_graph
+    from aegisflow.orchestration import graph_cycle, worker
+    from aegisflow.runtime import code_graph
+    from aegisflow.settings import Settings
+
+    f = source_fixture
+    repo = bind_repository(f.data.project_id, remote_sha=f.base, clone_path=str(f.repo))
+    f.add("TASK-1", "diff", patch("TASK-1.txt", "a"))
+    f.add("TASK-1", "handoff", b"handoff")
+    f.add("TASK-2", "diff", patch("TASK-2.txt", "b"))
+    image = "sha256:" + "a" * 64
+    monkeypatch.setattr(graph_cycle, "image_digest", lambda value: image)
+    monkeypatch.setattr(code_graph, "_check_image", lambda value: None)
+    monkeypatch.setattr(
+        code_graph, "_run_box", lambda *args, **kwargs: (0, b'{"nodes":[],"links":[]}', False)
+    )
+    service = worker.WorkerService(
+        f.engine,
+        f.store,
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        "",
+        data_dir=tmp_path,
+        settings=Settings(database_url="unused", data_dir=tmp_path, graph_image=image),
+    )
+    assert service.graph_cycle is not None
+
+    def queue_sources():
+        f.data.task_key = "TASK-1"
+        first = load_task_source(f.engine, f.store, clone=f.repo, stage_input=f.data)
+        assert first is not None
+        queue_task_graph(f.engine, f.data, first.work_sha, f.repo)
+        queue_dependent_graphs(f.engine, f.store, f.repo, f.data, _snapshot(f.engine, f.data))
+        f.data.task_key = "TASK-2"
+        second = load_task_source(f.engine, f.store, clone=f.repo, stage_input=f.data)
+        assert second is not None
+        queue_task_graph(f.engine, f.data, second.work_sha, f.repo)
+        return {first.work_sha, second.start_sha, second.work_sha}
+
+    old = queue_sources()
+    f.data.base_sha = commit_tree(
+        f.repo, tree_sha(f.repo, f.base), f.base, message="base moved", at=datetime(2026, 1, 2, tzinfo=UTC)
+    )
+    new = queue_sources()
+    assert old.isdisjoint(new)
+    with f.engine.connect() as conn:
+        assert set(conn.scalars(select(t.code_graph.c.commit_sha))) == old | new
+    for sha in old | new:
+        assert run_git(f.repo, "cat-file", "-e", f"{sha}^{{commit}}") == b""
+        assert run_git(f.repo, "rev-parse", f"refs/aegisflow/code-graphs/{sha}").decode().strip() == sha
+    for _ in old | new:
+        assert service.graph_cycle.run(lambda: False)
+    with f.engine.connect() as conn:
+        assert set(conn.scalars(select(t.code_graph.c.state))) == {"ready"}
+        assert set(conn.scalars(select(t.code_graph.c.repository_id))) == {repo}
+
+
+def test_final_verify_queues_all_rebased_task_graphs(source_fixture, bind_repository):
+    from sqlalchemy import select
+
+    from aegisflow.execution.task_source import _snapshot, queue_snapshot_task_graphs
+
+    f = source_fixture
+    bind_repository(f.data.project_id, remote_sha=f.base, clone_path=str(f.repo))
+    f.add("TASK-1", "diff", patch("TASK-1.txt", "a"))
+    f.add("TASK-1", "handoff", b"handoff")
+    f.add("TASK-2", "diff", patch("TASK-2.txt", "b"))
+    snapshot = _snapshot(f.engine, f.data)
+    f.data.task_key = None
+    queue_snapshot_task_graphs(f.engine, f.store, f.repo, f.data, snapshot)
+    with f.engine.connect() as conn:
+        queued = set(conn.scalars(select(t.code_graph.c.commit_sha)))
+    f.data.task_key = "TASK-1"
+    first = load_task_source(f.engine, f.store, clone=f.repo, stage_input=f.data)
+    f.data.task_key = "TASK-2"
+    second = load_task_source(f.engine, f.store, clone=f.repo, stage_input=f.data)
+    assert first and second
+    assert {first.work_sha, second.start_sha, second.work_sha} <= queued
+
+
+def test_disabled_graph_does_not_create_task_graph_objects(source_fixture, bind_repository, monkeypatch):
+    from aegisflow.execution import task_source
+
+    f = source_fixture
+    bind_repository(f.data.project_id, remote_sha=f.base, clone_path=str(f.repo), code_map=False)
+    f.add("TASK-1", "diff", patch("TASK-1.txt", "a"))
+    snapshot = task_source._snapshot(f.engine, f.data)
+    monkeypatch.setattr(
+        task_source, "task_start", lambda *args, **kwargs: pytest.fail("disabled graph created git objects")
+    )
+    task_source.queue_snapshot_task_graphs(f.engine, f.store, f.repo, f.data, snapshot)
+
+
+def test_task_graph_does_not_leave_ref_when_switch_wins(source_fixture, bind_repository, monkeypatch):
+    from sqlalchemy import update
+
+    from aegisflow.delivery.git import keep
+    from aegisflow.execution import task_source
+
+    f = source_fixture
+    bind_repository(f.data.project_id, remote_sha=f.base, clone_path=str(f.repo))
+
+    def switched(clone, ref, commit):
+        keep(clone, ref, commit)
+        with f.engine.begin() as conn:
+            conn.execute(update(t.repository_binding).values(code_map=False))
+
+    monkeypatch.setattr(task_source, "keep", switched)
+    task_source.queue_task_graph(f.engine, f.data, f.base, f.repo)
+    assert run_git(f.repo, "for-each-ref", "--format=%(refname)", "refs/aegisflow/code-graphs/") == b""
+
+
+@pytest.mark.parametrize("case", ["chain", "different", "corrupt", "row-digest", "other-repository"])
+def test_task_graph_reuses_only_checked_tree_in_same_repository(
+    source_fixture, bind_repository, make_project, tmp_path, monkeypatch, case
+):
+    from sqlalchemy import insert, select, update
+
+    from aegisflow.execution.task_source import queue_task_graph
+    from aegisflow.orchestration import graph_cycle
+    from aegisflow.orchestration.code_graph import graph_identity
+    from aegisflow.runtime.code_graph import GraphStore, OmittedFiles
+
+    f = source_fixture
+    repository = bind_repository(f.data.project_id, remote_sha=f.base, clone_path=str(f.repo))
+    f.add("TASK-1", "diff", patch("TASK-1.txt", "a"))
+    f.add("TASK-1", "handoff", b"handoff")
+    f.add("TASK-2", "diff", patch("TASK-2.txt", "b"))
+    f.data.task_key = "TASK-1"
+    first = load_task_source(f.engine, f.store, clone=f.repo, stage_input=f.data)
+    f.data.task_key = "TASK-2"
+    second = load_task_source(f.engine, f.store, clone=f.repo, stage_input=f.data)
+    assert first is not None and second is not None
+    assert first.work_sha != second.start_sha
+    image = "sha256:" + "a" * 64
+    monkeypatch.setattr(graph_cycle, "image_digest", lambda _: image)
+    calls = []
+
+    def builder(clone, data, identity, commit, **kwargs):
+        calls.append(commit)
+        return GraphStore(data).publish(
+            identity,
+            commit,
+            b'{"nodes":[],"links":[]}',
+            image=image,
+            files=1,
+            duration=1,
+            omitted=OmittedFiles(),
+        )
+
+    cycle = graph_cycle.GraphCycle(f.engine, tmp_path, "tree-reuse", builder=builder)
+    if case == "other-repository":
+        other = make_project("other-tree")
+        other_repository = bind_repository(other, clone_path=str(f.repo), remote_sha=f.base)
+        metadata = builder(f.repo, tmp_path, graph_identity(other, other_repository), first.work_sha)
+        with f.engine.begin() as conn:
+            conn.execute(
+                insert(t.code_graph).values(
+                    project_id=other,
+                    repository_id=other_repository,
+                    commit_sha=first.work_sha,
+                    tree_sha=tree_sha(f.repo, first.work_sha),
+                    state="ready",
+                    reason="task",
+                    sha256=metadata.sha256,
+                    size_bytes=metadata.size_bytes,
+                )
+            )
+    else:
+        queue_task_graph(f.engine, f.data, first.work_sha, f.repo)
+        assert cycle.run(lambda: False)
+        if case == "corrupt":
+            GraphStore(tmp_path).path(
+                graph_identity(f.data.project_id, repository), first.work_sha
+            ).write_bytes(b"bad")
+        if case == "row-digest":
+            with f.engine.begin() as conn:
+                conn.execute(update(t.code_graph).values(sha256="0" * 64))
+    target = second.work_sha if case == "different" else second.start_sha
+    queue_task_graph(f.engine, f.data, target, f.repo)
+    assert cycle.run(lambda: False)
+    assert len(calls) == (1 if case == "chain" else 2)
+    stored = GraphStore(tmp_path).read(graph_identity(f.data.project_id, repository), target)
+    assert stored is not None and stored[0].commit == target
+    with f.engine.connect() as conn:
+        row = conn.execute(
+            select(t.code_graph).where(
+                t.code_graph.c.repository_id == repository, t.code_graph.c.commit_sha == target
+            )
+        ).one()
+        assert row.tree_sha == tree_sha(f.repo, target)
+        assert row.state == "ready"
+        if case == "corrupt":
+            assert (
+                conn.scalar(
+                    select(t.code_graph.c.error_code).where(t.code_graph.c.commit_sha == first.work_sha)
+                )
+                == "graph_corrupt"
+            )
+
+
+@pytest.mark.parametrize("tree_known", [True, False])
+def test_task_graph_waits_for_building_twin_without_attempt(
+    source_fixture, bind_repository, tmp_path, monkeypatch, tree_known
+):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import select, update
+
+    from aegisflow.delivery.git import commit_tree
+    from aegisflow.execution.task_source import queue_task_graph
+    from aegisflow.orchestration import graph_cycle
+
+    f = source_fixture
+    bind_repository(f.data.project_id, remote_sha=f.base, clone_path=str(f.repo))
+    twin = commit_tree(f.repo, tree_sha(f.repo, f.base), f.base, message="twin", at=datetime.now(UTC))
+    queue_task_graph(f.engine, f.data, f.base, f.repo)
+    queue_task_graph(f.engine, f.data, twin, f.repo)
+    with f.engine.begin() as conn:
+        conn.execute(
+            update(t.code_graph)
+            .where(t.code_graph.c.commit_sha == f.base)
+            .values(
+                state="building",
+                lease_owner="another-worker",
+                lease_expires_at=datetime.now(UTC) + timedelta(minutes=5),
+            )
+        )
+        if not tree_known:
+            conn.execute(update(t.code_graph).where(t.code_graph.c.commit_sha == twin).values(tree_sha=None))
+    monkeypatch.setattr(graph_cycle, "image_digest", lambda _: "sha256:" + "a" * 64)
+    cycle = graph_cycle.GraphCycle(
+        f.engine, tmp_path, "tree-wait", builder=lambda *a, **k: pytest.fail("building twin must wait")
+    )
+    assert cycle.run(lambda: False)
+    with f.engine.connect() as conn:
+        row = conn.execute(select(t.code_graph).where(t.code_graph.c.commit_sha == twin)).one()
+        assert row.state == "queued" and row.attempts == 0
+        assert row.lease_owner is None

@@ -19,7 +19,7 @@ from aegisflow.delivery.git import _run, run_git
 from aegisflow.execution.fake_plan_content import _acceptance
 from aegisflow.orchestration.base_change import impact_for
 from tests.api.conftest import artifact_row
-from tests.orchestration.conftest import REGISTRY
+from tests.orchestration.conftest import REGISTRY, plan_design_bundle
 from tests.orchestration.review_fixtures import _base, _task
 
 NOW = datetime(2026, 12, 24, tzinfo=UTC)
@@ -163,6 +163,11 @@ def build_base_case(
                 )
             )
         conn.execute(
+            update(t.gate)
+            .where(t.gate.c.gate_run_id == plan_gate.gate_run_id)
+            .values(design_bundle=plan_design_bundle(conn, project, seeded.request_id))
+        )
+        conn.execute(
             insert(t.approval).values(
                 project_id=project,
                 id="plan-approval",
@@ -172,6 +177,7 @@ def build_base_case(
                 target_id=seeded.request_id,
                 revision=1,
                 digest=plan.digest,
+                design_bundle=plan_design_bundle(conn, project, seeded.request_id),
                 decision="approved",
                 actor_id=owner,
                 active=True,

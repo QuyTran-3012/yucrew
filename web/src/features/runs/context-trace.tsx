@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { SkillsDropped } from "@/features/system-design/skills-dropped";
 import { LibraryTrace } from "./library-trace";
 import { visible } from "@/features/knowledge/parts";
 import { useEffect, useState, type ReactNode } from "react";
@@ -226,6 +227,12 @@ export function ContextTrace({
                 </li>
               )),
             )}
+            <SkillsDropped
+              locale={locale}
+              skills={item.skipped
+                .filter((skill) => skill.kind === "skill")
+                .map((skill) => ({ ...skill, stage: runId }))}
+            />
             {item.skipped.length + item.dropped.length + item.missingSkills.length > 0 && (
               <h4 className="font-semibold">{text.omitted}</h4>
             )}

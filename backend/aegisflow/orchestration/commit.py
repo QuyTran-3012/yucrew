@@ -21,16 +21,24 @@ from aegisflow.contracts.artifacts import (
     Acceptance,
     ArtifactError,
     BrowserQa,
+    ContextPack,
+    DesignReview,
     Evidence,
+    IntakeFacts,
     Plan,
     Review,
     Security,
+    SystemDesign,
     SystemRecord,
     Verify,
+    validate_decision_file,
+    validate_design_review,
     validate_plan,
+    validate_system_design,
 )
 from aegisflow.contracts.base import Contract, GitSha, canonical_json, digest_of
 from aegisflow.contracts.entities import ErrorKind
+from aegisflow.contracts.library import LibraryReleaseContent
 from aegisflow.db import tables as t
 from aegisflow.delivery.carried_base import carried_bases
 from aegisflow.design.retest import plan_retest
@@ -40,22 +48,26 @@ from aegisflow.knowledge import lessons
 from aegisflow.manager.cases import open_case
 from aegisflow.orchestration.attempts import (
     Grant,
+    Refused,
     authorize_extra_attempt,
     cause_for,
     unconfirmed_runtime,
     use_grant,
 )
 from aegisflow.orchestration.claim import Lease, _time, fence
+from aegisflow.orchestration.design_scope import pinned_has_code
 from aegisflow.orchestration.outputs import accepted_outputs, adapter_outputs, file_name, verdict
 from aegisflow.orchestration.policy import EnginePolicy
 from aegisflow.orchestration.quota_outcome import stored_error
 from aegisflow.orchestration.quota_wait import settle_answer, settle_refusal
-from aegisflow.orchestration.registry import Registry, StageDef
+from aegisflow.orchestration.registry import Registry, StageDef, decide_scope, has_system_design
+from aegisflow.orchestration.repair import design_review_repair_used
 from aegisflow.orchestration.schedule import (
     after_merge,
     block_request,
     close_request_work,
     first_final,
+    plan_after_design_review,
     schedule_next,
 )
 from aegisflow.orchestration.transitions import State, advance
@@ -101,12 +113,24 @@ class FailureOutcome(Contract):
 
 
 def prepare_outputs(
-    store: BlobStore, scope: ArtifactScope, stage: StageDef, workflow: str, output_dir: Path
+    store: BlobStore,
+    scope: ArtifactScope,
+    stage: StageDef,
+    workflow: str,
+    output_dir: Path,
+    design_choice: str | None = None,
 ) -> tuple[PreparedArtifact, ...]:
-    names = adapter_outputs(stage, workflow)
+    names = adapter_outputs(stage, workflow, design_choice)
     files = {file_name(name): name for name in names}
     try:
-        if {path.name for path in output_dir.iterdir()} != set(files):
+        actual = {path.name for path in output_dir.iterdir()}
+        if actual != set(files):
+            log.warning(
+                "stage_output_files_mismatch stage=%s expected=%s actual=%s",
+                stage.label,
+                sorted(files),
+                sorted(actual),
+            )
             raise ArtifactError("artifact_invalid")
         return tuple(
             prepare(
@@ -114,7 +138,10 @@ def prepare_outputs(
             )
             for file, kind in sorted(files.items())
         )
-    except (ArtifactError, OSError):
+    except ArtifactError as error:
+        log.warning("stage_output_artifact_invalid stage=%s code=%s", stage.label, error.code)
+        raise ArtifactError("artifact_invalid") from None
+    except OSError:
         raise ArtifactError("artifact_invalid") from None
 
 
@@ -345,6 +372,7 @@ def _validate(
     head_sha: str | None,
     *,
     failure: bool = False,
+    library: LibraryReleaseContent | None = None,
 ) -> None:
     if head_sha is not None:
         try:
@@ -352,9 +380,9 @@ def _validate(
         except ValidationError:
             raise ArtifactError("artifact_invalid") from None
     if len({p.ref.kind for p in outputs}) != len(outputs) or {p.ref.kind for p in outputs} != (
-        adapter_outputs(registry.stages[run.stage_id], request.workflow)
+        adapter_outputs(registry.stages[run.stage_id], request.workflow, request.design_choice)
         if failure
-        else accepted_outputs(registry.stages[run.stage_id], request.workflow)
+        else accepted_outputs(registry.stages[run.stage_id], request.workflow, request.design_choice)
     ):
         raise ArtifactError("artifact_invalid")
     for item in outputs:
@@ -369,6 +397,16 @@ def _validate(
         ) or ref.base_sha != request.base_sha:
             raise ArtifactError("artifact_invalid")
         if ref.kind == "diff" and not failure:
+            from aegisflow.execution.current_state import Ceiling
+            from aegisflow.execution.current_state import check_digest as current_state_digest
+
+            if request.current_state_ceiling is not None:
+                ceiling = Ceiling.model_validate(request.current_state_ceiling)
+                if (
+                    request.base_sha != ceiling.base_sha
+                    or item.current_state_check_digest != current_state_digest(ceiling, item)
+                ):
+                    raise ArtifactError("current_state_unchecked")
             from aegisflow.execution.packages import check_digest, enforced
 
             payload = conn.scalar(
@@ -388,6 +426,95 @@ def _validate(
             model = ARTIFACT_KINDS[ref.kind].model_validate(item.content)
             if (item.content or {}).get("digest") != digest_of(model, {"digest"}):
                 raise ArtifactError("digest_mismatch")
+        if ref.kind == "system_design":
+            design = SystemDesign.model_validate(item.content)
+            if request.design_scope not in ("delta", "full") or design.scope != request.design_scope:
+                raise ArtifactError("design_scope_mismatch")
+            designer = conn.scalar(
+                select(t.attempt.c.cli).where(
+                    t.attempt.c.project_id == lease.project_id, t.attempt.c.id == lease.attempt_id
+                )
+            )
+            if designer is None or design.designer != designer:
+                raise ArtifactError("design_designer_mismatch")
+            context_content = conn.scalar(
+                select(t.artifact.c.content)
+                .join(
+                    t.stage_run,
+                    (t.stage_run.c.project_id == t.artifact.c.project_id)
+                    & (t.stage_run.c.id == t.artifact.c.stage_run_id),
+                )
+                .where(
+                    t.artifact.c.project_id == request.project_id,
+                    t.artifact.c.request_id == request.id,
+                    t.artifact.c.kind == "context_pack",
+                    t.stage_run.c.status == "succeeded",
+                    t.stage_run.c.reason.is_distinct_from("superseded"),
+                )
+                .order_by(
+                    t.artifact.c.created_at.desc(), t.artifact.c.revision.desc(), t.artifact.c.id.desc()
+                )
+                .limit(1)
+            )
+            pack = ContextPack.model_validate(context_content) if context_content is not None else None
+            if pack is None:
+                raise ArtifactError("design_facts_missing")
+            library_supports = {
+                item.metadata.id: item.metadata.supports
+                for item in (library.stacks if library is not None else ())
+            }
+            current_stack = {item.name: item.version for item in pack.stack.framework} | {
+                name: "present"
+                for name in (*pack.stack.lang, *pack.stack.ui, *pack.stack.db, *pack.stack.test)
+            }
+            validate_system_design(
+                design,
+                scope=request.design_scope,
+                library=library_supports,
+                current_stack=current_stack,
+                commit_files=pack.tree,
+            )
+        if ref.kind == "system_design_review":
+            review = DesignReview.model_validate(item.content)
+            design_content = conn.scalar(
+                select(t.artifact.c.content)
+                .join(
+                    t.stage_run,
+                    (t.stage_run.c.project_id == t.artifact.c.project_id)
+                    & (t.stage_run.c.id == t.artifact.c.stage_run_id),
+                )
+                .where(
+                    t.artifact.c.project_id == request.project_id,
+                    t.artifact.c.request_id == request.id,
+                    t.artifact.c.kind == "system_design",
+                    t.stage_run.c.status == "succeeded",
+                    t.stage_run.c.reason.is_distinct_from("superseded"),
+                )
+                .order_by(
+                    t.artifact.c.created_at.desc(), t.artifact.c.revision.desc(), t.artifact.c.id.desc()
+                )
+                .limit(1)
+            )
+            if design_content is None:
+                raise ArtifactError("review_design_missing")
+            design = SystemDesign.model_validate(design_content)
+            validate_design_review(review, design)
+            reviewer_attempt = conn.execute(
+                select(t.attempt.c.cli, t.attempt.c.account_id).where(
+                    t.attempt.c.project_id == lease.project_id,
+                    t.attempt.c.id == lease.attempt_id,
+                )
+            ).one()
+            reviewer = reviewer_attempt.cli
+            if reviewer is None and reviewer_attempt.account_id is not None:
+                provider = conn.scalar(
+                    select(t.runtime_account.c.provider).where(
+                        t.runtime_account.c.id == reviewer_attempt.account_id
+                    )
+                )
+                reviewer = "claude" if provider == "anthropic" else "codex" if provider == "openai" else None
+            if reviewer is None or review.same_cli != (reviewer == design.designer):
+                raise ArtifactError("review_same_cli_mismatch")
         if ref.kind == "plan":
             plan = Plan.model_validate(item.content)
             latest = _latest_plan(conn, request)
@@ -398,7 +525,56 @@ def _validate(
             acceptance = next(
                 (Acceptance.model_validate(p.content) for p in outputs if p.ref.kind == "acceptance"), None
             )
-            validate_plan(plan, acceptance or _acceptance(conn, request))
+            design_content = conn.scalar(
+                select(t.artifact.c.content)
+                .join(
+                    t.stage_run,
+                    (t.stage_run.c.project_id == t.artifact.c.project_id)
+                    & (t.stage_run.c.id == t.artifact.c.stage_run_id),
+                )
+                .where(
+                    t.artifact.c.project_id == request.project_id,
+                    t.artifact.c.request_id == request.id,
+                    t.artifact.c.kind == "system_design",
+                    t.stage_run.c.status == "succeeded",
+                    t.stage_run.c.reason.is_distinct_from("superseded"),
+                )
+                .order_by(
+                    t.artifact.c.created_at.desc(), t.artifact.c.revision.desc(), t.artifact.c.id.desc()
+                )
+                .limit(1)
+            )
+            design = SystemDesign.model_validate(design_content) if design_content is not None else None
+            if (
+                request.design_choice is not None
+                and request.design_scope in ("delta", "full")
+                and design is None
+            ):
+                raise ArtifactError("plan_design_missing")
+            validate_plan(plan, acceptance or _acceptance(conn, request), design)
+            if design is not None and design.decisions:
+                context = conn.scalar(
+                    select(t.artifact.c.content)
+                    .join(
+                        t.stage_run,
+                        (t.stage_run.c.project_id == t.artifact.c.project_id)
+                        & (t.stage_run.c.id == t.artifact.c.stage_run_id),
+                    )
+                    .where(
+                        t.artifact.c.project_id == request.project_id,
+                        t.artifact.c.request_id == request.id,
+                        t.artifact.c.kind == "context_pack",
+                        t.stage_run.c.status == "succeeded",
+                        t.stage_run.c.reason.is_distinct_from("superseded"),
+                    )
+                    .order_by(
+                        t.artifact.c.created_at.desc(), t.artifact.c.revision.desc(), t.artifact.c.id.desc()
+                    )
+                    .limit(1)
+                )
+                if context is None:
+                    raise ArtifactError("design_facts_missing")
+                validate_decision_file(plan, design, ContextPack.model_validate(context).tree)
         if ref.kind == "evidence":
             evidence = Evidence.model_validate(item.content)
             try:
@@ -517,6 +693,8 @@ def accept(
     now: datetime | None = None,
     repository: lessons.Repository | None = None,
     reuse=None,
+    data_dir: Path | None = None,
+    library: LibraryReleaseContent | None = None,
 ) -> CommitReceipt:
     request = _lock_request(conn, lease)
     if receipt := _replay(conn, lease):
@@ -531,7 +709,28 @@ def accept(
 
         if not matches(conn, request, run, registry, reuse):
             raise LeaseLost("lease_lost")
-    _validate(conn, request, run, lease, outputs, registry, head_sha)
+    try:
+        _validate(conn, request, run, lease, outputs, registry, head_sha, library=library)
+    except ArtifactError as error:
+        log.warning("stage_commit_validation_failed stage=%s code=%s", run.stage_id, error.code)
+        raise
+    design_update = {}
+    if run.stage_id == "intake" and has_system_design(registry, request.workflow, request.design_choice):
+        code_present = pinned_has_code(conn, request, data_dir)
+        if code_present is None:
+            raise ArtifactError("repository_base_unreadable")
+        facts = IntakeFacts.model_validate(
+            next(item.content for item in outputs if item.ref.kind == "intake_facts")
+        )
+        scope = decide_scope(facts, choice=request.design_choice, has_code=code_present)
+        design_update = {
+            "intake_facts": facts.model_dump(mode="json"),
+            "design_scope": scope,
+            "design_review_state": "pending"
+            if scope == "full" or (scope == "delta" and facts.large)
+            else None,
+            "design_review_repaired_digest": None,
+        }
     if verdict({p.ref.kind: p.content for p in outputs}):
         raise ArtifactError("artifact_invalid")
     for item in outputs:
@@ -567,12 +766,44 @@ def accept(
         s.task_key == steps[run.step_index].task_key and not s.skipped for s in steps[run.step_index + 1 :]
     ):
         _move(conn, t.task, _row(conn, t.task, lease, run.task_id), "complete")
+    design_review = next(
+        (
+            DesignReview.model_validate(item.content)
+            for item in outputs
+            if item.ref.kind == "system_design_review"
+        ),
+        None,
+    )
+    review_repair = (
+        run.stage_id == "system_design_review"
+        and design_review is not None
+        and any(item.level == "must_fix" for item in design_review.findings)
+        and not design_review_repair_used(request)
+    )
+    if review_repair:
+        assert design_review is not None
+        design_step = next(i for i, step in enumerate(steps) if step.stage_id == "system_design")
+        _supersede_from(conn, request, design_step)
+        design_update.update(
+            cursor=design_step,
+            current_stage_id=None,
+            design_review_state="pending",
+            design_review_repaired_digest=design_review.design_digest,
+        )
+    elif run.stage_id == "system_design_review":
+        design_update["design_review_state"] = "reviewed"
     change(
         conn,
         t.request,
         request,
-        cursor=request.cursor if run.reason == "manager_independent" else run.step_index + 1,
+        cursor=(
+            request.cursor
+            if run.reason == "manager_independent"
+            else design_update.get("cursor", run.step_index + 1)
+        ),
+        current_stage_id=design_update.get("current_stage_id", request.current_stage_id),
         updated_at=at,
+        **{key: value for key, value in design_update.items() if key not in ("cursor", "current_stage_id")},
         **({"head_sha": head_sha} if head_sha is not None else {}),
     )
     request = _row(conn, t.request, lease)
@@ -605,6 +836,24 @@ def accept(
         | ({"code": "check_unstable"} if any(row.action == "rerun_check" for row in resolved) else {}),
         actor_id=None,
     )
+    if run.stage_id == "system_design_review":
+        append_event(
+            conn,
+            lease.project_id,
+            "design.review_state",
+            _event(lease, at)
+            | {
+                "state": "pending" if review_repair else "reviewed",
+                "sameCli": design_review.same_cli if design_review else None,
+                "findings": len(design_review.findings) if design_review else 0,
+                "leftAfterRepair": bool(
+                    design_review
+                    and not review_repair
+                    and any(item.level == "must_fix" for item in design_review.findings)
+                ),
+            },
+            actor_id=None,
+        )
     if learned is not None:
         append_event(
             conn,
@@ -974,6 +1223,14 @@ def finish_failure(
         block_request(conn, request, "quota", at)
         return FailureOutcome(action="blocked", reason="quota")
     steps, target, target_task = failure_target(conn, request, run, registry, cause, reports)
+    template_repair = (
+        request.workflow == "scaffold-design"
+        and run.stage_id == "scaffold_plan"
+        and error_kind is ErrorKind.DESIGN_CHECK_FAIL
+        and block_reason == "template_design_unsupported"
+    )
+    if template_repair:
+        target = next(i for i, step in enumerate(steps[: run.step_index]) if step.stage_id == "system_design")
     grant = authorize_extra_attempt(
         conn,
         request,
@@ -989,12 +1246,50 @@ def finish_failure(
     _move(conn, t.stage_run, run, "fail")
     if isinstance(grant, Grant) and target is not None:
         next_runs = route_failure(
-            conn, request, steps, target, grant, registry, at, follow_base=policy.follow_base
+            conn,
+            request,
+            steps,
+            target,
+            grant,
+            registry,
+            at,
+            follow_base=policy.follow_base,
+            request_values={"design_review_state": "pending", "design_review_repaired_digest": None}
+            if template_repair
+            else None,
         )
         return FailureOutcome(action="route", next_run_ids=next_runs)
     if run.task_id is not None:
         _move(conn, t.task, _row(conn, t.task, lease, run.task_id), "fail")
     limited = not isinstance(grant, Grant) and grant.reason == "retry_limit"
+    if (
+        run.stage_id == "system_design_review"
+        and isinstance(grant, Refused)
+        and grant.reason
+        in (
+            "retry_limit",
+            "not_retryable",
+        )
+    ):
+        change(
+            conn,
+            t.request,
+            request,
+            cursor=plan_after_design_review(request_steps(conn, registry, request), run.step_index),
+            current_stage_id=None,
+            design_review_state="unreviewed",
+            updated_at=at,
+        )
+        next_runs = schedule_next(conn, _row(conn, t.request, lease), registry=registry, now=at)
+        append_event(
+            conn,
+            lease.project_id,
+            "design.review_state",
+            _event(lease, at)
+            | {"state": "unreviewed", "sameCli": None, "findings": 0, "leftAfterRepair": False},
+            actor_id=None,
+        )
+        return FailureOutcome(action="route", reason="unreviewed", next_run_ids=next_runs)
     reason = "retry_limit" if limited else block_reason or error_kind.value
     if block_reason in (None, error_kind.value, "no_test_suite") and open_case(
         conn,

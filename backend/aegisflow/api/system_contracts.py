@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from aegisflow.contracts.base import Contract
@@ -61,6 +61,24 @@ class SystemStorage(SystemContract):
     images_bytes: int | None
     data_bytes: int | None
     cleanable_bytes: int | None
+    free_bytes: int | None = None
+    backup_estimate_bytes: int | None = None
+
+
+class SystemRestoreReview(SystemContract):
+    requests_with_open_pull_requests: int
+    requests_with_unfinished_github_operations: int
+
+
+class SystemBackup(SystemContract):
+    name: str
+    created_at: datetime | None
+    size_bytes: int | None
+    schema_revision: str | None
+    product_version: str | None
+    result: Literal["ok", "failed", "unchecked"]
+    checked_at: datetime | None
+    reason: str | None
 
 
 class SystemTool(SystemContract):
@@ -77,6 +95,11 @@ class SystemView(SystemContract):
     boxes: tuple[AgentBox, ...]
     box_limit: int
     storage: SystemStorage | None
+    backups: tuple[SystemBackup, ...]
+    paused: bool
+    pause_reason: str | None
+    restored_at: datetime | None
+    restore_review: SystemRestoreReview
     tools: tuple[SystemTool, ...]
     revision: int
     etag: str
@@ -86,6 +109,10 @@ class SystemCommandRequest(SystemContract):
     mode: Literal["wait", "now"]
 
 
+class SystemCertifyRequest(SystemContract):
+    cli: Literal["claude", "codex"]
+
+
 class SystemCommandReceipt(SystemContract):
     command_id: str
 
@@ -93,6 +120,13 @@ class SystemCommandReceipt(SystemContract):
 class SystemCommandStatus(SystemContract):
     state: Literal["waiting", "running", "done", "failed", "expired"]
     code: str | None
+    progress: "SystemCommandProgress | None"
+    report: dict[str, object] | None
+
+
+class SystemCommandProgress(SystemContract):
+    done: int
+    total: int
 
 
 class SystemLogLine(SystemContract):
@@ -122,3 +156,13 @@ class SystemCleanupList(SystemContract):
 class SystemCleanupRequest(SystemContract):
     digest: str
     ids: tuple[str, ...]
+
+
+class SystemResumeRequest(SystemContract):
+    data_checked: bool = Field(strict=True)
+    github_checked: bool = Field(strict=True)
+    accounts_checked: bool = Field(strict=True)
+
+
+class SystemResumeReceipt(SystemContract):
+    resumed: bool

@@ -3,16 +3,34 @@ import multiprocessing
 import os
 import threading
 import time
+from pathlib import Path
 
 import httpx
 import pytest
 
+from aegisflow.runtime.broker import Broker, BrokerScope
 from aegisflow.runtime.claude_driver import ClaudeDriver
+from aegisflow.runtime.output import ToolOutput
 from aegisflow.runtime.process import find, terminate
 from aegisflow.runtime.sandbox import Limits
+from aegisflow.runtime.submit import OutputBox
+from tests.conformance.usage_format import check_usage_formats
 from tests.runtime.test_controller import broker_for, make_session, run_cli, start_stub, wait_turn, worker_run
 from tests.runtime.test_process import sandbox_for
 from tests.runtime.test_supervisor import controller as control_factory  # noqa: F401
+
+
+@pytest.mark.case("usage-format")
+def test_usage_format(docker, cli_case, monkeypatch):
+    check_usage_formats(
+        docker,
+        cli_case,
+        "claude",
+        lambda docker, case: run_cli(
+            docker, case[0], case[1], stop=threading.Event(), on_started=lambda *_: None
+        ),
+        monkeypatch,
+    )
 
 
 @pytest.mark.case("limits")
@@ -116,6 +134,63 @@ def test_tools_only_broker(docker, image, cli_case, monkeypatch):
     failed = run_cli(docker, second, other_broker, stop=threading.Event(), on_started=lambda *_: None)
     assert failed.reason == "tools_mismatch"
     assert other_receipts == []
+
+
+@pytest.mark.case("code-map-tool")
+def test_code_map_tool(docker, image, cli_case):
+    session, old, _, _ = cli_case
+    calls, receipts = [], []
+    session = session.model_copy(
+        update={
+            "tools": tuple(
+                sorted(
+                    (
+                        *session.tools,
+                        "mcp__broker__code_map",
+                        "mcp__broker__write_file",
+                        "mcp__broker__submit_output",
+                    )
+                )
+            ),
+            "relay_url": "http://codegraph:8080",
+        }
+    )
+    stub = (Path(__file__).resolve().parents[2] / "runtime/stub_model.py").read_text()
+    stub = stub.replace(
+        'record = {"turn": turn, "main": main, "tools": names}',
+        'record = {"turn": turn, "main": main, "tools": names, '
+        '"code_map_warning": "an empty answer is not proof that nothing uses it" in json.dumps(body)}',
+    )
+    start_stub(
+        docker,
+        image,
+        session.data_dir,
+        session.network,
+        alias="codegraph",
+        source=stub,
+        CALLS=json.dumps([["code_map", {"kind": "callers", "name": "work"}]]),
+    )
+    broker = Broker(
+        old.sandbox,
+        socket_path=old.socket_path,
+        scope=BrokerScope(session.attempt_id, session.generation, session.policy_epoch),
+        allow_write=True,
+        commands=None,
+        rebind=lambda _: pytest.fail("unexpected_rebind"),
+        epoch_now=lambda: session.policy_epoch,
+        on_receipt=lambda receipt, _: receipts.append(receipt),
+        outputs=OutputBox(frozenset()),
+        code_map=lambda kind, name: (
+            calls.append((kind, name)) or ToolOutput(0, "src/a.py:1 work", "", False, False)
+        ),
+    )
+    outcome = run_cli(docker, session, broker, stop=threading.Event(), on_started=lambda *_: None)
+    assert outcome.exit_code == 0
+    assert calls == [("callers", "work")]
+    assert [(receipt.kind, receipt.exit_code) for receipt in receipts] == [("file_read", 0)]
+    requests = [json.loads(line) for line in (session.data_dir / "requests.jsonl").read_text().splitlines()]
+    assert requests and all(set(row["tools"]) == set(session.tools) for row in requests)
+    assert any(row["code_map_warning"] for row in requests)
 
 
 def _host_pids(docker, identifier):

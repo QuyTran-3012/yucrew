@@ -118,6 +118,28 @@ def _piece(id_: str, value: str, budget: int) -> Piece | None:
     return Piece(id=id_, text=raw.decode("utf-8", "ignore"))
 
 
+def add_code_map(case: Case, extra: Piece | None) -> Case:
+    if extra is None:
+        return case
+    remaining = 24576 - sum(len(piece.text.encode()) for piece in case.pieces)
+    text = clean_evidence(extra.text)
+    limit = min(4096, max(0, remaining))
+    lines = []
+    for line in text.splitlines():
+        candidate = "\n".join((*lines, line))
+        if len(candidate.encode()) > limit:
+            break
+        lines.append(line)
+    text = "\n".join(lines)
+    if not text or (extra.id == "code_map" and len(text.encode()) < 80):
+        return case
+    piece = Piece(id=extra.id, text=text)
+    pieces = list(case.pieces)
+    index = next((i for i, item in enumerate(pieces) if item.id != "history"), len(pieces))
+    pieces.insert(index, piece)
+    return case.model_copy(update={"pieces": tuple(pieces)})
+
+
 def collect(
     conn: Connection,
     project_id: str,

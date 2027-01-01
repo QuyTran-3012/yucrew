@@ -14,6 +14,8 @@ import { PermissionResult } from "./permission-result";
 import { OperationLog } from "./operation-log";
 import { RepositoryActions } from "./repository-actions";
 import { BindingLink } from "@/features/library/binding-link";
+import { CodeGraph } from "./code-graph";
+import { RecordCurrentState } from "./record-current-state";
 import { RepositoryProfile } from "./repository-profile";
 type Loaded = { view: RepositoryView; operations: RepositoryOperationView[] };
 export function RepositoryDetail({
@@ -69,6 +71,12 @@ export function RepositoryDetail({
     };
   }, [studio.client, studio.projects, studio.snapshot?.streamSeq, selected, id, operationId, attempt]);
   const refresh = () => setAttempt((n) => n + 1);
+  useEffect(() => {
+    if (!["queued", "building"].includes(loaded?.view.codeMap.state ?? "") && !loaded?.view.codeMap.behind)
+      return;
+    const timer = window.setInterval(() => setAttempt((n) => n + 1), 5000);
+    return () => window.clearInterval(timer);
+  }, [loaded?.view.codeMap.state, loaded?.view.codeMap.behind]);
   const state =
     studio.status === "loading" || studio.status === "offline" || studio.status === "stale"
       ? studio.status
@@ -136,6 +144,8 @@ export function RepositoryDetail({
                       </div>
                     )}
                   </Card>
+                  <RecordCurrentState key={`${selected}:${id}`} repository={view} />
+                  <CodeGraph repository={view} onChange={refresh} />
                   <RepositoryActions repository={view} onChange={refresh} />
                   <OperationProgress
                     projectId={selected}
@@ -167,14 +177,6 @@ export function RepositoryDetail({
                           {!view.clonePath
                             ? t("noData")
                             : t(view.contextStale ? "repositories.outdated" : "repositories.current")}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-muted-foreground">{t("repositories.graphify")}</dt>
-                        <dd>
-                          {view.graphifyStale === null
-                            ? t("noData")
-                            : t(view.graphifyStale ? "repositories.outdated" : "repositories.current")}
                         </dd>
                       </div>
                     </dl>

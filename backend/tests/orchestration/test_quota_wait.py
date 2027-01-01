@@ -3,6 +3,7 @@
 # ruff: noqa: F811
 
 from datetime import UTC, datetime, timedelta
+from threading import Event, Thread
 from typing import Literal, cast
 
 import pytest
@@ -16,7 +17,7 @@ from aegisflow.orchestration import execute
 from aegisflow.orchestration.claim import Lease, claim
 from aegisflow.orchestration.quota_wait import wake_ready
 from aegisflow.runtime.refusal import Refusal
-from tests.orchestration.conftest import REGISTRY
+from tests.orchestration.conftest import REGISTRY, expanded_stage
 from tests.orchestration.test_claim_route import account, llm_seed, policy, profile  # noqa: F401
 from tests.usage.test_worker_budget import model_case  # noqa: F401
 
@@ -27,8 +28,8 @@ def rows(engine, table):
 
 
 class Adapter:
-    def __init__(self, engine, kind="quota", reset=None):
-        self.engine, self.kind, self.reset = engine, kind, reset
+    def __init__(self, engine, kind="quota", reset=None, before_result=None):
+        self.engine, self.kind, self.reset, self.before_result = engine, kind, reset, before_result
         self.seen = []
 
     def run(self, stage_input, output_dir, stop):
@@ -48,6 +49,12 @@ class Adapter:
                     closed_at=datetime.now(UTC),
                 )
             )
+        if self.before_result is not None:
+            self.before_result(data)
+        if self.kind == "success":
+            from aegisflow.execution.fake_adapter import FakeAdapter
+
+            return FakeAdapter(REGISTRY).run(data, output_dir, stop)
         kind = "model" if self.kind == "model_not_allowed" else self.kind
         return StageResult(
             error_kind=ErrorKind.AUTH
@@ -143,6 +150,110 @@ def test_exhausted_cli_waits_never_calls_other_cli(engine, db, model_case, cli):
     step = rows(engine, t.logical_step_account)[0]
     assert step.waiting_since is not None and step.pinned_cli == cli and step.round_no == 1
     assert rows(engine, t.request)[0].status == "planning"
+
+
+@pytest.mark.parametrize(("cli", "other"), [("claude", "codex"), ("codex", "claude")])
+def test_auto_switch_setting_is_scoped_to_its_cli(engine, db, model_case, cli, other):
+    profile(engine, cli)
+    case = model_case()
+    with engine.begin() as conn:
+        first = account(conn, cli, position=1)
+        second = account(conn, cli, position=2)
+        conn.execute(insert(t.runtime_cli_settings).values(cli=other, auto_switch=False))
+    adapter = Adapter(engine)
+    run(engine, case, adapter)
+    run(engine, case, adapter)
+    assert [item.route.account_id for item in adapter.seen] == [first, second]
+
+
+def test_switch_off_waits_for_its_account_reset_and_wakes_automatically(engine, db, model_case):
+    profile(engine, "claude")
+    case = model_case()
+    with engine.begin() as conn:
+        first = account(conn, position=1)
+        second = account(conn, position=2)
+        conn.execute(insert(t.runtime_cli_settings).values(cli="claude", auto_switch=False))
+    adapter = Adapter(engine)
+    run(engine, case, adapter)
+    assert run(engine, case, adapter) == "quota"
+    assert [item.route.account_id for item in adapter.seen] == [first]
+
+    with engine.begin() as conn:
+        conn.execute(
+            update(t.runtime_account)
+            .where(t.runtime_account.c.id == first)
+            .values(next_try_at=datetime.now(UTC) - timedelta(seconds=1))
+        )
+    adapter.kind = "success"
+    assert wake_ready(engine, REGISTRY, policy()) == 1
+    assert run(engine, case, adapter) == "accepted"
+    assert [item.route.account_id for item in adapter.seen] == [first, first]
+    assert second not in [item.route.account_id for item in adapter.seen]
+
+
+def test_switch_off_quota_wait_names_the_cli_in_request_view(
+    engine, db, model_case, client, signed_in, member_project
+):
+    profile(engine, "claude")
+    case = model_case(member_project("quota switch view"))
+    with engine.begin() as conn:
+        first = account(conn, position=1)
+        account(conn, position=2)
+        conn.execute(insert(t.runtime_cli_settings).values(cli="claude", auto_switch=False))
+    adapter = Adapter(engine)
+    run(engine, case, adapter)
+    assert run(engine, case, adapter) == "quota"
+    assert [item.route.account_id for item in adapter.seen] == [first]
+
+    response = client.get(f"/api/v1/projects/{case[0]}/requests/{case[1]}", headers=signed_in)
+    assert response.status_code == 200
+    wait = response.json()["request"]["quotaWait"]
+    assert wait["cli"] == "claude" and wait["nextTryAt"] is not None
+
+
+@pytest.mark.parametrize("toggle_point", ["running", "waiting"])
+def test_auto_switch_off_during_run_or_wait_then_on_switches_while_waiting(
+    engine, db, model_case, toggle_point
+):
+    profile(engine, "claude")
+    case = model_case()
+    with engine.begin() as conn:
+        first = account(conn, position=1)
+        second = account(conn, position=2)
+    started, release = Event(), Event()
+
+    def hold(_data):
+        started.set()
+        assert release.wait(10)
+
+    adapter = Adapter(engine, before_result=hold if toggle_point == "running" else None)
+    if toggle_point == "running":
+        worker = Thread(target=run, args=(engine, case, adapter))
+        worker.start()
+        assert started.wait(10)
+        with engine.begin() as conn:
+            conn.execute(insert(t.runtime_cli_settings).values(cli="claude", auto_switch=False))
+        release.set()
+        worker.join(10)
+        assert not worker.is_alive()
+    else:
+        run(engine, case, adapter)
+        with engine.begin() as conn:
+            conn.execute(insert(t.runtime_cli_settings).values(cli="claude", auto_switch=False))
+
+    assert run(engine, case, adapter) == "quota"
+    assert [item.route.account_id for item in adapter.seen] == [first]
+
+    with engine.begin() as conn:
+        conn.execute(
+            update(t.runtime_cli_settings)
+            .where(t.runtime_cli_settings.c.cli == "claude")
+            .values(auto_switch=True)
+        )
+    adapter.kind = "success"
+    assert wake_ready(engine, REGISTRY, policy()) == 1
+    assert run(engine, case, adapter) == "accepted"
+    assert [item.route.account_id for item in adapter.seen] == [first, second]
 
 
 @pytest.mark.parametrize("reset", ["past", "far", "naive", "trusted"])
@@ -514,9 +625,7 @@ def test_replanning_with_existing_plan_switches_account(engine, db, task_run_see
         p, r, _, _, _ = task_run_seed(conn)
         a = account(conn, position=1)
         b = account(conn, position=2)
-        planner = next(
-            s for s in REGISTRY.workflows["feature"].planning if REGISTRY.stages[s].role == "planner"
-        )
+        planner, step_index = expanded_stage("planner")
         run_id = uuid4().hex
         conn.execute(
             insert(t.stage_run).values(
@@ -527,7 +636,7 @@ def test_replanning_with_existing_plan_switches_account(engine, db, task_run_see
                 scope="request",
                 revision=1,
                 status="queued",
-                step_index=REGISTRY.workflows["feature"].planning.index(planner),
+                step_index=step_index,
             )
         )
         conn.execute(update(t.request).where(t.request.c.id == r).values(status="planning"))

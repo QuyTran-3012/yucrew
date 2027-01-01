@@ -5,7 +5,16 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from aegisflow.contracts.artifacts import Plan, PlanTask, Skill, TaskUi
+from aegisflow.contracts.artifacts import (
+    DesignComponent,
+    DesignDecision,
+    Plan,
+    PlanTask,
+    Skill,
+    SystemDesign,
+    TaskUi,
+    validate_decision_file,
+)
 from aegisflow.contracts.base import canonical_json, digest_of
 from aegisflow.contracts.entities import TaskStatus
 from aegisflow.manager.refine import Piece, Proposal, Refused, TaskState, TaskStates, propose, refine
@@ -71,6 +80,42 @@ def pieces(**changes):
     )
 
 
+def design():
+    return SystemDesign(
+        stack=(),
+        components=(DesignComponent(id="component", name="Component", responsibility="Does work"),),
+        connections=(),
+        data=(),
+        api=(),
+        layout=(),
+        decisions=(
+            DesignDecision(id="decision", choice="Use one service", alternatives="Several", reason="Simple"),
+        ),
+        assumptions=(),
+        scope="full",
+        designer="codex",
+    )
+
+
+def test_decision_file_has_one_writer_in_existing_or_default_directory():
+    from aegisflow.contracts.artifacts import ArtifactError
+
+    d = design()
+    owner = task(allowed_files=("docs/architecture/decision.md",), design_refs=("decision",))
+    value = plan(owner)
+    validate_decision_file(value, d, ())
+    with pytest.raises(ArtifactError, match="plan_decision_file"):
+        validate_decision_file(value, d, ("docs/adr/old.md",))
+    with pytest.raises(ArtifactError, match="plan_decision_file"):
+        validate_decision_file(plan(task(design_refs=("decision",))), d, ())
+    duplicate = task("TASK-2", allowed_files=("docs/**",))
+    with pytest.raises(ArtifactError, match="plan_decision_file_owner"):
+        validate_decision_file(plan(owner, duplicate), d, ())
+    protected = "docs/architecture/" + "." + "env/decision.md"
+    with pytest.raises(ArtifactError, match="plan_decision_file"):
+        validate_decision_file(plan(task(allowed_files=(protected,), design_refs=("decision",))), d, ())
+
+
 def states(value, **changes):
     return TaskStates(
         tasks=tuple(
@@ -108,6 +153,7 @@ def test_chain_and_preservation():
         exclude={"tasks", "version", "digest"}
     )
     assert result.version == 2 and result.digest == digest_of(result, {"digest"})
+    assert result.digest == "ae65ed4370522797817bc6d380e90b9a0475d0bdc568435f4bd52f662cfdf2e2"
     assert canonical_json(value.model_dump(mode="json")) == before
 
 
@@ -181,6 +227,71 @@ def test_ui_copied_without_loss():
     assert refine(value, "TASK-1", pieces(), states(value)) == Refused(code="ui")
 
 
+@pytest.mark.parametrize("case", ["lost", "invented", "doubled_decision", "repeated_in_one_piece"])
+def test_design_refs_reject_lost_invented_or_doubled_decision(case):
+    if case == "lost":
+        refs = ("decision", "component")
+        proposed = pieces()
+    elif case == "invented":
+        refs = ("decision",)
+        proposed = tuple(p.model_copy(update={"design_refs": ("decision", "invented")}) for p in pieces())
+    elif case == "repeated_in_one_piece":
+        refs = ("component",)
+        proposed = tuple(p.model_copy(update={"design_refs": ("component", "component")}) for p in pieces())
+    else:
+        refs = ("decision", "component")
+        proposed = tuple(
+            p.model_copy(update={"design_refs": own})
+            for p, own in zip(pieces(), (("decision", "component"), ("decision",)), strict=True)
+        )
+    value = plan(task(design_refs=refs))
+    assert refine(value, "TASK-1", proposed, states(value), design()) == Refused(code="design")
+
+
+def test_design_refs_are_split_and_plan_validated():
+    value = plan(
+        task(
+            design_refs=("decision", "component"),
+            allowed_files=("src/a.py", "src/b.py", "docs/architecture/decision.md"),
+        )
+    ).model_copy(update={"design_digest": digest_of(design())})
+    value = value.model_copy(update={"digest": digest_of(value, {"digest"})})
+    proposed = tuple(
+        p.model_copy(update={"design_refs": refs, "allowed_files": files})
+        for p, refs, files in zip(
+            pieces(),
+            (("decision", "component"), ("component",)),
+            (("src/a.py", "docs/architecture/decision.md"), ("src/b.py",)),
+            strict=True,
+        )
+    )
+    result = refine(value, "TASK-1", proposed, states(value), design())
+    assert isinstance(result, Plan)
+    assert tuple(item for t in result.tasks for item in t.design_refs) == (
+        "decision",
+        "component",
+        "component",
+    )
+
+
+def test_task_without_design_refs_is_stored_and_asked_as_before():
+    assert all("design_refs" not in piece.model_dump(mode="json") for piece in pieces())
+    value, calls = plan(), []
+
+    def ask(system, messages):
+        calls.append(messages)
+        return Proposal(pieces=pieces()).model_dump_json()
+
+    assert isinstance(propose(value, "TASK-1", states(value), ask), Proposal)
+    assert "design_refs" not in calls[0][0]["content"]
+
+
+def test_design_refs_require_approved_design():
+    value = plan(task(design_refs=("decision",)))
+    proposed = tuple(p.model_copy(update={"design_refs": ("decision",)}) for p in pieces())
+    assert refine(value, "TASK-1", proposed, states(value)) == Refused(code="design")
+
+
 @pytest.mark.parametrize(
     "old,new,accepted",
     [
@@ -231,6 +342,26 @@ def test_separate_question_retries_with_codes_and_masks():
     assert "untrusted" in calls[0][0] and "approval" in calls[0][0]
     assert json.loads(calls[1][1][0]["content"])["failure_code"] == "proposal_invalid"
     assert "base_sha" not in calls[0][1][0]["content"]
+
+
+def test_design_refusal_is_sent_in_second_question_and_prompt_only_has_failed_task_refs():
+    value = plan(task(design_refs=("decision", "component")), task("TASK-2", design_refs=("other",)))
+    proposed = tuple(p.model_copy(update={"design_refs": ("decision",)}) for p in pieces())
+    calls = []
+
+    def ask(system, messages):
+        calls.append((system, messages))
+        return Proposal(pieces=proposed).model_dump_json()
+
+    assert propose(value, "TASK-1", states(value), ask, design()) == Refused(code="design")
+    assert len(calls) == 2
+    assert json.loads(calls[1][1][0]["content"])["failure_code"] == "design"
+    sent = json.loads(calls[0][1][0]["content"])
+    assert sent["design_refs"] == [
+        {"id": "decision", "title": "Use one service"},
+        {"id": "component", "title": "Component"},
+    ]
+    assert "design refs" in calls[0][0].lower()
 
 
 @pytest.mark.parametrize(

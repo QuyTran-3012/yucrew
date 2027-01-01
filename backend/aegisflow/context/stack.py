@@ -7,10 +7,20 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from aegisflow.api.secret_filter import find_secrets
+from aegisflow.context.globs import overlaps
 from aegisflow.context.source_tree import SourceTree
 from aegisflow.contracts.artifacts import Framework, Stack, StackSignal
 
 _PACKAGES = {
+    "@nestjs/core": ("framework", "nestjs"),
+    "vue": ("framework", "vue"),
+    **{name: ("db", "mongodb") for name in ("mongodb", "mongoose", "pymongo", "motor")},
+    **{name: ("db", "redis") for name in ("redis", "ioredis")},
+    **{
+        name: ("db", "mysql")
+        for name in ("mysql2", "mysql", "pymysql", "mysqlclient", "aiomysql", "mysql-connector-python")
+    },
+    "sqlx": ("db", "sqlx"),
     "next": ("framework", "next"),
     "react": ("framework", "react"),
     "zod": ("framework", "zod"),
@@ -30,6 +40,25 @@ _PACKAGES = {
     "@prisma/client": ("db", "prisma"),
     "tailwindcss": ("ui", "tailwind"),
 }
+_VERSIONED_PACKAGES = frozenset(
+    {
+        "@nestjs/core",
+        "vue",
+        "mongodb",
+        "mongoose",
+        "pymongo",
+        "motor",
+        "redis",
+        "ioredis",
+        "mysql2",
+        "mysql",
+        "pymysql",
+        "mysqlclient",
+        "aiomysql",
+        "mysql-connector-python",
+        "sqlx",
+    }
+)
 _LOCKS = {
     "package-lock.json": "npm",
     "pnpm-lock.yaml": "pnpm",
@@ -111,12 +140,31 @@ def _json_line(text: str, section: str, dep: str) -> int:
 
 def _toml_line(text: str, dep: str, section: str) -> int:
     current = ""
-    pattern = re.compile(r"(?<![\w.-])" + re.escape(dep) + r"(?![\w.-])", re.I)
+    pattern = re.compile(r"(?<![\w.-])" + re.escape(dep) + r"(?=\.workspace\s*=|[^\w.-]|$)", re.I)
     for number, line in enumerate(text.splitlines(), 1):
         header = re.match(r"^\s*\[([^]]+)\]", line)
         if header:
             current = header.group(1)
         elif current == section and pattern.search(line.split("#", 1)[0]):
+            return number
+    return 1
+
+
+def _cargo_line(text: str, dep: str, section: str) -> int:
+    def normalise(value: str) -> str:
+        return value.replace('"', "").replace("'", "")
+
+    section = normalise(section)
+    current = ""
+    for number, line in enumerate(text.splitlines(), 1):
+        header = re.match(r"^\s*\[([^]]+)\]", line)
+        if header:
+            current = normalise(header.group(1))
+            if current == f"{section}.{dep}":
+                return number
+        elif current == section and re.match(
+            r"^\s*[\"']?" + re.escape(dep) + r"[\"']?(?:\.workspace)?\s*=", line
+        ):
             return number
     return 1
 
@@ -199,6 +247,7 @@ def _candidates(tree: SourceTree) -> tuple[tuple[str, ...], tuple[str, ...], int
             in {
                 *_LOCKS,
                 "package.json",
+                "Cargo.toml",
                 "pyproject.toml",
                 "components.json",
                 "alembic.ini",
@@ -278,7 +327,33 @@ def _collect_locks(
     return locks
 
 
-def detect_stack(tree: SourceTree) -> Stack:
+def _scope_paths(tree: SourceTree, manifests: tuple[str, ...], files: tuple[str, ...]) -> set[str]:
+    roots = {
+        str(PurePosixPath(path).parent)
+        for path in manifests
+        if PurePosixPath(path).name in {"package.json", "pyproject.toml", "Cargo.toml"}
+        or re.fullmatch(r"requirements[^/]*\.txt", PurePosixPath(path).name)
+    }
+    selected: set[str] = set()
+    # Include existing matching paths and the static prefix for new files/globs.
+    candidates = [
+        entry.path for entry in tree.paths() if any(overlaps(entry.path, pattern) for pattern in files)
+    ]
+    candidates += [
+        prefix for pattern in files if (prefix := re.split(r"[*?\[]", pattern, maxsplit=1)[0].rstrip("/"))
+    ]
+    for path in candidates:
+        directory = PurePosixPath(path).parent
+        if path in roots:
+            directory = PurePosixPath(path)
+        for parent in (directory, *directory.parents):
+            if str(parent) in roots:
+                selected.add(str(parent))
+                break
+    return selected
+
+
+def detect_stack(tree: SourceTree, files: tuple[str, ...] | None = None) -> Stack:
     manifests, css, omitted = _candidates(tree)
     blobs, rejected = tree.read_many(manifests, 4 * 1024 * 1024)
     css_blobs, css_rejected = tree.read_many(css, 256 * 1024)
@@ -288,15 +363,95 @@ def detect_stack(tree: SourceTree) -> Stack:
     groups: dict[str, set[str]] = {key: set() for key in ("lang", "ui", "db", "test")}
     frameworks: dict[str, tuple[tuple[int, str], str]] = {}
     locks = _collect_locks(manifests, blobs, rejected)
+    # File không thuộc thư mục nào có manifest thì nhìn cả repo.
+    folders = (_scope_paths(tree, manifests, files) or None) if files else None
     for path in (*manifests, *css):
         name = PurePosixPath(path).name
+        if folders is not None and str(PurePosixPath(path).parent) not in folders:
+            continue
         if path in rejected or find_secrets(blobs[path]):
             signals.append(StackSignal(source=path, evidence=f"unreadable: {rejected.get(path, 'secret')}"))
             continue
+        previous_groups = {key: value.copy() for key, value in groups.items()}
+        previous_frameworks = frameworks.copy()
+        signal_count = len(signals)
         try:
             text = blobs[path].decode("utf-8")
             deps = _declarations(name, text)
             marker = _marker(path, text)
+            if name == "Cargo.toml":
+                cargo = _mapping(tomllib.loads(text))
+                package = _mapping(cargo.get("package", {}))
+                workspace: dict[str, Any] = {}
+                for parent in PurePosixPath(path).parent.parents:
+                    root_path = str(parent / "Cargo.toml")
+                    if (
+                        root_path in blobs
+                        and root_path not in rejected
+                        and not find_secrets(blobs[root_path])
+                    ):
+                        try:
+                            root = tomllib.loads(blobs[root_path].decode("utf-8"))
+                            candidate = _mapping(root.get("workspace", {}))
+                            relative = str(PurePosixPath(path).parent.relative_to(parent))
+                            if any(
+                                overlaps(relative, member)
+                                for member in _list(candidate.get("members", []))
+                                if isinstance(member, str)
+                            ):
+                                workspace = candidate
+                                break
+                        except (ValueError, UnicodeDecodeError, TypeError):
+                            continue
+                groups["lang"].add("rust")
+                signals.append(StackSignal(source=path, evidence="line 1: rust"))
+                for field in ("edition", "rust-version"):
+                    value = package.get(field)
+                    if isinstance(value, dict) and value.get("workspace") is True:
+                        value = _mapping(workspace.get("package", {})).get(field)
+                    if isinstance(value, str):
+                        signals.append(
+                            StackSignal(
+                                source=path,
+                                evidence=(
+                                    f"line {_toml_line(text, field, 'package')}: {field}={_version(value)}"
+                                ),
+                            )
+                        )
+                sections = [
+                    (section, cargo.get(section, {}))
+                    for section in ("dependencies", "dev-dependencies", "build-dependencies")
+                ]
+                for target, values in _mapping(cargo.get("target", {})).items():
+                    for section in ("dependencies", "dev-dependencies", "build-dependencies"):
+                        sections.append((f"target.{target}.{section}", _mapping(values).get(section, {})))
+                for section, values in sections:
+                    for key, value in _mapping(values).items():
+                        item = _mapping(value) if isinstance(value, dict) else {"version": value}
+                        if item.get("workspace") is True:
+                            inherited = _mapping(workspace.get("dependencies", {})).get(key)
+                            if inherited is None:
+                                continue
+                            inherited = (
+                                _mapping(inherited) if isinstance(inherited, dict) else {"version": inherited}
+                            )
+                            features = _list(inherited.get("features", [])) + _list(item.get("features", []))
+                            item = inherited | {k: v for k, v in item.items() if k != "workspace"}
+                            if features:
+                                item["features"] = features
+                        actual = item.get("package", key)
+                        version = item.get("version", "*")
+                        if not isinstance(actual, str) or not isinstance(version, str):
+                            raise ValueError
+                        line = _cargo_line(text, key, section)
+                        deps.append((actual, version, line))
+                        if actual == "sqlx":
+                            for feature in _list(item.get("features", [])):
+                                if feature in ("postgres", "mysql", "sqlite"):
+                                    groups["db"].add("postgres" if feature == "postgres" else feature)
+                                    signals.append(
+                                        StackSignal(source=path, evidence=f"line {line}: sqlx-{feature}")
+                                    )
             if name in _LOCKS:
                 signals.append(StackSignal(source=path, evidence=f"line 1: {_LOCKS[name]}"))
             if name == "pyproject.toml" or re.fullmatch(r"requirements[^/]*\.txt", name):
@@ -308,11 +463,18 @@ def detect_stack(tree: SourceTree) -> Stack:
                     continue
                 group, label = _PACKAGES[key]
                 signals.append(StackSignal(source=path, evidence=f"line {line}: {key}"))
+                if key in _VERSIONED_PACKAGES:
+                    signals.append(
+                        StackSignal(source=path, evidence=f"line {line}: {key}={_version(version)}")
+                    )
                 if group == "framework":
                     lock = _nearest(path, locks, "package-lock.json" if name == "package.json" else "uv.lock")
                     rank = (len(path), path)
                     if label not in frameworks or rank < frameworks[label][0]:
-                        frameworks[label] = (rank, _version(lock.get(key, version)))
+                        frameworks[label] = (
+                            rank,
+                            _version(version if key in _VERSIONED_PACKAGES else lock.get(key, version)),
+                        )
                 else:
                     groups[group].add(label)
             if marker:
@@ -323,6 +485,9 @@ def detect_stack(tree: SourceTree) -> Stack:
                 elif group != "signal":
                     groups[group].add(label)
         except (ValueError, UnicodeDecodeError, TypeError, RecursionError):
+            groups = previous_groups
+            frameworks = previous_frameworks
+            del signals[signal_count:]
             signals.append(StackSignal(source=path, evidence="unreadable: parse_error"))
     omitted += max(0, len(signals) - 299) if omitted or len(signals) > 300 else 0
     if omitted:

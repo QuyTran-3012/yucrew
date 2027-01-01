@@ -185,3 +185,21 @@ cases:
 - id: workflow-scaffold-accept
   version: '1'
   digest: a4e8c10688bd4831a8c22ab67af9a6c8bc2c01ef6811034fd056828008ce778a
+- id: system-design-accept
+  version: '1'
+  digest: b13e776b7dd26a1c27d6621dce0366cac6157b7f2c1627dfb3241b45d495c6e4
+- id: system-design-bad-input-invalid
+  version: '1'
+  digest: 1974a1a3fddc690d191d88dac3cafe6a1c29414904904235d5ff63475e5d85ce
+- id: system-design-forbidden-patch
+  version: '1'
+  digest: b00127062cad4c0b61f5ff44a261097790ee9e98ad8f843c95e95691483ab84f
+- id: system-design-review-accept
+  version: '1'
+  digest: a6e5cc502c2c1db02b5efe67caf45988f275f6124ed4cb01d7c0ca92ea4694d8
+- id: system-design-review-bad-input-invalid
+  version: '1'
+  digest: e248536a369c85828d62d00838aa734f22bbf6ce32402b3484bf0f773e182f2b
+- id: workflow-scaffold-design-full
+  version: '1'
+  digest: 94c61738f49951706b9a1cfdf51ea0923ac94212916716845f28e3cef4fabaac

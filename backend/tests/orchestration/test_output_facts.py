@@ -1,16 +1,20 @@
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
 from aegisflow.context.config import load_context_config
 from aegisflow.context.outputs import OutputRejected, check_draft, complete_output
+from aegisflow.context.source_tree import SourceTree
 from aegisflow.contracts.artifacts import (
     Acceptance,
     Criterion,
     Framework,
     Handoff,
+    IntakeFacts,
     Plan,
     Prototype,
     Repro,
@@ -21,7 +25,7 @@ from aegisflow.contracts.artifacts import (
     parse_artifact,
 )
 from aegisflow.execution.adapter import StageInput
-from aegisflow.execution.output_facts import PRODUCERS, build_facts, plan_skills
+from aegisflow.execution.output_facts import PRODUCERS, build_facts, plan_skills, selection_facts
 from aegisflow.orchestration.registry import load_registry
 from aegisflow.runtime.diff import WorkDiff
 
@@ -101,6 +105,37 @@ def acceptance_draft(kind="manual"):
             ]
         },
     )
+
+
+@pytest.mark.parametrize(
+    ("scope", "intake", "expected"),
+    [
+        (
+            "full",
+            IntakeFacts(changes_data=False, changes_api=True, large=True, reason="API surface"),
+            {"design_full": True, "design_large": True, "data_change": False, "api_change": True},
+        ),
+        (
+            "delta",
+            IntakeFacts(changes_data=True, changes_api=False, large=False, reason="Data model"),
+            {"design_full": False, "design_large": False, "data_change": True, "api_change": False},
+        ),
+        (None, None, {}),
+    ],
+)
+def test_selection_facts_use_stored_design_scope_and_intake(context, scope, intake, expected):
+    _, _, _, stage_input, _ = context
+    stage_input = stage_input.model_copy(update={"design_scope": scope, "intake_facts": intake})
+    tree = cast(SourceTree, SimpleNamespace(paths=lambda: ()))
+
+    facts = selection_facts(stage_input, tree, None)
+
+    assert {key: facts[key] for key in expected} == expected
+    if scope is None:
+        assert "design_full" not in facts
+        assert "design_large" not in facts
+        assert "data_change" not in facts
+        assert "api_change" not in facts
 
 
 def facts(kind, data, ctx, acceptance=None, work_diff=None, cli="claude"):

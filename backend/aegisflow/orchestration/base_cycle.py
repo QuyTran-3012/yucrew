@@ -16,7 +16,7 @@ from aegisflow.api.decisions import expand_tasks, request_steps
 from aegisflow.contracts.artifacts import ArtifactError, Plan
 from aegisflow.db import tables as t
 from aegisflow.delivery.candidate import Checkpoint
-from aegisflow.delivery.carryover import assess_base
+from aegisflow.delivery.carryover import BaseDecision, assess_base
 from aegisflow.delivery.checkpoints import accepted_diffs
 from aegisflow.delivery.credentials import CredentialRejected
 from aegisflow.delivery.github_api import GitHubClient, GitHubFailed
@@ -234,7 +234,7 @@ class BaseCycle(PullWatch):
                 return
             # Đang chờ vì binding ghi một commit khác: sửa lại để bước cuối được chạy.
             with self.engine.begin() as conn:
-                conn.execute(
+                updated = conn.execute(
                     update(t.repository_binding)
                     .where(
                         t.repository_binding.c.project_id == row.project_id,
@@ -245,6 +245,10 @@ class BaseCycle(PullWatch):
                     )
                     .values(remote_sha=tip, remote_fetched_at=func.clock_timestamp())
                 )
+                if updated.rowcount == 1 and tip != binding.remote_sha:
+                    from aegisflow.orchestration.code_graph import queue
+
+                    queue(conn, row.project_id, repo, tip, "base_moved")
             return
         new = transport.fetch(clone, remote, branch, "refs/aegisflow/remote/base")
         with self.engine.begin() as conn:
@@ -261,6 +265,10 @@ class BaseCycle(PullWatch):
             )
             if updated.rowcount != 1:
                 return
+            if new != binding.remote_sha:
+                from aegisflow.orchestration.code_graph import queue
+
+                queue(conn, row.project_id, repo, new, "base_moved")
         with self.engine.connect() as conn:
             assessed = conn.execute(
                 select(t.request).where(
@@ -316,15 +324,25 @@ class BaseCycle(PullWatch):
             except (ArtifactError, OSError, ValueError):
                 impact, checkpoints = None, []
         now = datetime.now(UTC)
-        decision = assess_base(
-            clone,
-            assessed.base_sha,
-            new,
-            impact=impact,
-            refactor_ui=assessed.workflow == "refactor" and assessed.touches_ui,
-            checkpoints=tuple(checkpoints),
-            message="AegisFlow base assessment",
-            at=now,
+        decision = (
+            BaseDecision(
+                outcome="stale",
+                reason="current_state_commit_changed",
+                changed_paths=(),
+                overlap=(),
+                patch_applies=None,
+            )
+            if assessed.current_state_ceiling is not None
+            else assess_base(
+                clone,
+                assessed.base_sha,
+                new,
+                impact=impact,
+                refactor_ui=assessed.workflow == "refactor" and assessed.touches_ui,
+                checkpoints=tuple(checkpoints),
+                message="AegisFlow base assessment",
+                at=now,
+            )
         )
         with self.engine.begin() as conn:
             apply_base_change(

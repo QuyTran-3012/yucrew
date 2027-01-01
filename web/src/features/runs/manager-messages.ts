@@ -9,6 +9,11 @@ const sharedCodes: Record<string, readonly [string, string]> = Object.fromEntrie
 
 export const managerCodes: Record<string, readonly [string, string]> = {
   ...sharedCodes,
+  impact_outside_scope: [
+    "A place that uses the changed code is in a file outside the approved files.",
+    "Một nơi dùng phần mã đã đổi nằm trong file ngoài phạm vi đã duyệt.",
+  ],
+  impact_outside_question: ["What should YuCrew do?", "YuCrew nên làm gì?"],
   dependency_cancelled: ["A required request was cancelled.", "Một yêu cầu cần trước đã bị hủy."],
   manager_fallback: ["The Manager needs an owner decision.", "Manager cần quyết định của chủ dự án."],
   manager_case_stopped: ["The Manager reached its limit.", "Manager đã chạm giới hạn xử lý."],
@@ -80,6 +85,7 @@ export const managerCodes: Record<string, readonly [string, string]> = {
     "The provider response could not be confirmed.",
     "Chưa xác nhận được phản hồi của nhà cung cấp.",
   ],
+  approval_required: ["Approval is required before work can continue.", "Cần phê duyệt trước khi tiếp tục công việc."],
   approval_scope: [
     "The approval does not cover this work; the owner must approve it.",
     "Bản duyệt không bao gồm công việc này; chủ dự án cần duyệt.",

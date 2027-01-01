@@ -1,2 +1,16 @@
 [extend]
 useDefault = true
+
+[[allowlists]]
+description = "SHA-256 của schema được sinh"
+condition = "AND"
+paths = ['''^contracts/manifest\.json$''']
+regexTarget = "match"
+regexes = ['''(?:proposed-token|tokens)\.json"\s*:\s*"[0-9a-f]{64}"''']
+
+[[allowlists]]
+description = "SHA-256 của nguồn stack"
+condition = "AND"
+paths = ['''^library/stacks/(?:fastapi|nestjs|python|vue)/stack\.yaml$''']
+regexTarget = "match"
+regexes = ['''(?:python-fastapi|api|02-vue-composition-api)\.md"\s*:\s*"[0-9a-f]{64}"''']

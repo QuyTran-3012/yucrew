@@ -14,6 +14,8 @@ const reasons: Partial<Record<RepositoryReason, MessageKey>> = {
   push_required: "repositories.reason.push_required",
   pr_required: "repositories.reason.pr_required",
   active_requests: "repositories.reason.active_requests",
+  owner_required: "repositories.reason.owner_required",
+  code_map_unavailable: "repositories.reason.code_map_unavailable",
   repository_busy: "repositories.reason.repository_busy",
   clone_required: "repositories.reason.clone_required",
   repository_disabled: "repositories.reason.repository_disabled",
@@ -49,7 +51,9 @@ export function CommandFeedback({
           <p>{t("repositories.blocked")}</p>
           <ul className="list-inside list-disc">
             {result.reasons.map((reason) => (
-              <li key={reason}>{t(reasons[reason] ?? "repositories.otherReason")}</li>
+              <li key={reason}>
+                {Object.hasOwn(reasons, reason) && reasons[reason] ? t(reasons[reason]) : reason}
+              </li>
             ))}
           </ul>
           {result.requestKeys && (

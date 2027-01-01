@@ -9,6 +9,7 @@ export function createSimulatedRequest(
   ctx: Context,
   alias?: string,
   number?: number,
+  currentState?: RequestView["fixtureCurrentState"],
 ): RequestView {
   const keyNumber = number ?? Math.max(0, ...s.requests.map((r) => Number(r.data.key.slice(4)))) + 1;
   const key = `REQ-${String(keyNumber).padStart(3, "0")}`;
@@ -19,12 +20,25 @@ export function createSimulatedRequest(
     touches_ui: input.touchesUi,
     touches_backend: input.touchesBackend ?? !input.touchesUi,
     has_approved_baseline: input.hasApprovedBaseline ?? false,
+    ...(input.designChoice
+      ? {
+          design_choice: input.designChoice,
+          design:
+            s.repositoryHasCode === false
+              ? ("full" as const)
+              : input.designChoice === "always"
+                ? ("delta" as const)
+                : ("none" as const),
+          design_large: false,
+        }
+      : {}),
   };
   const request: RequestView = {
     data: { project_id: s.projectId, request_id: id, revision: 1, status: "planning", key },
     revision: 1,
     etag: etag(id, 1),
     title: input.title.trim(),
+    ...(currentState ? { fixtureCurrentState: currentState } : {}),
     description: input.description?.trim() || null,
     workflow: input.workflow,
     flags,
@@ -36,10 +50,11 @@ export function createSimulatedRequest(
     steps: resolveStages(input.workflow, flags, [taskKey]),
     plans: [],
     designFeedback: null,
+    designReview: { state: "not_needed", findings: [], leftAfterRepair: false, sameCli: null },
     designs: [],
     carryovers: [],
     headSha: sha({ project: s.projectId, title: input.title, workflow: input.workflow, key }),
-    baseSha: sha(1),
+    baseSha: currentState?.baseSha ?? sha(1),
     previousStatus: null,
     blockedFund: null,
     quotaWait: null,

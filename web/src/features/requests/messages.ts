@@ -133,6 +133,7 @@ export const en = {
   "requests.workflow.bugfix": "For fixing a bug.",
   "requests.workflow.refactor": "For restructuring existing code.",
   "requests.workflow.scaffold": "Creates the first code of a new project from its template.",
+  "requests.workflow.scaffold-design": "Designs a new project before creating its template code.",
 };
 export const vi = {
   "requests.baseCommit": "Commit gốc",
@@ -268,4 +269,5 @@ export const vi = {
   "requests.workflow.bugfix": "Dành cho việc sửa lỗi.",
   "requests.workflow.refactor": "Dành cho việc tái cấu trúc mã hiện có.",
   "requests.workflow.scaffold": "Tạo mã đầu tiên của project mới từ template.",
+  "requests.workflow.scaffold-design": "Thiết kế project mới trước khi tạo mã từ template.",
 } satisfies Record<keyof typeof en, string>;

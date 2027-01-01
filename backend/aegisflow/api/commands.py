@@ -44,6 +44,7 @@ class Pending:
 @dataclass(frozen=True)
 class Conflict:
     code: str
+    value: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -164,6 +165,8 @@ def _render(ctx: CommandContext, outcome: Outcome) -> tuple[int, dict[str, Any]]
             return 202, {"kind": "pending", "status_url": status_url}
         case Conflict(code):
             status, body = 409, {"kind": "conflict", "code": code}
+            if outcome.value is not None:
+                body["value"] = outcome.value
             message = "The command conflicts with an earlier one"
         case Stale():
             status, body = 412, {"kind": "stale", "code": "stale"}
@@ -179,6 +182,10 @@ def _render(ctx: CommandContext, outcome: Outcome) -> tuple[int, dict[str, Any]]
             if request_keys:
                 body["requestKeys"] = list(request_keys)
             message = "The command is not allowed"
+            if "empty_repository_use_feature" in reasons:
+                message = "The repository has no code; use the feature workflow."
+            elif "design_skip_requires_code" in reasons:
+                message = "System design cannot be skipped when the repository has no code."
     return status, body | {"message": message, "trace_id": ctx.trace_id}
 
 

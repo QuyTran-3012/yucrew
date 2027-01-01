@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, cast
 
 from pydantic import model_validator
 from sqlalchemy import Connection, update
@@ -62,6 +62,15 @@ def tier_for(rules: RouteRules, stage: Any, risk: Literal["low", "med", "high"] 
 
 def independence(author_cli: Cli, reviewer_cli: Cli) -> Literal["same", "different"]:
     return "same" if author_cli == reviewer_cli else "different"
+
+
+def review_order(order: tuple[Cli, ...], author_cli: Cli | None) -> tuple[Cli, ...]:
+    """Put the other CLI first for the design reviewer while preserving both groups."""
+    if author_cli is None:
+        return order
+    preferred = [cast(Cli, cli) for cli in order if cli != author_cli]
+    preferred.extend(cast(Cli, cli) for cli in order if cli == author_cli)
+    return cast(tuple[Cli, ...], tuple(preferred))
 
 
 def rules_for(request_row: Any, current: RouteRules) -> RouteRules:

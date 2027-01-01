@@ -31,6 +31,9 @@ from aegisflow.db.tables import runtime_probe, runtime_profile
 from aegisflow.delivery.github_api import GitHubClient, GitHubFailed
 from aegisflow.delivery.repositories import reconciliation_lookup, run_repository_operation
 from aegisflow.delivery.transport import Transport
+from aegisflow.diagrams.cycle import DiagramCycle
+from aegisflow.effective_settings import effective as resolve_effective_settings
+from aegisflow.effective_settings import mark_applied, run_revision
 from aegisflow.execution import fake_repositories, outbox
 from aegisflow.execution.adapter import StageAdapter
 from aegisflow.execution.claude_build import CERTIFIED, builders, certified_binary
@@ -45,7 +48,9 @@ from aegisflow.orchestration.agent_runtime import AgentRuntime, prepare_registry
 from aegisflow.orchestration.base_cycle import BaseCycle
 from aegisflow.orchestration.base_refresh import refresh_one
 from aegisflow.orchestration.close_cycle import CloseCycle
+from aegisflow.orchestration.code_graph import discover
 from aegisflow.orchestration.fairness import rebalance
+from aegisflow.orchestration.graph_cycle import GraphCycle
 from aegisflow.orchestration.merge_cycle import MergeCycle
 from aegisflow.orchestration.policy import EnginePolicy
 from aegisflow.orchestration.pull_watch import PullWatch
@@ -139,11 +144,13 @@ class RepositoryCycle:
         self.close_cycle.waiting = self.merge_cycle.waiting
 
     def __call__(self) -> bool:
+        with self.engine.begin() as conn:
+            discovered = discover(conn)
         # Ở luồng này chứ không ở vòng bảo trì: GitHub treo không được chặn nhịp tim và thu hồi lượt.
-        refreshed = False
+        refreshed = discovered
         if self.settings.github == "real":
             try:
-                refreshed = refresh_one(self.engine, data_dir=self.data_dir, stop=self.stop)
+                refreshed = refresh_one(self.engine, data_dir=self.data_dir, stop=self.stop) or refreshed
             except Exception as error:
                 log.warning("base_refresh %s", type(error).__name__)
         bootstrap_worked = False
@@ -256,6 +263,7 @@ class WorkerService:
         ask_cycle: AskCycle | None = None,
         manager_cycle: CaseCycle | None = None,
         settings: Settings | None = None,
+        settings_revision: int | None = None,
         runtime: AgentRuntime | None = None,
     ) -> None:
         self.data_dir = data_dir
@@ -265,6 +273,7 @@ class WorkerService:
         self._next_probe = 0.0
         self._next_runtime_retry = 0.0
         self._next_reconciliation_release = 0.0
+        self._statistics_errors: set[str] = set()
         self._next_statistics = 0.0
         self._next_library = 0.0
         self._next_scan = 0.0
@@ -289,6 +298,28 @@ class WorkerService:
         self.manager_cycle = manager_cycle
         self.skill_search_cycle = SkillSearchCycle(engine, self.worker_id, store, docker=docker)
         self.settings = settings
+        self.settings_revision = settings_revision
+        self._draining = False
+        self.graph_cycle = (
+            GraphCycle(
+                engine,
+                data_dir,
+                docker.install_id if docker else _install_id(data_dir),
+                image=settings.graph_image if settings else None,
+            )
+            if data_dir
+            else None
+        )
+        self.diagram_cycle = (
+            DiagramCycle(
+                engine,
+                data_dir,
+                docker.install_id if docker else _install_id(data_dir),
+                image=settings.diagram_image if settings else None,
+            )
+            if data_dir and settings and settings.diagram_image
+            else None
+        )
 
     def _beat(self) -> None:
         with self.engine.begin() as conn:
@@ -304,14 +335,14 @@ class WorkerService:
         )
 
     def _relay(self) -> int:
-        if self.stopping:
+        if self.stopping or self._draining:
             return 0
         return relay(
             self.engine, self.registry, follow_base=self.policy.follow_base, resolver=self.runtime.registry
         )
 
     def _redeliver(self) -> int:
-        if self.stopping:
+        if self.stopping or self._draining:
             return 0
         return redeliver(
             self.engine, self.registry, follow_base=self.policy.follow_base, resolver=self.runtime.registry
@@ -534,7 +565,14 @@ class WorkerService:
                     count += result
             except Exception as error:
                 self._failed = True
-                log.error("maintenance %s %s", name, type(error).__name__)
+                from aegisflow.context.agent_statistics import StatisticsVersionError
+
+                if name == "statistics" and isinstance(error, StatisticsVersionError):
+                    if error.version not in self._statistics_errors:
+                        self._statistics_errors.add(error.version)
+                        log.error("maintenance statistics %s %s", error.code, error.version[:10])
+                else:
+                    log.error("maintenance %s %s", name, type(error).__name__)
         return count
 
     def run(self, once: bool) -> None:
@@ -569,7 +607,7 @@ class WorkerService:
                         budget=self.budget,
                         settings=self.settings,
                         claim_gate=lambda: system_claim_gate(
-                            self.engine, lambda: self.stopping or self.force_stop
+                            self.engine, lambda: self.stopping or self._draining or self.force_stop
                         ),
                         disk_low=disk_low(self.store.root),
                     )
@@ -578,6 +616,7 @@ class WorkerService:
                     self._running.discard(run_id)
 
             imported = False
+            settings_checked_at = monotonic()
             while not self.stopping:
                 try:
                     if not imported:
@@ -601,6 +640,18 @@ class WorkerService:
                             )
                             while not task.done() and not self.stopping:
                                 await asyncio.wait({task}, timeout=0.2)
+                                if (
+                                    not once
+                                    and self.settings_revision is not None
+                                    and monotonic() - settings_checked_at >= 5
+                                ):
+                                    settings_checked_at = monotonic()
+                                    with self.engine.connect() as conn:
+                                        self._draining = run_revision(conn) != self.settings_revision
+                                # Chờ stage đang chạy xong mới dừng: các vòng khác (hỏi Manager, repo,
+                                # đăng nhập) vẫn làm việc, và SIGTERM vẫn đi đường dừng bình thường.
+                                if self._draining and not self._running:
+                                    self.stopping = True
                             if self.stopping and not task.done():
                                 task.cancel()
 
@@ -707,6 +758,37 @@ class WorkerService:
                     log.error("skill_search_cycle failed")
                     repository_stop.wait(1)
 
+        def diagram_loop() -> None:
+            while not repository_stop.is_set() and not self.stopping:
+                try:
+                    if self.diagram_cycle is not None and not self.diagram_cycle.run(
+                        lambda: repository_stop.is_set() or self.stopping
+                    ):
+                        repository_stop.wait(2)
+                except Exception:
+                    log.error("diagram_cycle failed")
+                    repository_stop.wait(5)
+
+        diagram_thread = Thread(target=diagram_loop, daemon=True) if not once and self.diagram_cycle else None
+
+        def graph_loop() -> None:
+            cleanup_at = 0.0
+            while not repository_stop.is_set() and not self.stopping:
+                try:
+                    if self.data_dir is not None and monotonic() >= cleanup_at:
+                        from aegisflow.admin.graph_retention import collect_graphs
+
+                        collect_graphs(self.engine, self.data_dir, archived_only=True)
+                        cleanup_at = monotonic() + 30
+                    if self.graph_cycle is not None and not self.graph_cycle.run(
+                        lambda: repository_stop.is_set() or self.stopping
+                    ):
+                        repository_stop.wait(1)
+                except Exception:
+                    log.error("graph_cycle failed")
+                    repository_stop.wait(5)
+
+        graph_thread = Thread(target=graph_loop, daemon=True) if not once and self.graph_cycle else None
         skill_search_thread = Thread(target=skill_search_loop, daemon=True) if not once else None
         manager_thread = Thread(target=manager_loop, daemon=True) if not once and self.manager_cycle else None
         ask_thread = Thread(target=ask_loop, daemon=True) if not once and self.ask_cycle else None
@@ -717,6 +799,10 @@ class WorkerService:
         if not once and self.repositories is not None:
             repository_thread = Thread(target=repositories, daemon=True)
         try:
+            if diagram_thread is not None:
+                diagram_thread.start()
+            if graph_thread is not None:
+                graph_thread.start()
             if skill_search_thread is not None:
                 skill_search_thread.start()
             if manager_thread is not None:
@@ -744,6 +830,10 @@ class WorkerService:
                 account_thread.join(timeout=max(0, deadline - monotonic()))
             if signin_thread is not None:
                 signin_thread.join(timeout=max(0, deadline - monotonic()))
+            if diagram_thread is not None:
+                diagram_thread.join(timeout=max(0, deadline - monotonic()))
+            if graph_thread is not None:
+                graph_thread.join(timeout=max(0, deadline - monotonic()))
             if skill_search_thread is not None:
                 skill_search_thread.join(timeout=min(3, max(0, deadline - monotonic())))
             if manager_thread is not None:
@@ -826,6 +916,15 @@ def main() -> int:
         root = Path(__file__).resolve().parents[3]
         registry = load_registry(root)
         engine = make_engine(settings.database_url)
+        with engine.begin() as conn:
+            while True:
+                before = run_revision(conn)
+                resolved = _native_codex(resolve_effective_settings(conn, settings))
+                settings_revision = run_revision(conn)
+                if before == settings_revision:
+                    settings = resolved
+                    break
+            mark_applied(conn, "worker", settings_revision)
         docker = Docker(_install_id(settings.data_dir)) if shutil.which("docker") else None
         stack.enter_context(temporary_root(settings.data_dir, docker))
         fake = FakeAdapter(registry)
@@ -940,6 +1039,7 @@ def main() -> int:
                 settings.data_dir,
                 docker=docker,
                 model_defaults=settings_model_defaults(settings),
+                github_mode=settings.github,
                 binaries={
                     cli: certified_binary(engine, path, f"{cli}-linux", cli)
                     for cli, path in (("claude", settings.claude_path), ("codex", settings.codex_path))
@@ -948,6 +1048,7 @@ def main() -> int:
             ),
             signin_cycle=SigninCycle(engine, settings.data_dir, settings.claude_path, settings.codex_path),
             settings=settings,
+            settings_revision=settings_revision,
             repositories=RepositoryCycle(
                 engine,
                 data_dir=settings.data_dir,
@@ -971,6 +1072,7 @@ def main() -> int:
             budget=settings.budget_policy(),
             defaults=model_defaults(policy),
             call=answer_call(engine, settings),
+            code_map_install=docker.install_id if docker else None,
         )
         service.skill_search_cycle = SkillSearchCycle(
             engine,

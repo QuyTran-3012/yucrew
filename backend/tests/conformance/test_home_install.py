@@ -177,6 +177,15 @@ def repository(path):
     git(path, "commit", "-m", "home-install-base")
 
 
+def test_home_compose_always_includes_idle_capable_preview():
+    import yaml
+
+    compose = yaml.safe_load((ROOT / "deploy/compose.home.yaml").read_text())
+    preview = compose["services"]["preview"]
+    assert "profiles" not in preview
+    assert preview["restart"] == "unless-stopped"
+
+
 BROWSER = r"""
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE);
 let secret = '-';

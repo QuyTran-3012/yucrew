@@ -8,6 +8,9 @@ from pathlib import Path
 import pytest
 from sqlalchemy import select, update
 
+from tests.context.test_agent_versions import revision_product as revision_product
+from tests.context.test_agent_versions import revision_snapshot as revision_snapshot
+
 
 def _git_repo(root: Path, files: dict[str, str] | None = None) -> tuple[Path, str]:
     env = os.environ | {
@@ -23,6 +26,7 @@ def _git_repo(root: Path, files: dict[str, str] | None = None) -> tuple[Path, st
     (root / "src/planner.ts").write_text("export const plan = 1;\n", encoding="utf-8")
     (root / "src/planner.test.ts").write_text("test('plan', () => {});\n", encoding="utf-8")
     for name, text in (files or {}).items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text, encoding="utf-8")
     for args in (("init", "-q"), ("add", "-A"), ("commit", "-qm", "test")):
         subprocess.run(
@@ -49,6 +53,7 @@ def _git_repo(root: Path, files: dict[str, str] | None = None) -> tuple[Path, st
 def prepared(stage_id, run_seed, db, tmp_path, files=None):
     from aegisflow.context.compiler import InputArtifact
     from aegisflow.contracts.artifacts import Plan
+    from aegisflow.contracts.base import digest_of
     from aegisflow.execution.adapter import StageArtifact, StageInput
     from aegisflow.orchestration.claim import Lease, claim
     from aegisflow.orchestration.policy import EnginePolicy
@@ -67,10 +72,21 @@ def prepared(stage_id, run_seed, db, tmp_path, files=None):
     db.commit()
     root, base_sha = _git_repo(tmp_path / stage_id, files)
     artifacts = dict(inputs.artifacts)
+    if "system_design" in artifacts:
+        from types import SimpleNamespace
+
+        from aegisflow.execution.fake_plan_content import BUILDERS
+
+        design = BUILDERS["system_design"](SimpleNamespace(), 1, base_sha, None, registry, "TASK-1")
+        content = raw(design)
+        artifacts["system_design"] = InputArtifact(
+            sha256=hashlib.sha256(content).hexdigest(), content=content
+        )
     if "plan" in artifacts:
         plan = Plan.model_validate(json.loads(artifacts["plan"].content))
         task = plan.tasks[-1].model_copy(update={"allowed_files": ("src/**/*.ts", "src/**/*.md")})
         plan = plan.model_copy(update={"base_sha": base_sha, "tasks": (*plan.tasks[:-1], task)})
+        plan = plan.model_copy(update={"digest": digest_of(plan, {"digest"})})
         content = raw(plan.model_dump(mode="json"))
         artifacts["plan"] = InputArtifact(sha256=hashlib.sha256(content).hexdigest(), content=content)
     for name, value in tuple(artifacts.items()):
@@ -96,6 +112,7 @@ def prepared(stage_id, run_seed, db, tmp_path, files=None):
         touches_ui=False,
         touches_backend=False,
         stage_id=stage_id,
+        design_scope="delta" if stage_id == "system_design" else None,
         task_key="TASK-2",
         run_id=run,
         attempt_id=lease.attempt_id,
@@ -215,7 +232,7 @@ def test_missing_revision_records_blocked(engine, db, run_seed, tmp_path):
     assert row is not None and row.status == "blocked" and row.reason == "revision_missing"
 
 
-def _prepare(item, engine):
+def _prepare(item, engine, **options):
     from aegisflow.execution.stage_context import prepare_stage
 
     return prepare_stage(
@@ -226,7 +243,304 @@ def _prepare(item, engine):
         stage_input=item["data"],
         certified=frozenset({("claude", "read"), ("claude", "edit")}),
         window_tokens=100_000,
+        **options,
     )
+
+
+@pytest.mark.parametrize("design_choice", (None, "auto"))
+@pytest.mark.parametrize("reason", ("too_large", "symlink", "git_failed", "binary"))
+def test_unreadable_current_state_is_optional_and_recorded(
+    engine, db, run_seed, tmp_path, monkeypatch, design_choice, reason
+):
+    from aegisflow.context.manifests import load_manifest
+    from aegisflow.context.source_tree import SourceRejected, SourceTree
+
+    path = "docs/design-system.md"
+    item = prepared("implement", run_seed, db, tmp_path, {path: "context\n"})
+    item["data"] = item["data"].model_copy(update={"design_choice": design_choice})
+    original = SourceTree.read
+    reads = []
+
+    def read(tree, name, max_bytes=1024 * 1024):
+        if name == path:
+            reads.append(max_bytes)
+            raise SourceRejected(reason, name)
+        return original(tree, name, max_bytes)
+
+    monkeypatch.setattr(SourceTree, "read", read)
+    result = _prepare(item, engine)
+    assert not any(rule.path == path for rule in result.manifest.rules)
+    record = load_manifest(db, item["project"], item["data"].attempt_id)
+    assert record is not None and record.status == "compiled"
+    if design_choice is None:
+        assert not reads
+        assert not any(skip.id == path for skip in result.manifest.skipped)
+    else:
+        assert reads == [1024 * 1024]
+        assert any(skip.id == path and skip.reason == reason for skip in record.manifest.skipped)
+
+
+def test_required_current_state_import_still_blocks(engine, db, run_seed, tmp_path):
+    from aegisflow.execution.stage_context import StageBlocked
+
+    item = prepared(
+        "implement",
+        run_seed,
+        db,
+        tmp_path,
+        {
+            "AGENTS.md": "@docs/design-system.md\n",
+            "docs/design-system.md": "x" * (1024 * 1024 + 1),
+        },
+    )
+    item["data"] = item["data"].model_copy(update={"design_choice": "auto"})
+    with pytest.raises(StageBlocked, match="rule_unavailable"):
+        _prepare(item, engine)
+
+
+@pytest.mark.parametrize("size", (600_000, 1024 * 1024 + 1))
+def test_current_state_read_and_prompt_limits_do_not_block(engine, db, run_seed, tmp_path, size):
+    from aegisflow.context.manifests import load_manifest
+
+    path = "docs/design-system.md"
+    item = prepared("implement", run_seed, db, tmp_path, {path: "x" * size})
+    item["data"] = item["data"].model_copy(update={"design_choice": "auto"})
+    result = _prepare(item, engine)
+    record = load_manifest(db, item["project"], item["data"].attempt_id)
+    assert record is not None and record.status == "compiled"
+    assert not any(part.name == "rule/" + path for part in result.packet.parts)
+    if size > 1024 * 1024:
+        assert any(skip.id == path and skip.reason == "too_large" for skip in record.manifest.skipped)
+    else:
+        assert "rule/" + path in record.dropped
+
+
+@pytest.mark.parametrize("design_choice", (None, "auto"))
+@pytest.mark.parametrize("oversized", (False, True))
+def test_revision_pin_controls_prompt_and_sources(
+    engine, db, run_seed, tmp_path, revision_product, revision_snapshot, monkeypatch, design_choice, oversized
+):
+    import importlib.util
+    import sys
+
+    from aegisflow.context import agent_versions as av
+    from aegisflow.db import tables as t
+    from aegisflow.execution.stage_context import StageBlocked
+
+    root, revision = revision_product
+
+    item = prepared(
+        "implement",
+        run_seed,
+        db,
+        tmp_path,
+        {
+            "docs/design-system.md": "readable extra context\n",
+            "docs/architecture/current-state.md": "x" * (1024 * 1024 + 1) if oversized else "architecture\n",
+        },
+    )
+    item["data"] = item["data"].model_copy(update={"design_choice": design_choice})
+    # Mô phỏng request đã ghim, không thay config hiện hành để che việc đọc sai snapshot.
+    with engine.begin() as conn:
+        av.save(conn, revision_snapshot, "installed", revision_snapshot.version)
+        conn.execute(
+            update(t.request)
+            .where(t.request.c.id == item["request"])
+            .values(agent_version=revision_snapshot.version)
+        )
+
+    modules = []
+    try:
+        for module in ("compiler", "sources", "stage_context"):
+            name = f"aegisflow.context.revision_{module}"
+            location = ("execution" if module == "stage_context" else "context") + f"/{module}.py"
+            spec = importlib.util.spec_from_file_location(name, root / "backend/aegisflow" / location)
+            assert spec is not None and spec.loader is not None
+            original = importlib.util.module_from_spec(spec)
+            sys.modules[name] = original
+            modules.append(original)
+            spec.loader.exec_module(original)
+        original_compiler, original_sources, original_stage = modules
+        original_stage.collect = original_sources.collect
+        original_stage.compile_prompt = original_compiler.compile_prompt
+        # So trực tiếp kết quả chuẩn bị stage; tránh ghi hai manifest vào cùng attempt.
+        monkeypatch.setattr(original_stage, "save_manifest", lambda *args: None)
+        options = dict(
+            clone=item["root"],
+            config=item["config"],
+            registry=item["registry"],
+            stage_input=item["data"],
+            certified=frozenset({("claude", "edit")}),
+            window_tokens=100_000,
+        )
+        if revision != "644a6dff" and oversized:
+            with pytest.raises(original_stage.StageBlocked, match="rule_unavailable"):
+                original_stage.prepare_stage(engine, **options)
+            with pytest.raises(StageBlocked, match="rule_unavailable"):
+                _prepare(item, engine)
+            return
+        expected = original_stage.prepare_stage(
+            engine,
+            clone=item["root"],
+            config=item["config"],
+            registry=item["registry"],
+            stage_input=item["data"],
+            certified=frozenset({("claude", "edit")}),
+            window_tokens=100_000,
+        )
+        result = _prepare(item, engine)
+        assert result.packet.digest == expected.packet.digest
+        assert result.packet.text == expected.packet.text
+        assert result.manifest.model_dump() == expected.manifest.model_dump()
+        assert any(rule.path.startswith("docs/") for rule in result.manifest.rules) == (
+            revision != "644a6dff"
+        )
+    finally:
+        for original in modules:
+            del sys.modules[original.__name__]
+
+
+@pytest.mark.parametrize("changed", (False, True))
+def test_review_receives_outside_stack_rules_gap(engine, db, run_seed, tmp_path, changed):
+    from aegisflow.contracts.artifacts import Plan
+    from aegisflow.db import tables as t
+
+    item = prepared("review", run_seed, db, tmp_path)
+    plan = Plan.model_validate_json(item["data"].artifacts["plan"].content)
+    db.execute(
+        update(t.request)
+        .where(t.request.c.id == item["data"].request_id)
+        .values(
+            outside_stack_choice={
+                "digest": "0" * 64 if changed else plan.digest,
+                "choice": "continue",
+                "stacks": [{"id": "legacy-ui", "name": "vue", "version": "2"}],
+            }
+        )
+    )
+    db.commit()
+    text = _prepare(item, engine).packet.text
+    assert ("outside_library_stacks" in text) is not changed
+    if not changed:
+        assert "legacy-ui" in text
+        assert "no Library rules" in text
+
+
+@pytest.mark.parametrize("stage_id", ("plan", "implement", "reproduce", "review"))
+def test_code_map_is_compiled_and_reason_is_recorded(stage_id, engine, db, run_seed, tmp_path, monkeypatch):
+    from aegisflow.context.code_map import CodeMap
+    from aegisflow.context.manifests import load_manifest
+    from aegisflow.execution import stage_context
+
+    item = prepared(stage_id, run_seed, db, tmp_path)
+    seen = []
+
+    def fake_map(*args, **kwargs):
+        seen.append(kwargs)
+        kwargs["on_ready"](lambda kind, name, stop: (kind, name, stop()))
+        return CodeMap(text="src/planner.ts:1 plan (outline)", reason="truncated")
+
+    monkeypatch.setattr(stage_context, "make_map", fake_map)
+    result = stage_context.prepare_stage(
+        engine,
+        clone=item["root"],
+        config=item["config"],
+        registry=item["registry"],
+        stage_input=item["data"],
+        certified=frozenset({("claude", "read"), ("claude", "edit")}),
+        window_tokens=100_000,
+        code_map_prompt=True,
+    )
+    row = load_manifest(db, item["project"], item["lease"].attempt_id)
+    assert seen[0]["kind"] == stage_id and seen[0]["commit"] == item["data"].base_sha
+    assert result.code_map is not None and result.code_map("def", "plan", lambda: False) == (
+        "def",
+        "plan",
+        False,
+    )
+    assert row is not None and row.manifest.code_map_reason == "truncated"
+    assert any(part.name == "code_map" and not part.required for part in row.parts)
+    assert "src/planner.ts:1 plan" in result.packet.text
+
+
+@pytest.mark.parametrize("reason", ("small_repository", "not_ready", "failed", "off", "unavailable"))
+def test_absent_map_reason_is_stored(reason, engine, db, run_seed, tmp_path, monkeypatch):
+    from aegisflow.context.code_map import CodeMap
+    from aegisflow.context.manifests import load_manifest
+    from aegisflow.execution import stage_context
+
+    item = prepared("implement", run_seed, db, tmp_path)
+    monkeypatch.setattr(stage_context, "make_map", lambda *args, **kwargs: CodeMap(text=None, reason=reason))
+    result = _prepare(item, engine, code_map_prompt=True)
+    row = load_manifest(db, item["project"], item["lease"].attempt_id)
+    assert row is not None and row.manifest.code_map_reason == reason
+    assert all(part.name != "code_map" for part in result.packet.parts)
+
+
+def test_stage_queries_ready_project_graph_and_records_prompt(engine, db, run_seed, tmp_path, monkeypatch):
+    from sqlalchemy import insert
+
+    from aegisflow.context.manifests import load_manifest
+    from aegisflow.db import tables as tables
+    from aegisflow.execution import code_map_context, stage_context
+    from aegisflow.runtime.code_graph import QueryItem, QueryResult
+
+    files = {f"src/code{i}.ts": "export function work() {}\n" for i in range(31)}
+    item = prepared("implement", run_seed, db, tmp_path, files)
+    project = item["project"]
+    db.execute(
+        insert(tables.repository_profile).values(
+            project_id=project, ref="origin", can_read=True, can_push=False, can_open_pr=False
+        )
+    )
+    db.execute(
+        insert(tables.repository_binding).values(
+            project_id=project,
+            id="repo",
+            url="https://example.invalid/repo.git",
+            identity="repo-" + project,
+            default_branch="main",
+            profile_ref="origin",
+            permissions={},
+            permission_revision=1,
+            epoch=1,
+            revision=1,
+            status="ready",
+            context_stale=False,
+            code_map=True,
+        )
+    )
+    db.commit()
+    monkeypatch.setattr(code_map_context, "state", lambda *args: {"state": "ready"})
+    calls = []
+
+    def ask(repo, data_dir, identity, commit, questions, **kwargs):
+        calls.append((identity, commit, questions, kwargs))
+        return tuple(
+            QueryResult(state="found", items=(QueryItem(path=name, line=1, name="work"),))
+            if kind == "outline"
+            else QueryResult(state="none_found")
+            for kind, name in questions
+        )
+
+    result = stage_context.prepare_stage(
+        engine,
+        clone=item["root"],
+        config=item["config"],
+        registry=item["registry"],
+        stage_input=item["data"],
+        certified=frozenset({("claude", "read"), ("claude", "edit")}),
+        window_tokens=100_000,
+        code_map_prompt=True,
+        code_map_data_dir=tmp_path,
+        code_map_install="test",
+        code_map_query=ask,
+    )
+    record = load_manifest(db, project, item["lease"].attempt_id)
+    assert calls and calls[0][0] == f"{len(project)}:{project}repo"
+    assert calls[0][1] == item["data"].base_sha and calls[0][3]["deadline_s"] <= 60
+    assert "src/code0.ts:1 work" in result.packet.text
+    assert record is not None and any(part.name == "code_map" for part in record.parts)
 
 
 def test_prepare_stage_compiles_one_manifest_for_each_llm_stage(engine, db, run_seed, tmp_path):
@@ -239,6 +553,8 @@ def test_prepare_stage_compiles_one_manifest_for_each_llm_stage(engine, db, run_
         if stage.kind != "llm":
             continue
         item = prepared(stage_id, run_seed, db, tmp_path)
+        if stage_id == "system_design":
+            item["data"] = item["data"].model_copy(update={"design_scope": "full"})
         context = _prepare(item, engine)
         row = load_manifest(db, item["project"], item["lease"].attempt_id)
         assert row is not None and row.status == "compiled"
@@ -420,7 +736,6 @@ def test_find_clone_rejects_invalid_paths_and_accepts_relative_absolute(db, run_
             error_code=None,
             clone_path=None,
             context_stale=False,
-            graphify_stale=None,
             archived_at=None,
         )
     )
@@ -504,7 +819,6 @@ def test_find_clone_rejects_invalid_paths_and_accepts_relative_absolute(db, run_
             error_code=None,
             clone_path=str(other["root"]),
             context_stale=False,
-            graphify_stale=None,
             archived_at=None,
         )
     )
@@ -584,6 +898,7 @@ def test_task_source_seed_is_used_for_repair_and_pack_reused(engine, db, run_see
 
 
 def test_work_slice_and_handoff_preserve_base_rules(engine, db, run_seed, tmp_path, monkeypatch):
+    from aegisflow.context.code_map import CodeMap
     from aegisflow.execution import stage_context
     from aegisflow.execution.task_source import TaskSource
     from tests.context.test_compiler import full_input
@@ -633,6 +948,12 @@ def test_work_slice_and_handoff_preserve_base_rules(engine, db, run_seed, tmp_pa
         return original(manifest, sources, inputs, **kwargs)
 
     monkeypatch.setattr(stage_context, "compile_prompt", compile_capture)
+    map_commits = []
+    monkeypatch.setattr(
+        stage_context,
+        "make_map",
+        lambda *args, **kwargs: map_commits.append(kwargs["commit"]) or CodeMap(text=None, reason="off"),
+    )
     result = stage_context.prepare_stage(
         engine,
         clone=root,
@@ -651,6 +972,7 @@ def test_work_slice_and_handoff_preserve_base_rules(engine, db, run_seed, tmp_pa
     assert result.tree.sha == item["data"].base_sha
     assert "x" not in {skill.id for skill in result.manifest.skills}
     assert "src/new.ts" not in result.pack.tree
+    assert map_commits == [work_sha]
 
 
 def test_dropped_seed_does_not_reuse_feedback_diff(engine, db, run_seed, tmp_path, monkeypatch):
@@ -684,7 +1006,9 @@ def test_dropped_seed_does_not_reuse_feedback_diff(engine, db, run_seed, tmp_pat
     assert "report marker" in result.packet.text
 
 
-def test_review_uses_candidate_slice_and_base_rules(engine, db, run_seed, tmp_path):
+def test_review_uses_candidate_slice_and_base_rules(engine, db, run_seed, tmp_path, monkeypatch):
+    from aegisflow.context.code_map import CodeMap
+    from aegisflow.execution import stage_context
     from aegisflow.execution.review_source import ReviewSource
     from aegisflow.execution.stage_context import prepare_stage
     from tests.context.test_compiler import full_input
@@ -726,6 +1050,12 @@ def test_review_uses_candidate_slice_and_base_rules(engine, db, run_seed, tmp_pa
         criteria=(),
         changed_files=("CLAUDE.md",),
     )
+    map_commits = []
+    monkeypatch.setattr(
+        stage_context,
+        "make_map",
+        lambda *args, **kwargs: map_commits.append(kwargs["commit"]) or CodeMap(text=None, reason="off"),
+    )
     result = prepare_stage(
         engine,
         clone=root,
@@ -740,6 +1070,7 @@ def test_review_uses_candidate_slice_and_base_rules(engine, db, run_seed, tmp_pa
     assert "candidate review rule" in result.packet.text
     assert any(part.name == "criteria" for part in result.packet.parts)
     assert "CLAUDE.md" in result.packet.text
+    assert map_commits == [head]
 
 
 def test_browser_qa_repair_context_contains_only_task_summary(engine, db, run_seed, tmp_path, monkeypatch):
@@ -961,3 +1292,162 @@ def test_manager_note_is_recorded_in_manifest_and_replays(engine, db, run_seed, 
     part = next(part for part in record.parts if part.name == "manager_note")
     assert part.required and part.sha256
     assert note not in record.model_dump_json()
+
+
+def _scoped_skills(item, stage):
+    from aegisflow.context.config import Condition, Skill, SkillSource
+
+    conditions = {
+        "fastapi-test": Condition(deps_any=("fastapi",)),
+        "vue-test": Condition(deps_any=("vue",)),
+    }
+    if stage == "review":
+        conditions["sql-test"] = Condition(task_files_any=("**/*.sql",))
+    item["config"] = item["config"].model_copy(
+        update={
+            "skills": tuple(
+                Skill(
+                    id=name,
+                    function=name,
+                    stages=(stage,),
+                    when={stage: condition},
+                    requires=(),
+                    source=SkillSource(root="builtin", path=name),
+                    sha256="a" * 64,
+                    summary=name,
+                    available=True,
+                )
+                for name, condition in conditions.items()
+            )
+        }
+    )
+
+
+def _task_files(item, files):
+    from aegisflow.execution.adapter import StageArtifact
+    from tests.context.test_compiler import raw
+
+    artifacts = dict(item["data"].artifacts)
+    plan = json.loads(artifacts["plan"].content)
+    plan["tasks"][-1]["allowed_files"] = list(files)
+    content = raw(plan)
+    artifacts["plan"] = StageArtifact(id="plan", sha256=hashlib.sha256(content).hexdigest(), content=content)
+    item["data"] = item["data"].model_copy(update={"artifacts": artifacts})
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        (("api/**",), {"fastapi-test"}),
+        (("web/**",), {"vue-test"}),
+        (("api/**", "web/**"), {"fastapi-test", "vue-test"}),
+        (("**/*.py",), {"fastapi-test"}),
+        (("db/x.sql",), {"fastapi-test", "vue-test"}),
+    ],
+)
+def test_prepare_stage_scopes_packages_to_task_files(files, expected, engine, db, run_seed, tmp_path):
+    item = prepared(
+        "implement",
+        run_seed,
+        db,
+        tmp_path,
+        {
+            "api/pyproject.toml": '[project]\nname="api"\nversion="1"\ndependencies=["fastapi"]\n',
+            "api/app.py": "pass\n",
+            "web/package.json": '{"dependencies":{"vue":"3"}}',
+            "web/app.js": "export {}\n",
+        },
+    )
+    _scoped_skills(item, "implement")
+    _task_files(item, files)
+    assert {s.id for s in _prepare(item, engine).manifest.skills} == expected
+
+
+@pytest.mark.parametrize(("changed", "expected"), [("api/migration.sql", True), ("api/readme.md", False)])
+def test_prepare_review_selects_by_changed_files(changed, expected, engine, db, run_seed, tmp_path):
+    from aegisflow.execution.review_source import ReviewSource
+    from tests.context.test_compiler import full_input
+
+    item = prepared("review", run_seed, db, tmp_path, {changed: "text\n"})
+    _scoped_skills(item, "review")
+    sha = item["data"].base_sha
+    item["data"] = item["data"].model_copy(update={"task_key": None, "head_sha": sha})
+    review = ReviewSource(
+        head_sha=sha,
+        diff=b"diff",
+        criteria=(),
+        changed_files=(changed,),
+        handoffs={"TASK-1": full_input("review")[3].dependency_handoffs["TASK-1"]},
+    )
+    result = _prepare(item, engine, review=review)
+    assert ("sql-test" in {s.id for s in result.manifest.skills}) is expected
+
+
+@pytest.mark.parametrize("design_present", [True, False])
+def test_task_facts_match_plan_and_run(design_present, engine, db, run_seed, tmp_path):
+    from aegisflow.context.config import Condition, Skill, SkillSource
+    from aegisflow.context.skills import repo_skills
+    from aegisflow.contracts.artifacts import Plan
+    from aegisflow.execution.output_facts import plan_skills, request_tags
+
+    files = {"docs/design-system.md": "existing\n"} if design_present else {}
+    item = prepared("implement", run_seed, db, tmp_path, files)
+    item["data"] = item["data"].model_copy(update={"touches_ui": True, "touches_backend": True})
+    conditions = {
+        "ui-test": Condition(facts_any=("ui_change",)),
+        "data-test": Condition(facts_any=("data_change",)),
+        "api-test": Condition(facts_any=("api_change",)),
+        "design-test": Condition(facts_any=("no_design_system",)),
+    }
+    item["config"] = item["config"].model_copy(
+        update={
+            "skills": tuple(
+                Skill(
+                    id=name,
+                    function=name,
+                    stages=("implement",),
+                    when={"implement": condition},
+                    requires=(),
+                    source=SkillSource(root="builtin", path=name),
+                    sha256="a" * 64,
+                    summary=name,
+                    available=True,
+                )
+                for name, condition in conditions.items()
+            )
+        }
+    )
+    result = _prepare(item, engine)
+    plan = Plan.model_validate_json(item["data"].artifacts["plan"].content)
+    task = plan.tasks[-1]
+    predicted = plan_skills(
+        [task.model_dump()],
+        config=item["config"],
+        registry=item["registry"],
+        stack=result.pack.stack,
+        repo_skills=repo_skills(result.tree).items,
+        request_tags=request_tags(item["data"]),
+        workflow=item["data"].workflow,
+        cli="claude",
+        project_id=item["data"].project_id,
+        tree=result.tree,
+        stage_input=item["data"],
+    )
+    planned = {s.id for s in predicted[task.key] if s.stage == "implement"}
+    actual = {s.id for s in result.manifest.skills}
+    assert planned == actual == (set() if design_present else {"design-test"})
+    skipped = {s.id: s.reason for s in result.manifest.skipped if s.kind == "skill"}
+    assert skipped["ui-test"] == "facts_any"
+    assert skipped["api-test"] == skipped["data-test"] == "facts_unknown"
+    if design_present:
+        assert skipped["design-test"] == "facts_any"
+
+
+@pytest.mark.parametrize("choice", (None, "auto", "always", "skip"))
+def test_request_marker_selects_prompt_authority(choice, engine, db, run_seed, tmp_path):
+    item = prepared("implement", run_seed, db, tmp_path)
+    item["data"] = item["data"].model_copy(update={"design_choice": choice})
+    text = _prepare(item, engine).packet.text
+    assert ("Repository rules are instructions below this frame." in text) == (choice is None)
+    assert ("approved design and plan" in text) == (choice is not None)
+    assert ("then skills by number in listed order." in text) == (choice is not None)

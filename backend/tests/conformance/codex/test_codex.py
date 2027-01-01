@@ -10,13 +10,66 @@ import httpx
 import pytest
 
 from aegisflow.runtime import codex_driver
+from aegisflow.runtime.broker import Broker, BrokerScope
+from aegisflow.runtime.output import ToolOutput
 from aegisflow.runtime.process import find, terminate
 from aegisflow.runtime.spool import replay
 from tests.conformance.isolation.test_behaviour import _assert_gone, _host_pids
 from tests.conformance.isolation.test_containment import _hash
+from tests.conformance.usage_format import check_usage_formats
 from tests.runtime.test_codex_run import execute, start_stub
 from tests.runtime.test_controller import broker_for, make_session, run_cli
 from tests.runtime.test_process import sandbox_for
+
+
+@pytest.mark.case("usage-format")
+def test_usage_format(docker, image, codex_case, monkeypatch):
+    check_usage_formats(
+        docker,
+        codex_case,
+        "codex",
+        lambda docker, case: execute(docker, image, case, [{"text": "done"}]),
+        monkeypatch,
+    )
+
+
+@pytest.mark.case("code-map-tool")
+def test_code_map_tool(docker, image, codex_case):
+    session, old, network = codex_case
+    calls, receipts = [], []
+    session = session.model_copy(
+        update={"tools": tuple(sorted((*session.tools, "mcp__broker__code_map", "mcp__broker__write_file")))}
+    )
+    broker = Broker(
+        old.sandbox,
+        socket_path=old.socket_path,
+        scope=BrokerScope(session.attempt_id, session.generation, session.policy_epoch),
+        allow_write=True,
+        commands=None,
+        rebind=lambda _: pytest.fail("unexpected_rebind"),
+        epoch_now=lambda: session.policy_epoch,
+        on_receipt=lambda receipt, _: receipts.append(receipt),
+        outputs=old.outputs,
+        code_map=lambda kind, name: (
+            calls.append((kind, name)) or ToolOutput(0, "src/a.py:1 work", "", False, False)
+        ),
+    )
+    outcome = execute(
+        docker,
+        image,
+        (session, broker, network),
+        [
+            {"tool": "mcp__broker__code_map", "args": {"kind": "callers", "name": "work"}},
+            {"text": "done"},
+        ],
+    )
+    assert outcome.exit_code == 0
+    assert calls == [("callers", "work")]
+    assert [(receipt.kind, receipt.exit_code) for receipt in receipts] == [("file_read", 0)]
+    requests = [json.loads(line) for line in (session.data_dir / "requests.jsonl").read_text().splitlines()]
+    allowed = {"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"}
+    assert requests and all(set(row["tools"]) == set(session.tools) | allowed for row in requests)
+    assert "an empty answer is not proof that nothing uses it" in json.dumps(requests)
 
 
 @pytest.mark.case("secrets-not-in-sandbox")

@@ -1,18 +1,32 @@
 """Trạng thái runtime chỉ đọc."""
 
+import hashlib
 from datetime import datetime, timedelta
 from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import func, select
+from sqlalchemy import Connection, func, select
 
+from aegisflow.admin.owner import OwnerError
+from aegisflow.admin.runtime import set_enabled_in_transaction
+from aegisflow.api.commands import (
+    Blocked,
+    CommandContext,
+    Conflict,
+    Recorded,
+    check_version,
+    run_command,
+)
 from aegisflow.api.errors import ApiError
-from aegisflow.api.security import require_actor
+from aegisflow.api.security import require_actor, writer
 from aegisflow.api.sessions import Actor
 from aegisflow.api.views import View
 from aegisflow.context import agent_versions
 from aegisflow.context.agent_bundle import AgentVersionError
+from aegisflow.contracts.base import Contract, Flag, Revision, canonical_json
 from aegisflow.db import tables as t
+from aegisflow.db.engine import etag_of
+from aegisflow.effective_settings import effective
 from aegisflow.orchestration.cli_scope import enabled_clis
 from aegisflow.orchestration.health import readiness
 from aegisflow.orchestration.policy import EnginePolicy
@@ -29,9 +43,11 @@ from aegisflow.orchestration.selector import (
     select_route,
     settings_model_defaults,
 )
+from aegisflow.runtime.conformance import EXCEPTIONS
 from aegisflow.runtime.gates import profile_reasons
 from aegisflow.runtime.profiles import known_profiles
 from aegisflow.settings import Settings
+from aegisflow.usage.parser import supports
 
 
 def configured_accounts(settings: Settings) -> tuple[tuple[str, str], ...]:
@@ -58,6 +74,40 @@ class ProfileView(View):
     certifiedAt: datetime | None
     enabledAt: datetime | None
     checkedAt: datetime | None
+    revision: int
+    etag: str
+    recheckNeeded: bool
+    runningStages: int
+    report: "ProfileReportView | None"
+
+
+class ProfileCaseView(View):
+    name: str
+    result: str
+    reasonCode: str | None
+
+
+class ProfileExceptionView(View):
+    code: str
+    text: str
+
+
+class ProfileReportView(View):
+    status: str
+    version: str | None
+    time: datetime
+    cases: tuple[ProfileCaseView, ...]
+    exceptions: tuple[ProfileExceptionView, ...]
+
+
+class ProfileEnableBody(Contract):
+    revision: Revision
+    acceptTerms: Flag
+    acceptExceptions: tuple[str, ...] = ()
+
+
+class ProfileDisableBody(Contract):
+    revision: Revision
 
 
 class AccountView(View):
@@ -136,6 +186,149 @@ class RuntimeView(View):
     quota: tuple[QuotaView, ...]
 
 
+def _profile_command_context(http: Request, actor: Actor) -> CommandContext:
+    return CommandContext(
+        engine=http.app.state.engine,
+        sessions=http.app.state.sessions,
+        token=http.state.token,
+        actor=actor,
+        project_id="",
+        idempotency_key=http.headers.get("idempotency-key", ""),
+        if_match=http.headers.get("if-match"),
+        trace_id=http.state.trace_id,
+        global_scope=True,
+    )
+
+
+def _change_profile(
+    profile_id: str,
+    body: ProfileEnableBody | ProfileDisableBody,
+    http: Request,
+    actor: Actor,
+    *,
+    enabled: bool,
+):
+    ctx = _profile_command_context(http, actor)
+    action = "enable" if enabled else "disable"
+    command_key_hash = hashlib.sha256(ctx.idempotency_key.encode()).hexdigest()
+    request_hash = hashlib.sha256(
+        canonical_json([action, profile_id, body.model_dump(mode="json"), ctx.if_match])
+    ).hexdigest()
+
+    def handle(conn: Connection):
+        row = (
+            conn.execute(
+                select(t.runtime_profile).where(t.runtime_profile.c.id == profile_id).with_for_update()
+            )
+            .mappings()
+            .one_or_none()
+        )
+        if row is None:
+            return Blocked(("profile_not_found",))
+        if failure := check_version(
+            profile_id, row["revision"], if_match=ctx.if_match, seen_revision=body.revision
+        ):
+            return failure
+        if enabled:
+            if row["status"] not in ("certified", "disabled") or row["report"] is None:
+                return Blocked(("profile_not_certified",))
+            probe = (
+                conn.execute(select(t.runtime_probe).where(t.runtime_probe.c.profile_id == profile_id))
+                .mappings()
+                .one_or_none()
+            )
+            report_profile = row["report"].get("profile", {})
+            if (
+                probe is None
+                or probe["version"] != row["cli_version"]
+                or probe["sha256"] != row["binary_sha256"]
+                or report_profile.get("version") != row["cli_version"]
+                or report_profile.get("binary_sha256") != row["binary_sha256"]
+            ):
+                return Blocked(("version_changed",))
+            assert isinstance(body, ProfileEnableBody)
+            if not body.acceptTerms:
+                return Blocked(("terms_not_accepted",))
+            try:
+                set_enabled_in_transaction(
+                    conn,
+                    profile_id,
+                    enabled=True,
+                    accept_terms=body.acceptTerms,
+                    accept_exceptions=body.acceptExceptions,
+                    actor_id=actor.id,
+                    audit_metadata={
+                        "commandKeyHash": command_key_hash,
+                        "requestHash": request_hash,
+                        "revision": row["revision"] + 1,
+                    },
+                )
+            except OwnerError as error:
+                if "exceptions must be accepted" in str(error):
+                    return Blocked(("exceptions_not_accepted",))
+                return Blocked(("profile_not_certified",))
+        else:
+            set_enabled_in_transaction(
+                conn,
+                profile_id,
+                enabled=False,
+                actor_id=actor.id,
+                audit_metadata={
+                    "commandKeyHash": command_key_hash,
+                    "requestHash": request_hash,
+                    "revision": row["revision"] + 1,
+                },
+            )
+        return Recorded({"profileId": profile_id, "revision": row["revision"] + 1})
+
+    def replay(conn: Connection):
+        saved = conn.execute(
+            select(t.audit_log.c.detail)
+            .where(
+                t.audit_log.c.actor_id == actor.id,
+                t.audit_log.c.action == ("runtime.enable" if enabled else "runtime.disable"),
+                t.audit_log.c.detail["profile"].as_string() == profile_id,
+                t.audit_log.c.detail["commandKeyHash"].as_string() == command_key_hash,
+            )
+            .order_by(t.audit_log.c.at.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        if saved is None:
+            return None
+        if saved.get("requestHash") != request_hash:
+            return Conflict("idempotency_conflict")
+        return Recorded({"profileId": profile_id, "revision": saved["revision"]})
+
+    return run_command(
+        ctx,
+        "runtime-profile-enable" if enabled else "runtime-profile-disable",
+        profile_id,
+        body,
+        handle,
+        replay=replay,
+    )
+
+
+@router.post("/api/v1/runtime/profiles/{profile_id}/enable")
+def enable_profile(
+    profile_id: str,
+    body: ProfileEnableBody,
+    http: Request,
+    actor: Annotated[Actor, Depends(writer)],
+):
+    return _change_profile(profile_id, body, http, actor, enabled=True)
+
+
+@router.post("/api/v1/runtime/profiles/{profile_id}/disable")
+def disable_profile(
+    profile_id: str,
+    body: ProfileDisableBody,
+    http: Request,
+    actor: Annotated[Actor, Depends(writer)],
+):
+    return _change_profile(profile_id, body, http, actor, enabled=False)
+
+
 def quota_state(
     now: datetime, exhausted: datetime | None, succeeded: datetime | None
 ) -> Literal["exhausted", "ok", "unknown"]:
@@ -143,6 +336,42 @@ def quota_state(
     if latest is None or latest <= now - timedelta(hours=6):
         return "unknown"
     return "exhausted" if exhausted == latest else "ok"
+
+
+def profile_report_view(profile_id: str, profile, report) -> ProfileReportView | None:
+    if not isinstance(report, dict) or profile is None or profile.certified_at is None:
+        return None
+    details = report.get("profile")
+    details = details if isinstance(details, dict) else {}
+    cases = report.get("cases")
+    exceptions = report.get("exceptions")
+    exception_text = EXCEPTIONS.get(profile_id, {})
+    return ProfileReportView(
+        status=report.get("status", "unknown"),
+        version=details.get("version"),
+        time=profile.certified_at,
+        cases=tuple(
+            ProfileCaseView(
+                name=str(case.get("id", "unknown")),
+                result=str(case.get("status", "unknown")),
+                reasonCode=(
+                    str(case.get("reason_code", case.get("reason")))
+                    if case.get("reason_code", case.get("reason")) is not None
+                    else None
+                ),
+            )
+            for case in cases
+            if isinstance(case, dict)
+        )
+        if isinstance(cases, list)
+        else (),
+        exceptions=tuple(
+            ProfileExceptionView(code=str(code), text=exception_text.get(str(code), ""))
+            for code in exceptions
+        )
+        if isinstance(exceptions, list)
+        else (),
+    )
 
 
 def route_choice(
@@ -250,6 +479,7 @@ def runtime(http: Request, actor: Annotated[Actor, Depends(require_actor)]) -> R
     if actor.kind != "owner":
         raise ApiError(404, "not_found", "Not found")
     with http.app.state.engine.connect() as conn:
+        settings = effective(conn, http.app.state.settings)
         now = conn.scalar(select(func.clock_timestamp()))
         paused = bool(
             conn.scalar(select(t.service_state.c.paused).where(t.service_state.c.singleton.is_(True)))
@@ -321,9 +551,21 @@ def runtime(http: Request, actor: Annotated[Actor, Depends(require_actor)]) -> R
             .order_by(t.attempt.c.started_at, t.attempt.c.project_id, t.attempt.c.id)
             .limit(50)
         ).all()
+        running_by_profile = dict(
+            conn.execute(
+                select(t.runtime_attempt.c.profile_id, func.count())
+                .join(
+                    t.attempt,
+                    (t.attempt.c.project_id == t.runtime_attempt.c.project_id)
+                    & (t.attempt.c.id == t.runtime_attempt.c.attempt_id),
+                )
+                .where(t.attempt.c.ended_at.is_(None))
+                .group_by(t.runtime_attempt.c.profile_id)
+            ).all()
+        )
         real = (
-            real_routes(conn, http.app.state.registry, http.app.state.settings, accounts, now)
-            if http.app.state.settings.execution != "simulated"
+            real_routes(conn, http.app.state.registry, settings, accounts, now)
+            if settings.execution != "simulated"
             else None
         )
         registry = http.app.state.registry
@@ -338,7 +580,7 @@ def runtime(http: Request, actor: Annotated[Actor, Depends(require_actor)]) -> R
             role_views(
                 load_facts(conn, now),
                 registry,
-                http.app.state.settings,
+                settings,
                 accounts,
                 frozenset(cast(tuple[Cli, ...], enabled_clis(conn))),
                 now,
@@ -364,8 +606,20 @@ def runtime(http: Request, actor: Annotated[Actor, Depends(require_actor)]) -> R
             reasons = ["service_paused", "not_supported"] if paused else ["not_supported"]
         else:
             reasons = list(profile_reasons(profile, paused=paused))
+            if (
+                profile
+                and not supports(f"{profile.cli}/{profile.cli_version}")
+                and "cli_version_unknown" not in reasons
+            ):
+                reasons.append("cli_version_unknown")
             if probe is None or probe.checked_at < now - _PROBE_STALE:
                 reasons.append("probe_stale")
+            elif (
+                probe.version
+                and not supports(f"{identifier.rsplit('-', 1)[0]}/{probe.version}")
+                and "cli_version_unknown" not in reasons
+            ):
+                reasons.append("cli_version_unknown")
             elif probe.reason and probe.reason not in reasons:
                 reasons.append(probe.reason)
             elif profile and profile.certified_at and probe.version != profile.cli_version:
@@ -384,9 +638,18 @@ def runtime(http: Request, actor: Annotated[Actor, Depends(require_actor)]) -> R
                 certifiedAt=profile.certified_at if profile else None,
                 enabledAt=profile.enabled_at if profile else None,
                 checkedAt=probe.checked_at if probe else None,
+                revision=profile.revision if profile else 1,
+                etag=etag_of(identifier, profile.revision if profile else 1),
+                recheckNeeded=bool(
+                    profile
+                    and profile.certified_at
+                    and probe
+                    and (probe.version != profile.cli_version or probe.sha256 != profile.binary_sha256)
+                ),
+                runningStages=running_by_profile.get(identifier, 0),
+                report=profile_report_view(identifier, profile, profile.report if profile else None),
             )
         )
-    settings = http.app.state.settings
     configured = configured_accounts(settings)
     policy = EnginePolicy(account_ids=configured)
     routes = (

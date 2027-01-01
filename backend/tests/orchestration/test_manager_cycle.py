@@ -765,12 +765,23 @@ def test_unapproved_action_opens_question_without_execution(engine, db, cycle_ca
     assert len(item.calls) == 1
 
 
-def test_split_question_has_separate_durable_call_limit(engine, db, cycle_case, active_transactions):
+@pytest.fixture
+def approved_split_cycle(engine, cycle_case, task_run_seed):
+    case = cycle_case.case
+    task_run_seed.p, task_run_seed.r = case.p, case.r
+    with engine.begin() as conn:
+        task_run_seed.approve(conn)
+    return cycle_case
+
+
+def test_split_question_has_separate_durable_call_limit(
+    engine, db, approved_split_cycle, active_transactions
+):
     from aegisflow.manager.cycle import Halt
     from aegisflow.manager.refine import Proposal
     from tests.manager.test_refine import pieces, plan, states
 
-    item = cycle_case
+    item = approved_split_cycle
     case = item.cycle._claim()
     assert case is not None
     account = SimpleNamespace(id="fake-account", model="strong-model", kind="api_key", cli="codex")
@@ -804,11 +815,11 @@ def test_split_question_has_separate_durable_call_limit(engine, db, cycle_case, 
     assert len(sent) == 2
 
 
-def test_split_question_stop_sends_nothing(engine, db, cycle_case):
+def test_split_question_stop_sends_nothing(engine, db, approved_split_cycle):
     from aegisflow.manager.cycle import Halt
     from tests.manager.test_refine import plan, states
 
-    item = cycle_case
+    item = approved_split_cycle
     case = item.cycle._claim()
     value = plan()
     with pytest.raises(Halt, match="lease_lost"):
@@ -819,11 +830,11 @@ def test_split_question_stop_sends_nothing(engine, db, cycle_case):
 
 
 @pytest.mark.parametrize("reason", ["budget", "lease", "pause", "unknown", "busy"])
-def test_split_question_uses_existing_funds_and_lease(engine, db, cycle_case, reason):
+def test_split_question_uses_existing_funds_and_lease(engine, db, approved_split_cycle, reason):
     from aegisflow.manager.cycle import Halt
     from tests.manager.test_refine import plan, states
 
-    item = cycle_case
+    item = approved_split_cycle
     case = item.cycle._claim()
     if reason == "budget":
         item.cycle.reserve_tokens = 10**9

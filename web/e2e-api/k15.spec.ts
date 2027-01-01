@@ -29,6 +29,7 @@ test("previews and compares with creation off, then finishes a created repositor
     if (sent.method() === "POST" && sent.url().includes("/bootstrap/intents")) intents.push(sent.url());
   });
   await page.goto("/projects/new");
+  await page.getByRole("button", { name: /Create a new repository/ }).click();
   await page.getByLabel("Project name").fill("Demo");
   await page.getByLabel("Package name").fill("demo");
   await page.getByRole("button", { name: "Preview", exact: true }).click();

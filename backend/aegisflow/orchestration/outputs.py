@@ -18,18 +18,20 @@ def file_name(kind: str) -> str:
     return f"{kind}.json" if kind in ARTIFACT_KINDS else kind
 
 
-def adapter_outputs(stage: StageDef, workflow: str) -> frozenset[str]:
+def adapter_outputs(stage: StageDef, workflow: str, design_choice: str | None = None) -> frozenset[str]:
     """Các file adapter phải viết, đúng bằng tập này."""
     return frozenset(
         output.name
         for output in workflow_outputs(stage, workflow)
-        if output.classification != "system_ref" and output.name != SEALED
+        if output.classification != "system_ref"
+        and output.name != SEALED
+        and (output.name != "intake_facts" or design_choice is not None)
     )
 
 
-def accepted_outputs(stage: StageDef, workflow: str) -> frozenset[str]:
+def accepted_outputs(stage: StageDef, workflow: str, design_choice: str | None = None) -> frozenset[str]:
     """Các artifact worker chốt cùng stage: file của adapter và evidence khi stage là review."""
-    names = adapter_outputs(stage, workflow)
+    names = adapter_outputs(stage, workflow, design_choice)
     return names | {SEALED} if _SEALED_AFTER in names else names
 
 

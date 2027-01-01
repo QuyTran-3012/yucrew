@@ -1,0 +1,39 @@
+{
+  "$defs": {
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "alternatives": {
+      "$ref": "#/$defs/DesignText"
+    },
+    "choice": {
+      "$ref": "#/$defs/DesignText"
+    },
+    "id": {
+      "$ref": "#/$defs/DesignId"
+    },
+    "reason": {
+      "$ref": "#/$defs/DesignText"
+    }
+  },
+  "required": [
+    "id",
+    "choice",
+    "alternatives",
+    "reason"
+  ],
+  "title": "DesignDecision",
+  "type": "object"
+}

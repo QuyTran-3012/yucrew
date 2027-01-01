@@ -17,11 +17,46 @@ from aegisflow.library import loader
 from aegisflow.orchestration.registry import Registry, load_registry
 from aegisflow.settings import Settings
 
+# Tính từ nguồn Git tại 644a6dff; lần lượt không Library và có Library.
+# Hai bản này dùng khung Authority cả với request chưa có design_choice.
+REVISION_644A6DFF_COMPILERS = frozenset(
+    {
+        "93766422a5a9e21fe60a54c1ed0ffdd2c306aff9acf5319a507e42f89a921a8e",
+        "0c20a0687d517ebc7071986db3c2a4db7f5e8ab16aa03299792cf4f615985200",
+    }
+)
+
+# Bản ngay trước sửa tương thích này đã coi tài liệu hiện trạng là bắt buộc.
+CURRENT_STATE_REQUIRED_COMPILERS = frozenset(
+    {
+        "89a5f2f770464eb4ef00e5bb33aa655dd7437865b7e8d3136f1624855c653a16",
+        "3a646af4bcc00c637e1083a88c76e6276653897530ac68fb260c6d43d56bafe1",
+    }
+)
+
 COMPATIBLE_COMPILERS: frozenset[str] = frozenset(
     {
+        *REVISION_644A6DFF_COMPILERS,
+        *CURRENT_STATE_REQUIRED_COMPILERS,
+        # Revision trước khi phục hồi khung prompt của yêu cầu trước K32.
+        "67cc97b2ee2782916bf0e7505216f75b0c2258b29b2d84e79a51f6c07cb8353f",
+        "513eb6a72fb2fa4b813fa785e32861829646911ea8b2a12ca83bd74cf1bd03f8",
+        "37a55105a4681e89c411f4e5b8226b8e1f4a5ff36280eec5ae721021fdf35cac",
+        "7731be00ed0b1526dcb558c14cf1f62b9c06f415aa4098a95e673db702fe9149",
+        "3fc3e2055ba5cb568257cee0eb802ba84f5c994c1db2a88ad00768bd672f4f29",
+        "2d944b141c36e085a3e02a485472827a72561abb174c009919b806a831fb3abd",
+        "8b86b4b6b2dab15e87abc56d768fc758dd2adbd16813791d9995f977b0bf352e",
+        "0cb82f5f33c997cae767659accddc2444ceeb32a793a5af6da9102d0df2cd5f9",
+        "d47d92f71e9c88be9e728f6a68b2e365d81be25a781cf1ba040f95323532584c",
+        "058116545b6d0a5090e46024f95415685027eb27926dc80b7b7bf9061a1d0b32",
+        "cd181fd22a1176d12cbe0aa8d42184f1579a15c3de3de8d109aed4fe4493a01d",
         "9de7617b24ecbc08db040fd3d0cedaac32618b162a826bd313c471c882c885a6",
         "5ac3df151681c84a936e68697c6458aa2fff8200e57039089d7185b8228b339f",
         "50dad55912b043a98dc164182eeca3e2ad09854c05a5abe0a1d29e88e592be07",
+        # Bản ghim do các bản YuCrew cài trước ngày 2027-01-01 tạo ra.
+        "261b64a99a87bc7c911c6b1df183d5280b28a5201ac34b2ca6dff3255334d43a",
+        "e0f46e93079534fa09d40e5ebf7c166dba9229db435fa524cfecaa22f3518200",
+        "4ac21a28824374faca4749b54deef505de71beeecf96d43b2eab054bf071f8c9",
     }
 )
 

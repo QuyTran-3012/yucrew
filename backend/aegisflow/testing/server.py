@@ -40,11 +40,13 @@ from aegisflow.testing.faults import (
     accounts_on,
     bootstrap_done,
     budget_fault,
+    cli_report_ready,
     lessons_learnt,
     library_given,
     library_repository,
     quota_wait,
     release_ready,
+    repository_connected,
     reversed_events,
 )
 from aegisflow.testing.faults import reset as seed_reset
@@ -62,7 +64,7 @@ def _seed_portfolio(engine: Any, bundle: Bundle | None = None) -> None:
         request.update(project_id="fixture-reading", id="fixture-reading-1-request")
         conn.execute(insert(tables.request).values(**request))
         run = dict(
-            conn.execute(select(tables.stage_run).where(tables.stage_run.c.id == "fixture-sandbox-1-gate-0"))
+            conn.execute(select(tables.stage_run).where(tables.stage_run.c.id == "fixture-sandbox-2-gate-0"))
             .mappings()
             .one()
         )
@@ -70,7 +72,7 @@ def _seed_portfolio(engine: Any, bundle: Bundle | None = None) -> None:
         run.update(project_id="fixture-reading", request_id=request["id"], id="fixture-reading-1-gate-0")
         conn.execute(insert(tables.stage_run).values(**run))
         gate = dict(
-            conn.execute(select(tables.gate).where(tables.gate.c.gate_run_id == "fixture-sandbox-1-gate-0"))
+            conn.execute(select(tables.gate).where(tables.gate.c.gate_run_id == "fixture-sandbox-2-gate-0"))
             .mappings()
             .one()
         )
@@ -204,6 +206,7 @@ class FaultWrapper:
         self.pending_looks = 0
         self.app.state.settings = self.settings
         self.app.state.release_host = self.release_host
+        (self.settings.data_dir / "test-restore-key").unlink(missing_ok=True)
 
     async def _command_response(self, scope: Scope, body: bytes, send: Send) -> None:
         messages: list[Message] = []
@@ -258,6 +261,8 @@ class FaultWrapper:
                 "worker_silent",
                 "quota_wait",
                 "accounts_on",
+                "cli_report_ready",
+                "repository_connected",
                 "request_budget",
                 "usage_unknown",
                 "bootstrap_done",
@@ -267,6 +272,8 @@ class FaultWrapper:
                 "library_given",
                 "system_report",
                 "system_stale",
+                "system_managed",
+                "system_restored",
                 "skill_ready",
             }:
                 response = JSONResponse(
@@ -312,6 +319,19 @@ class FaultWrapper:
                 await run_in_threadpool(accounts_on, self.engine)
                 self.app.state.settings = self.settings.model_copy(update={"execution": "claude"})
                 response = JSONResponse({"kind": kind})
+            elif kind == "cli_report_ready":
+                await run_in_threadpool(cli_report_ready, self.engine)
+                response = JSONResponse({"kind": kind})
+            elif kind == "repository_connected":
+                project_id, url = data.get("projectId"), data.get("url")
+                valid = (
+                    isinstance(project_id, str)
+                    and isinstance(url, str)
+                    and await run_in_threadpool(repository_connected, self.engine, project_id, url)
+                )
+                response = JSONResponse(
+                    {"kind": kind} if valid else {"code": "invalid_fault"}, 200 if valid else 422
+                )
             elif kind == "release_ready":
                 state = self.app.state
                 commit = await run_in_threadpool(
@@ -399,6 +419,37 @@ class FaultWrapper:
                         update(tables.system_status).values(
                             checked_at=datetime.now(UTC) - timedelta(seconds=61)
                         )
+                    )
+                response = JSONResponse({"kind": kind})
+            elif kind == "system_managed":
+                now = datetime.now(UTC)
+                with self.engine.begin() as conn:
+                    store.write_status(conn, {"install": {"kind": "compose", "canManage": True}}, now)
+                response = JSONResponse({"kind": kind})
+            elif kind == "system_restored":
+                now = datetime.now(UTC)
+                key_file = self.settings.data_dir / "test-restore-key"
+                key_file.parent.mkdir(parents=True, exist_ok=True)
+                key_file.write_text("test-only key marker\n", encoding="utf-8")
+                key_file.chmod(0o600)
+                self.app.state.settings = self.settings.model_copy(update={"key_file": key_file})
+                with self.engine.begin() as conn:
+                    if conn.scalar(select(tables.service_state.c.singleton)) is None:
+                        conn.execute(
+                            insert(tables.service_state).values(
+                                singleton=True, paused=True, pause_reason="restored"
+                            )
+                        )
+                    else:
+                        conn.execute(
+                            update(tables.service_state)
+                            .where(tables.service_state.c.singleton.is_(True))
+                            .values(paused=True, pause_reason="restored")
+                        )
+                    store.write_status(
+                        conn,
+                        {"install": {"kind": "compose", "canManage": True}, "services": []},
+                        now,
                     )
                 response = JSONResponse({"kind": kind})
             elif kind == "worker_silent":

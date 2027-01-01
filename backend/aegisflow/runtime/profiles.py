@@ -138,8 +138,14 @@ def negotiate(
         if profile.id != "codex-linux":
             raise ProfileRejected("tools_changed")
     elif sorted(offered_tools) != sorted(profile.tools):
-        raise ProfileRejected("tools_changed")
-    return Capabilities(tools=profile.tools, model_hosts=profile.model_hosts)
+        optional = "mcp__broker__code_map"
+        if optional not in profile.tools or sorted(offered_tools) != sorted(
+            tool for tool in profile.tools if tool != optional
+        ):
+            raise ProfileRejected("tools_changed")
+    return Capabilities(
+        tools=offered_tools if offered_tools is not None else profile.tools, model_hosts=profile.model_hosts
+    )
 
 
 def known_profiles() -> dict[str, str | None]:

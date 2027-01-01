@@ -22,7 +22,7 @@ from mcp.types import CallToolResult, ListResourcesResult, ListResourceTemplates
 
 from aegisflow.context.outputs import OutputRejected
 from aegisflow.context.package_messages import MESSAGES
-from aegisflow.context.projection import DEFAULT_MANDATORY, ProjectionLimits, project_result
+from aegisflow.context.projection import DEFAULT_MANDATORY, ProjectionLimits, mask_secrets, project_result
 from aegisflow.contracts.base import canonical_json
 from aegisflow.contracts.execution import ToolReceipt, ToolResult
 from aegisflow.runtime.activity import Activity
@@ -67,6 +67,8 @@ class Broker:
         store_raw: Callable[[bytes], str] | None = None,
         outputs: OutputBox | None = None,
         on_activity: Callable[[Activity], None] | None = None,
+        code_map: Callable[[str, str], ToolOutput] | None = None,
+        code_map_stop: Callable[[], bool] = lambda: False,
     ):
         self.sandbox, self.socket_path, self.scope = sandbox, str(socket_path), scope
         self.commands, self.rebind, self.epoch_now, self.on_receipt = commands, rebind, epoch_now, on_receipt
@@ -88,6 +90,7 @@ class Broker:
                     else ("read_file", "run_command")
                 )
                 + (("submit_output",) if outputs is not None else ())
+                + (("code_map",) if code_map is not None else ())
             )
         )
         mcp = MCPServer("broker", log_level=None)
@@ -95,6 +98,42 @@ class Broker:
         @mcp.tool()
         def read_file(path: str) -> dict[str, Any]:
             return self._invoke("file_read", lambda: sandbox.read_file(path), f"read {path}")
+
+        if code_map is not None:
+            question_lock = threading.Lock()
+            question_count = 0
+
+            @mcp.tool(name="code_map")
+            def code_map_tool(kind: str, name: str) -> dict[str, Any]:
+                def run() -> ToolOutput:
+                    nonlocal question_count
+                    if kind not in ("def", "outline", "importers", "callers", "tests"):
+                        raise _Refused("invalid_kind")
+                    while not question_lock.acquire(timeout=0.1):
+                        if code_map_stop() or not self._valid():
+                            raise _Refused("revoked")
+                    try:
+                        if code_map_stop() or not self._valid():
+                            raise _Refused("revoked")
+                        if question_count >= 20:
+                            raise _Refused("question_limit")
+                        question_count += 1
+                        result = code_map(kind, name)
+                        if code_map_stop():
+                            raise _Refused("revoked")
+                    finally:
+                        question_lock.release()
+                    stdout, stderr = result.stdout.encode(), result.stderr.encode()
+                    safe_stdout, safe_stderr = mask_secrets(stdout), mask_secrets(stderr)
+                    if mask_secrets(safe_stdout + safe_stderr) != safe_stdout + safe_stderr:
+                        safe_stdout, safe_stderr = b"[output withheld]", b""
+                    return replace(
+                        result,
+                        stdout="an empty answer is not proof that nothing uses it\n" + safe_stdout.decode(),
+                        stderr=safe_stderr.decode(),
+                    )
+
+                return self._invoke("file_read", run, "code map", budget=8192)
 
         @mcp.tool()
         def run_command(argv: list[str], timeout_s: int) -> dict[str, Any]:
@@ -218,7 +257,12 @@ class Broker:
             log.warning("activity_log_failed %s", type(error).__name__)
 
     def _invoke(
-        self, kind: Any, operation: Callable[[], ToolOutput | dict[str, Any]], label: str | None = None
+        self,
+        kind: Any,
+        operation: Callable[[], ToolOutput | dict[str, Any]],
+        label: str | None = None,
+        *,
+        budget: int = 16384,
     ) -> dict[str, Any]:
         activity = None if label is None else Activity(uuid4().hex, label, time.time())
         if activity is not None:
@@ -267,7 +311,6 @@ class Broker:
             streams = (output.stdout.encode(), output.stderr.encode())
             sizes = [len(stream) for stream in streams]
             total = sum(sizes)
-            budget = 16384
             if total <= budget:
                 limits = sizes
             elif min(sizes) <= budget // 2:

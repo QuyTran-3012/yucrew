@@ -64,6 +64,8 @@ def test_manifest_table_covers_every_real_stage():
     expected = {
         "context_pack": ("deterministic", None, (), "none"),
         "intake": ("llm", "claude", ("read_file", "run_command"), "none"),
+        "system_design": ("llm", "claude", ("read_file", "run_command"), "none"),
+        "system_design_review": ("llm", "claude", ("read_file", "run_command"), "none"),
         "plan": ("llm", "claude", ("read_file", "run_command"), "none"),
         "scaffold_plan": ("deterministic", None, (), "none"),
         "gate_plan": ("gate", None, (), "none"),
@@ -246,19 +248,18 @@ def test_skill_unavailable_and_limit_are_explicit():
         )
         for index in range(7)
     )
-    with pytest.raises(ResolveBlocked) as limited:
-        resolve(
-            "intake",
-            registry,
-            config.model_copy(update={"skills": many}),
-            _pack(),
-            _sources(),
-            None,
-            request_tags=frozenset(),
-            repo_skills=(),
-            certified=frozenset({("claude", "read")}),
-        )
-    assert limited.value.code == "skill_limit" and len(limited.value.items) == 7
+    result = resolve(
+        "intake",
+        registry,
+        config.model_copy(update={"skills": many}),
+        _pack(),
+        _sources(),
+        None,
+        request_tags=frozenset(),
+        repo_skills=(),
+        certified=frozenset({("claude", "read")}),
+    )
+    assert len(result.skills) == 7
 
 
 def test_repository_text_cannot_change_permissions_or_tools():

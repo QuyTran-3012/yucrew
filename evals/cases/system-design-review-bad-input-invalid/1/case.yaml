@@ -1,0 +1,12 @@
+id: system-design-review-bad-input-invalid
+version: '1'
+stage: system_design_review
+scope: request
+evidence_kind: contract
+split: holdout
+description: Một mục thiết kế không có thật làm bản rà không hợp lệ.
+category: bad_input
+fixtures:
+- context.json
+- inputs/system_design.json
+- system_design_review.json

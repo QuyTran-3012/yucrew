@@ -27,10 +27,10 @@ export function managerFixture(
     if (
       !request ||
       projectId !== "fixture-workspace" ||
-      !["REQ-071", "REQ-072", "REQ-073"].includes(request.data.key)
+      !["REQ-071", "REQ-072", "REQ-073", "REQ-078"].includes(request.data.key)
     )
       return null;
-    const asking = request.data.key === "REQ-072";
+    const asking = request.data.key === "REQ-072" || request.data.key === "REQ-078";
     const fixing = request.data.key === "REQ-071";
     const answered = read().answers[`${projectId}:${requestId}`] ?? null;
     const tasks = snap.tasks.filter((task) => task.data.request_id === requestId);

@@ -178,7 +178,7 @@ export function skillAddFixture(storage: Storage, owner: boolean): SkillAddClien
             : (projects as string[]);
       return {
         perStage: selection.stages.flatMap((stage) =>
-          ids.map((projectId) => ({ stage, projectId, now: 2, after: 3, limit: 6 as const })),
+          ids.map((projectId) => ({ stage, projectId, now: 2, after: 3, limit: 10 as const, leftOut: [] })),
         ),
         blocked: [],
         pullRequests: selection.target.place === "repository" ? selection.target.projects.length : 0,

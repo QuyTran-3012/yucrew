@@ -116,11 +116,11 @@ def request_preview(conn: Connection, project: str, request: str, *, install_id:
 
 
 def _enabled(http: Request, conn=None) -> bool:
-    from aegisflow.effective_settings import effective
+    from aegisflow.effective_settings import effective, for_request
 
     if conn is None:
-        with http.app.state.engine.connect() as connection:
-            return _enabled(http, connection)
+        settings = for_request(http)
+        return settings.previews == "on" and settings.execution != "simulated"
     settings = effective(conn, http.app.state.settings)
     return settings.previews == "on" and settings.execution != "simulated"
 

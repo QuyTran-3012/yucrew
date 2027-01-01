@@ -10,9 +10,9 @@ from aegisflow.delivery.locks import repository_lock
 
 
 @contextmanager
-def profile_lock(engine, project, ref):
+def profile_lock(engine, project, ref, *, wait: bool = False):
     with ExitStack() as stack:
-        if not stack.enter_context(repository_lock(engine, "github-token:" + project + ":" + ref)):
+        if not stack.enter_context(repository_lock(engine, "github-token:" + project + ":" + ref, wait=wait)):
             raise OwnerError(BAD_INPUT, "profile_busy")
         with engine.connect() as conn:
             ids = conn.scalars(
@@ -25,6 +25,6 @@ def profile_lock(engine, project, ref):
                 .order_by(repository_binding.c.id)
             ).all()
         for identity in ids:
-            if not stack.enter_context(repository_lock(engine, identity)):
+            if not stack.enter_context(repository_lock(engine, identity, wait=wait)):
                 raise OwnerError(BAD_INPUT, "profile_busy")
         yield

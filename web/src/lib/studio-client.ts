@@ -28,6 +28,9 @@ import type {
   BrowserQa,
   Budget,
   DesignCheck,
+  DesignReview,
+  IntakeFacts,
+  SystemDesign,
   Evidence,
   GateKind,
   Handoff,
@@ -56,6 +59,13 @@ export type WriteKey = { projectId: string; idempotencyKey: string };
 export type Versioned = WriteKey & { revision: number; etag: string };
 /** Stable codes: translate at the screen boundary; never embed user data in errors. */
 export const blockedReasons = [
+  "documents_exist",
+  "repository_base_unreadable",
+  "empty_repository_use_feature",
+  "outside_stack_choice_required",
+  "stack_replacement_required",
+  "library_import_unavailable",
+  "new_library_required",
   "clone_required",
   "read_required",
   "repository_disabled",
@@ -103,12 +113,20 @@ export const blockedReasons = [
   "source_missing",
   "preview_limit",
   "preview_closing",
+  "snapshot_incompatible",
+  "snapshot_missing",
+  "snapshot_corrupt",
+  "snapshot_invalid",
 ] as const;
 export type BlockedReason = (typeof blockedReasons)[number];
 export type CommandResult<T> =
   | { kind: "recorded"; value: T }
   | { kind: "pending"; statusUrl: string }
-  | { kind: "conflict"; code: string }
+  | {
+      kind: "conflict";
+      code: string;
+      project?: { projectId: string; projectName: string };
+    }
   | { kind: "stale"; currentRevision: number }
   | { kind: "precondition_required"; reloadUrl: string }
   | { kind: "blocked"; reasons: BlockedReason[] };
@@ -119,6 +137,9 @@ export type DecisionInput = Versioned & {
   digest: string;
   decision: "approve" | "request_changes";
   comment?: string;
+  revise?: "design" | "plan";
+  outsideStackChoice?: "continue" | "change" | "wait";
+  stackReplacement?: string;
 };
 export type DecisionResult = CommandResult<{ decisionId: string }>;
 export type ControlResult = CommandResult<{ requestId: string; revision: number }>;
@@ -130,9 +151,13 @@ export type NewRequest = {
   touchesBackend?: boolean;
   hasApprovedBaseline?: boolean;
   draft?: boolean;
+  designChoice?: "auto" | "always" | "skip";
 };
 export type VersionedView<T> = { data: T; revision: number; etag: string };
 export type ArtifactData =
+  | { kind: "intake_facts"; value: IntakeFacts }
+  | { kind: "system_design"; value: SystemDesign }
+  | { kind: "system_design_review"; value: DesignReview }
   | { kind: "context_pack"; value: ContextPack }
   | { kind: "plan"; value: Plan }
   | { kind: "acceptance"; value: Acceptance }
@@ -169,6 +194,15 @@ export type DesignView = {
 };
 export type RequestView = VersionedView<Request> & {
   title: string;
+  fixtureCurrentState?: { baseSha: string; write: [string, ...string[]]; existing: string[] };
+  outsideStackChoice?: {
+    digest: string;
+    choice: "continue" | "change" | "wait";
+    replacement: string | null;
+    stacks: import("@/generated/contracts").DesignStack[];
+    recreated_key?: string;
+  } | null;
+  canImportLibrary?: boolean;
   description: string | null;
   workflow: Workflow;
   flags: RequestFlags;
@@ -180,6 +214,7 @@ export type RequestView = VersionedView<Request> & {
   steps: ResolvedStep[];
   plans: PlanView[];
   designFeedback: string | null;
+  designReview: components["schemas"]["DesignReviewStateView"];
   designs: DesignView[];
   carryovers: VersionedView<ApprovalCarryover>[];
   headSha: string | null;
@@ -218,6 +253,8 @@ export type GateView = {
   revision: number;
   readonly targetRevision: number;
   enabledClis?: string[] | null;
+  outsideStacks?: import("@/generated/contracts").DesignStack[];
+  canImportLibrary?: boolean;
   etag: string;
   digest: string;
   openedAt: string;
@@ -272,6 +309,7 @@ export type AttemptView = VersionedView<Attempt> & {
 export type StudioSnapshot = {
   projectId: string;
   projectName: string;
+  repositoryHasCode?: boolean | null;
   streamSeq: number;
   simulated?: boolean;
   notice?: "reset";
@@ -360,11 +398,24 @@ export type SettingsView = Omit<
   import("@/generated/api").components["schemas"]["SettingsView"],
   "settingDetails"
 > & { settingDetails?: Record<string, SettingDetail> | null };
-export type SettingKey = "timezone" | "language" | "dependencies" | "knowledge" | "previews" | "manager_fix";
+export type SettingKey =
+  | "execution"
+  | "github"
+  | "merge"
+  | "bootstrap"
+  | "timezone"
+  | "language"
+  | "dependencies"
+  | "knowledge"
+  | "previews"
+  | "manager_fix"
+  | "code_map_prompt"
+  | "code_map_prompt_tokens";
 export type SettingValue = SettingDetail & { revision: number; etag: string };
 export type SettingWrite = {
+  realExecutionConfirmed?: boolean;
   key: SettingKey;
-  value?: string | ManagerFixSetting;
+  value?: string | number | ManagerFixSetting;
   revision: number;
   etag: string;
   idempotencyKey: string;
@@ -406,6 +457,7 @@ export type BootstrapTargetInput = components["schemas"]["TargetBody"];
 export type BootstrapTarget = components["schemas"]["TargetView"];
 export type BootstrapAgreement = components["schemas"]["IntentBody"];
 export type BootstrapIntent = components["schemas"]["IntentView"];
+export type BootstrapScaffoldInput = Partial<components["schemas"]["ScaffoldBody"]>;
 
 type Api = import("@/generated/api").components["schemas"];
 export type EvaluationCase = Api["CaseView"];
@@ -485,7 +537,19 @@ export interface StudioClient
     AgentDraftsClient,
     AgentActivationClient,
     AgentSuggestionsClient {
+  designDiagram(
+    projectId: string,
+    artifactId: string,
+    kind: "architecture" | "erd",
+    language: "en" | "vi",
+  ): Promise<string>;
+  firstRun(): Promise<FirstRunView>;
+  changeFirstRun(input: FirstRunWrite): Promise<FirstRunView>;
   bootstrapTarget(input: BootstrapTargetInput): Promise<BootstrapTarget>;
+  createProject(
+    input: components["schemas"]["CreateProjectBody"],
+    key: string,
+  ): Promise<{ projectId: string }>;
   agreeBootstrap(input: BootstrapAgreement, key: string): Promise<{ intentId: string }>;
   bootstrapIntent(id: string): Promise<BootstrapIntent>;
   /** Ba lệnh sau khi kho đã có. Từ chối thì ném Error(mã); mất phản hồi thì gửi lại cùng khóa. */
@@ -499,7 +563,11 @@ export interface StudioClient
     input: components["schemas"]["BootstrapRepositoryBody"],
     key: string,
   ): Promise<{ repositoryId: string }>;
-  bootstrapScaffold(projectId: string, key: string): Promise<{ requestId: string; key: string }>;
+  bootstrapScaffold(
+    projectId: string,
+    input: BootstrapScaffoldInput,
+    key: string,
+  ): Promise<{ requestId: string; key: string }>;
   bootstrapTemplates(): Promise<BootstrapTemplate[]>;
   bootstrapPreview(input: BootstrapInput): Promise<BootstrapPreview>;
   bootstrapCompare(left: BootstrapInput, right: BootstrapInput): Promise<BootstrapDiff>;
@@ -521,7 +589,17 @@ export interface StudioClient
   getDelivery(projectId: string, requestId: string): Promise<DeliveryView>;
   now?(): string;
   runtime(): Promise<RuntimeView>;
+  runtimeProfile(
+    profileId: string,
+    enabled: boolean,
+    input: { revision: number; etag: string; acceptTerms?: boolean; acceptExceptions?: string[] },
+    key: string,
+  ): Promise<void>;
+  systemCertify(cli: "claude" | "codex", key: string): Promise<{ commandId: string }>;
   settings(): Promise<SettingsView>;
+  bootstrapTokenStatus(): Promise<BootstrapTokenStatus>;
+  saveBootstrapToken(input: { token: string; revision: number }, key: string, etag: string): Promise<void>;
+  removeBootstrapToken(revision: number, key: string, etag: string): Promise<void>;
   passwordLogin(): Promise<{ required: boolean; revision: number; etag: string }>;
   changePasswordLogin(input: {
     required: boolean;
@@ -532,6 +610,7 @@ export interface StudioClient
   }): Promise<void>;
   /** Ngôn ngữ mặc định của bản cài, cho người chưa tự chọn. */
   defaultLanguage(): Promise<"en" | "vi" | null>;
+  diagnostics(lang: "en" | "vi"): Promise<{ text: string; createdAt: string }>;
   setting(key: SettingKey): Promise<SettingValue>;
   /** `value` bỏ trống là về mặc định. */
   changeSetting(input: SettingWrite): Promise<CommandResult<{ revision: number }>>;
@@ -581,8 +660,10 @@ export interface StudioClient
   ): Promise<
     CommandResult<{ decisionId: string } | { requestId: string; revision: number } | { key: string }>
   >;
+  recordCurrentState(input: WriteKey): Promise<CommandResult<{ key: string }>>;
   createRequest(input: NewRequest & WriteKey): Promise<CommandResult<{ key: string }>>;
   decide(input: DecisionInput): Promise<DecisionResult>;
+  recreateWithLibrary(input: Versioned & { requestId: string }): Promise<CommandResult<{ key: string }>>;
   closePr(input: Omit<DecisionInput, "decision"> & { gate: "pr" }, reason: string): Promise<ControlResult>;
   control(
     input: Versioned & { requestId: string; action: "pause" | "resume" | "cancel" | "retry" },
@@ -593,6 +674,19 @@ export interface StudioClient
     reset(): Promise<void>;
   };
 }
+
+export type FirstRunView = import("@/generated/api").components["schemas"]["FirstRunView"];
+export type FirstRunWrite = {
+  revision: number;
+  etag: string;
+  idempotencyKey: string;
+  mode?: "trial" | "real" | null;
+  recoveryConfirmed?: boolean;
+  skippedSteps?: number[];
+  closed?: boolean;
+};
+
+export type BootstrapTokenStatus = components["schemas"]["Status"];
 export function sameOriginStatusUrl(value: string, origin: string): string {
   const url = new URL(value, origin);
   if (url.origin !== new URL(origin).origin || url.username || url.password)
@@ -612,7 +706,9 @@ export type RepositoryBlockedReason =
   | "push_required"
   | "pr_required"
   | "active_requests"
-  | "repository_busy";
+  | "repository_busy"
+  | "code_map_unavailable"
+  | "owner_required";
 export type RepositoryReason = BlockedReason | RepositoryBlockedReason;
 export type RepositoryCommandResult<T> =
   | Exclude<CommandResult<T>, { kind: "blocked" }>
@@ -631,7 +727,17 @@ export type RepositoryView = {
   etag: string;
   clonePath: string | null;
   contextStale: boolean;
-  graphifyStale: boolean | null;
+  canWrite?: boolean;
+  codeMap: {
+    state: "ready" | "building" | "queued" | "failed" | "off" | "none";
+    commit: string | null;
+    age: number | null;
+    builtAt?: string | null;
+    behind?: boolean;
+    codeFiles: number | null;
+    filesLeftOut: number | null;
+    errorCode: string | null;
+  };
   activeRequestKeys: string[];
 };
 export type RepositoryOperationView = {
@@ -650,13 +756,14 @@ export interface RepositoryClient extends importGithubTokenClient {
   repositoryCommand(
     input: Versioned & { repositoryId: string; action: RepositoryAction },
   ): Promise<RepositoryResult>;
+  codeMapCommand(input: Versioned & { repositoryId: string; enabled?: boolean }): Promise<RepositoryResult>;
   getOperation(projectId: string, operationId: string): Promise<RepositoryOperation>;
   getRepositoryView(projectId: string, id: string): Promise<RepositoryView>;
   listRepositoryOperations(projectId: string, id: string): Promise<RepositoryOperationView[]>;
   listRepositoryProfiles(projectId: string): Promise<string[]>;
   checkRepositoryAccess(input: NewRepository & WriteKey): Promise<RepositoryCommandResult<RepositoryCheck>>;
   updateRepositoryProfile(
-    input: Versioned & { repositoryId: string; profileRef: string },
+    input: Versioned & { repositoryId: string; profileRef?: string; defaultBranch?: string },
   ): Promise<RepositoryResult>;
 }
 export type AgentsRegistry = import("@/generated/api").components["schemas"]["AgentsView"];

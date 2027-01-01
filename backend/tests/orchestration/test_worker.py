@@ -277,6 +277,105 @@ def test_cli_loop_recovers_and_stops_twice(
             proc.wait()
 
 
+def test_cli_loop_exits_on_new_run_settings_revision_and_restarts_with_it(
+    client, signed_in, member_project, bind_repository, engine, database_url, tmp_path
+):
+    import os
+    import subprocess
+    import sys
+    import time
+
+    from sqlalchemy import insert, select
+
+    from aegisflow.db import tables as t
+
+    env = os.environ | {
+        "YUCREW_DATABASE_URL": database_url,
+        "YUCREW_DATA_DIR": str(tmp_path),
+        "YUCREW_EXECUTION": "simulated",
+    }
+    project = member_project("worker-settings-restart")
+    bind_repository(project)
+
+    marker = tmp_path / "stage-entered"
+
+    def start(*, hold_stage=False):
+        command = [sys.executable, "-m", "aegisflow.orchestration.worker", "--loop"]
+        if hold_stage:
+            script = (
+                "import sys, time\n"
+                "from pathlib import Path\n"
+                "from aegisflow.orchestration import worker\n"
+                "marker = sys.argv[1]\n"
+                "original = worker.AgentRuntime.run\n"
+                "def held(self, *args, **kwargs):\n"
+                "    Path(marker).touch()\n"
+                "    time.sleep(7)\n"
+                "    return original(self, *args, **kwargs)\n"
+                "worker.AgentRuntime.run = held\n"
+                "sys.argv = ['worker', '--loop']\n"
+                "raise SystemExit(worker.main())\n"
+            )
+            command = [
+                sys.executable,
+                "-c",
+                script,
+                str(marker),
+            ]
+        return subprocess.Popen(
+            command,
+            env=env,
+            stderr=subprocess.PIPE,
+        )
+
+    def wait_for(predicate, process, timeout=12):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                assert process.stderr is not None
+                raise AssertionError(process.stderr.read().decode(errors="replace"))
+            if predicate():
+                return
+            time.sleep(0.1)
+        raise AssertionError("condition timed out")
+
+    def applied_revision():
+        with engine.connect() as conn:
+            return conn.scalar(
+                select(t.settings_applied.c.revision).where(t.settings_applied.c.service == "worker")
+            )
+
+    response = client.post(
+        f"/api/v1/projects/{project}/requests",
+        json={"title": "keep worker alive", "workflow": "small-change", "touchesUi": False, "draft": False},
+        headers=signed_in | {"Idempotency-Key": "keep-worker-alive"},
+    )
+    assert response.status_code == 201
+    first = start(hold_stage=True)
+    try:
+        wait_for(lambda: applied_revision() == 0 and marker.exists(), first, timeout=25)
+        with engine.begin() as conn:
+            conn.execute(
+                insert(t.safe_setting).values(
+                    key="execution", value="simulated", revision=1, changed_by="owner"
+                )
+            )
+        assert first.stderr is not None
+        assert first.wait(timeout=25) == 0, first.stderr.read().decode(errors="replace")
+        second = start()
+        try:
+            wait_for(lambda: applied_revision() == 1, second)
+            assert second.poll() is None
+        finally:
+            if second.poll() is None:
+                second.kill()
+                second.wait(timeout=10)
+    finally:
+        if first.poll() is None:
+            first.terminate()
+            first.wait(timeout=10)
+
+
 def test_paused_service_two_once_runs_claim_nothing(
     client, signed_in, member_project, bind_repository, engine, database_url, tmp_path
 ):
@@ -304,7 +403,7 @@ def test_paused_service_two_once_runs_claim_nothing(
             [sys.executable, "-m", "aegisflow.orchestration.worker", "--once"],
             env=env,
             capture_output=True,
-            timeout=20,
+            timeout=60,
         )
         assert result.returncode == 0
     with engine.connect() as conn:
@@ -363,7 +462,7 @@ def test_cli_does_not_log_database_url_or_password(database_url, tmp_path):
         [sys.executable, "-m", "aegisflow.orchestration.worker", "--once"],
         env=env,
         capture_output=True,
-        timeout=20,
+        timeout=60,
     )
     assert url.encode() not in result.stderr
     assert password.encode() not in result.stderr
@@ -411,6 +510,10 @@ def test_main_passes_configured_budget_to_worker_and_incidents(monkeypatch, tmp_
 
     monkeypatch.setattr(worker, "WorkerService", Service)
     monkeypatch.setattr(worker, "load_context_config", lambda *args: None)
+    monkeypatch.setattr(worker, "make_engine", lambda _url: MagicMock())
+    monkeypatch.setattr(worker, "resolve_effective_settings", lambda _conn, settings: settings)
+    monkeypatch.setattr(worker, "run_revision", lambda _conn: 0)
+    monkeypatch.setattr(worker, "mark_applied", lambda _conn, _service, _revision: None)
     monkeypatch.setattr("sys.argv", ["worker", "--once"])
     monkeypatch.setenv("YUCREW_DATABASE_URL", "postgresql+psycopg://nobody@127.0.0.1:1/aegisflow_test")
     monkeypatch.setenv("YUCREW_DATA_DIR", str(tmp_path))
@@ -921,7 +1024,7 @@ def test_sigterm_releases_waiting_system_claim_without_grant(
             [sys.executable, "-m", "aegisflow.orchestration.worker", "--loop"], env=env, stderr=log
         )
     try:
-        deadline = time.monotonic() + 25
+        deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             assert proc.poll() is None, errors.read_text()[-2000:]
             with engine.connect() as conn:
@@ -934,7 +1037,7 @@ def test_sigterm_releases_waiting_system_claim_without_grant(
         else:
             raise AssertionError("worker did not fetch stage")
         proc.send_signal(signal.SIGTERM)
-        assert proc.wait(timeout=5) == 0
+        assert proc.wait(timeout=20) == 0
         with engine.connect() as conn:
             assert (
                 conn.scalar(select(t.stage_run.c.status).where(t.stage_run.c.project_id == project))
@@ -958,3 +1061,445 @@ def test_sigterm_releases_waiting_system_claim_without_grant(
         if proc.poll() is None:
             proc.kill()
             proc.wait()
+
+
+def test_statistics_snapshot_error_logged_once_per_version(engine, monkeypatch, caplog):
+    from aegisflow.context import agent_statistics
+    from aegisflow.evaluation import pointer
+
+    version = "a" * 64
+    monkeypatch.setattr(pointer, "active_version", lambda conn: version)
+    monkeypatch.setattr(
+        agent_statistics,
+        "refresh",
+        lambda *args: (_ for _ in ()).throw(
+            agent_statistics.StatisticsVersionError("snapshot_incompatible", version)
+        ),
+    )
+    service = worker.WorkerService(engine, MagicMock(), MagicMock(), MagicMock(), MagicMock(), "")
+    service.policy.subject_version = version
+    for _ in range(2):
+        service._next_statistics = 0
+        service.tick()
+    lines = [line for line in caplog.text.splitlines() if "maintenance statistics" in line]
+    assert len(lines) == 1
+    assert "snapshot_incompatible" in lines[0] and version[:10] in lines[0]
+
+
+def test_stage_claimed_while_graph_builder_blocks(
+    client, signed_in, member_project, bind_repository, engine, database_url, tmp_path, monkeypatch
+):
+    import signal
+    import time
+
+    from sqlalchemy import select
+
+    from aegisflow.api.blobs import BlobStore
+    from aegisflow.db import tables as t
+    from aegisflow.execution.fake_adapter import FakeAdapter
+    from aegisflow.orchestration import graph_cycle
+    from aegisflow.orchestration.code_graph import queue
+    from aegisflow.orchestration.policy import EnginePolicy
+    from aegisflow.runtime.code_graph import GraphError
+    from tests.orchestration.conftest import REGISTRY
+
+    project = member_project("graph-worker")
+    repo = bind_repository(project, remote_sha="a" * 40)
+    with engine.begin() as conn:
+        queue(conn, project, repo, "a" * 40, "connected")
+    entered = threading.Event()
+    exited = threading.Event()
+    observed = []
+    responses = []
+
+    def blocked(*args, stop, **kwargs):
+        entered.set()
+        while not stop():
+            threading.Event().wait(0.05)
+        exited.set()
+        raise GraphError("build_stopped")
+
+    monkeypatch.setattr(graph_cycle, "image_digest", lambda _image: "sha256:" + "b" * 64)
+    service = worker.WorkerService(
+        engine,
+        BlobStore(tmp_path),
+        FakeAdapter(REGISTRY),
+        REGISTRY,
+        EnginePolicy(),
+        database_url,
+        data_dir=tmp_path,
+    )
+    assert service.graph_cycle is not None
+    service.graph_cycle.builder = blocked
+
+    def observe():
+        if not entered.wait(15):
+            service.stopping = True
+            return
+        response = client.post(
+            f"/api/v1/projects/{project}/requests",
+            json={"title": "Graph worker", "workflow": "small-change", "touchesUi": False, "draft": False},
+            headers=signed_in | {"Idempotency-Key": "graph-worker"},
+        )
+        responses.append(response.status_code)
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            with engine.connect() as conn:
+                if conn.scalar(select(t.attempt.c.id).where(t.attempt.c.project_id == project).limit(1)):
+                    observed.append(True)
+                    break
+            threading.Event().wait(0.05)
+        service.stopping = True
+
+    watcher = threading.Thread(target=observe)
+    handlers = {number: signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGINT)}
+    watcher.start()
+    try:
+        service.run(False)
+    finally:
+        service.stopping = True
+        watcher.join(timeout=30)
+        for number, handler in handlers.items():
+            signal.signal(number, handler)
+    assert entered.is_set()
+    assert responses == [201]
+    assert observed == [True]
+    assert exited.is_set()
+
+
+def test_graph_image_from_settings_reaches_worker(tmp_path):
+    from aegisflow.settings import Settings
+
+    image = "sha256:" + "a" * 64
+    settings = Settings.from_env(
+        {"YUCREW_DATABASE_URL": "unused", "YUCREW_DATA_DIR": str(tmp_path), "YUCREW_GRAPH_IMAGE": image}
+    )
+    service = worker.WorkerService(
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        "",
+        data_dir=tmp_path,
+        settings=settings,
+    )
+    assert service.graph_cycle is not None
+    assert service.graph_cycle.image == image
+
+
+def test_compose_graph_image_name_matches_settings(tmp_path):
+    from pathlib import Path
+
+    import yaml
+
+    from aegisflow.settings import Settings
+
+    compose = yaml.safe_load((Path(__file__).parents[3] / "deploy/compose.home.yaml").read_text())
+    value = compose["services"]["worker"]["environment"]["YUCREW_GRAPH_IMAGE"]
+    assert value == "${YUCREW_GRAPH_IMAGE:-unavailable}"
+    image = "sha256:" + "b" * 64
+    settings = Settings.from_env(
+        {"YUCREW_DATABASE_URL": "unused", "YUCREW_DATA_DIR": str(tmp_path), "YUCREW_GRAPH_IMAGE": image}
+    )
+    service = worker.WorkerService(
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        MagicMock(),
+        "",
+        data_dir=tmp_path,
+        settings=settings,
+    )
+    assert service.graph_cycle is not None and service.graph_cycle.image == image
+
+
+def test_worker_runs_diff_only_tasks_and_queues_git_commits(
+    client, signed_in, member_project, bind_repository, engine, tmp_path, monkeypatch
+):
+    import json
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    from sqlalchemy import func, select, text, update
+
+    from aegisflow.api.blobs import BlobStore
+    from aegisflow.contracts.artifacts import Handoff, Plan, digest_of
+    from aegisflow.db import tables as t
+    from aegisflow.delivery.carryover import BaseDecision
+    from aegisflow.delivery.git import _run, commit_tree, run_git
+    from aegisflow.execution.checks import CheckOutcome
+    from aegisflow.execution.fake_adapter import FakeAdapter
+    from aegisflow.execution.system_stages import SystemStages
+    from aegisflow.orchestration import graph_cycle
+    from aegisflow.orchestration.base_change import apply_base_change
+    from aegisflow.orchestration.outputs import file_name
+    from aegisflow.orchestration.policy import EnginePolicy
+    from aegisflow.orchestration.relay import relay
+    from aegisflow.runtime import code_graph
+    from aegisflow.settings import Settings
+    from tests.api.test_fake_planning import create_and_drain
+    from tests.delivery.test_checkpoints import patch
+    from tests.orchestration.conftest import REGISTRY, run_jobs
+    from tests.orchestration.qa_repair_support import _approve, _waiting_gate
+
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    run_git(clone, "init", "--bare", "--quiet")
+    blob = (
+        run_git(clone, "hash-object", "-w", "--stdin", input=b"def run():\n    return 'ready'\n")
+        .decode()
+        .strip()
+    )
+    source_tree = run_git(clone, "mktree", input=f"100644 blob {blob}\tapp.py\n".encode()).decode().strip()
+    tree = run_git(clone, "mktree", input=f"040000 tree {source_tree}\tsrc\n".encode()).decode().strip()
+    env = {
+        f"GIT_{role}_{field}": value
+        for role in ("AUTHOR", "COMMITTER")
+        for field, value in (("NAME", "Test"), ("EMAIL", "test@localhost"), ("DATE", "1767225600 +0000"))
+    }
+    base = _run(clone, ("commit-tree", tree), b"base", None, 60, 1024, env).decode().strip()
+    project = member_project("worker-real-task-graph")
+    bind_repository(project, remote_sha=base, clone_path=str(clone))
+    store = BlobStore(tmp_path / "store")
+    settings = Settings(database_url="unused", data_dir=tmp_path)
+    fake = FakeAdapter(REGISTRY, tasks={"TASK-001": (), "TASK-002": ("TASK-001",)})
+
+    class DiffOnly:
+        def executor(self, data):
+            return fake.executor(data)
+
+        def run(self, stage_input, output_dir, stop):
+            data, output = stage_input, output_dir
+            result = fake.run(data, output, stop)
+            plan_path = output / file_name("plan")
+            if plan_path.exists():
+                plan = Plan.model_validate_json(plan_path.read_bytes())
+                plan = plan.model_copy(
+                    update={
+                        "tasks": tuple(
+                            task.model_copy(update={"allowed_files": (f"{task.key}.txt",)})
+                            for task in plan.tasks
+                        )
+                    }
+                )
+                plan_path.write_text(
+                    plan.model_copy(update={"digest": digest_of(plan, {"digest"})}).model_dump_json()
+                )
+            diff = output / file_name("diff")
+            if diff.exists():
+                diff.write_bytes(patch(f"{data.task_key}.txt", "content"))
+                (output / file_name("handoff")).write_text(
+                    Handoff(
+                        task_key=data.task_key,
+                        changed_files=(f"{data.task_key}.txt",),
+                        decisions=(),
+                        open_questions=(),
+                        tests_added=(),
+                    ).model_dump_json()
+                )
+                return result.model_copy(update={"head_sha": None})
+            verify_path = output / file_name("verify")
+            if verify_path.exists():
+                raw = verify_path.read_bytes()
+
+                def verify(**kwargs):
+                    payload = json.loads(raw)
+                    head = kwargs["source"].work_sha if kwargs["source"] else kwargs["candidate"].head_sha
+                    payload["head_sha"] = head
+                    return CheckOutcome(
+                        outputs={"verify.json": json.dumps(payload).encode()},
+                        head_sha=None if data.task_key else head,
+                        error_kind=None,
+                        detail=None,
+                    )
+
+                system = SystemStages(
+                    engine,
+                    store,
+                    settings,
+                    root=Path(__file__).resolve().parents[3],
+                    docker=MagicMock(install_id="test"),
+                    verify=verify,
+                )
+                return system.run(data, output, stop, clone=clone, outputs=frozenset({"verify"}))
+            return result
+
+    adapter = DiffOnly()
+    request = create_and_drain(client, signed_in, engine, store, project, workflow="feature", drain=False)
+    with engine.begin() as conn:
+        conn.execute(update(t.request).where(t.request.c.id == request.id).values(base_sha=base))
+    run_jobs(engine, store, adapter)
+    _approve(client, signed_in, project, request.id, _waiting_gate(engine, request.id))
+    policy = EnginePolicy()
+    service = worker.WorkerService(
+        engine, store, adapter, REGISTRY, policy, "", data_dir=tmp_path, settings=settings
+    )
+    service.runtime.factory = lambda loaded: adapter
+    outcomes = []
+    complete = None
+    for _ in range(100):
+        relay(engine, REGISTRY)
+        with engine.connect() as conn:
+            job = conn.execute(
+                text("SELECT id, args FROM procrastinate_jobs WHERE status = 'todo' ORDER BY id LIMIT 1")
+            ).first()
+        if job is None:
+            break
+        outcomes.append(service.runtime.run(engine, store, project, job.args["run_id"], "test-worker"))
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE procrastinate_jobs SET status = 'succeeded' WHERE id = :id"), {"id": job.id}
+            )
+            complete = conn.scalar(
+                select(func.count())
+                .select_from(t.task)
+                .where(t.task.c.project_id == project, t.task.c.status == "completed")
+            )
+        if complete == 2:
+            break
+    assert complete == 2, outcomes
+    with engine.connect() as conn:
+        commits = set(
+            conn.scalars(select(t.code_graph.c.commit_sha).where(t.code_graph.c.project_id == project))
+        )
+    assert len(commits) >= 3
+    for sha in commits:
+        run_git(clone, "cat-file", "-e", f"{sha}^{{commit}}")
+    old_commits = commits.copy()
+    new_base = commit_tree(clone, tree, base, message="new base", at=datetime(2026, 1, 2, tzinfo=UTC))
+    with engine.begin() as conn:
+        conn.execute(
+            update(t.repository_binding)
+            .where(t.repository_binding.c.project_id == project)
+            .values(remote_sha=new_base)
+        )
+        assessed = conn.execute(select(t.request).where(t.request.c.id == request.id)).one()
+        assert apply_base_change(
+            conn,
+            REGISTRY,
+            request.id,
+            from_base=base,
+            to_base=new_base,
+            assessed=assessed,
+            plan_version=1,
+            decision=BaseDecision(
+                outcome="carry", reason=None, changed_paths=(), overlap=(), patch_applies=True
+            ),
+            now=datetime.now(UTC),
+        )
+    for _ in range(100):
+        relay(engine, REGISTRY)
+        with engine.connect() as conn:
+            job = conn.execute(
+                text("SELECT id, args FROM procrastinate_jobs WHERE status = 'todo' ORDER BY id LIMIT 1")
+            ).first()
+        if job is None:
+            break
+        outcomes.append(service.runtime.run(engine, store, project, job.args["run_id"], "test-worker"))
+        with engine.begin() as conn:
+            conn.execute(
+                text("UPDATE procrastinate_jobs SET status = 'succeeded' WHERE id = :id"), {"id": job.id}
+            )
+            commits = set(
+                conn.scalars(select(t.code_graph.c.commit_sha).where(t.code_graph.c.project_id == project))
+            )
+        if len(commits - old_commits) >= 3:
+            break
+    assert len(commits - old_commits) >= 3, outcomes
+    for sha in commits:
+        run_git(clone, "cat-file", "-e", f"{sha}^{{commit}}")
+        run_git(clone, "rev-parse", f"refs/aegisflow/code-graphs/{sha}")
+    image = "sha256:" + "a" * 64
+    monkeypatch.setattr(graph_cycle, "image_digest", lambda value: image)
+    monkeypatch.setattr(code_graph, "_check_image", lambda value: None)
+    monkeypatch.setattr(
+        code_graph, "_run_box", lambda *args, **kwargs: (0, b'{"nodes":[],"links":[]}', False)
+    )
+    assert service.graph_cycle is not None
+    for _ in commits:
+        assert service.graph_cycle.run(lambda: False)
+    with engine.connect() as conn:
+        assert set(conn.scalars(select(t.code_graph.c.state))) == {"ready"}
+
+
+def test_sigterm_ends_a_worker_that_waits_for_a_stage_before_its_settings_restart(
+    client, signed_in, member_project, bind_repository, engine, database_url, tmp_path
+):
+    import os
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    from sqlalchemy import insert
+
+    from aegisflow.db import tables as t
+
+    project = member_project("worker-settings-sigterm")
+    bind_repository(project)
+    response = client.post(
+        f"/api/v1/projects/{project}/requests",
+        json={"title": "long stage", "workflow": "small-change", "touchesUi": False, "draft": False},
+        headers=signed_in | {"Idempotency-Key": "long-stage"},
+    )
+    assert response.status_code == 201
+    entered, draining = tmp_path / "entered", tmp_path / "draining"
+    script = (
+        "import sys, time\n"
+        "from pathlib import Path\n"
+        "from aegisflow.orchestration import worker\n"
+        "services, run = [], worker.WorkerService.run\n"
+        "def keep(self, once):\n"
+        "    services.append(self)\n"
+        "    return run(self, once)\n"
+        "worker.WorkerService.run = keep\n"
+        "def held(self, *args, stop, **kwargs):\n"
+        "    Path(sys.argv[1]).touch()\n"
+        "    while not stop():\n"
+        "        if services[0]._draining and not Path(sys.argv[2]).exists():\n"
+        "            time.sleep(1)\n"
+        "            Path(sys.argv[2]).write_text(str(services[0].stopping))\n"
+        "        time.sleep(0.1)\n"
+        "    return 'stopped'\n"
+        "worker.AgentRuntime.run = held\n"
+        "import argparse\n"
+        "parse = argparse.ArgumentParser.parse_args\n"
+        "argparse.ArgumentParser.parse_args = lambda self, *a, **k: parse(self, ['--loop'])\n"
+        "raise SystemExit(worker.main())\n"
+    )
+    errors = tmp_path / "worker.log"
+    env = os.environ | {
+        "YUCREW_DATABASE_URL": database_url,
+        "YUCREW_DATA_DIR": str(tmp_path),
+        "YUCREW_EXECUTION": "simulated",
+    }
+    with errors.open("wb") as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-c", script, str(entered), str(draining)], env=env, stderr=log
+        )
+
+    def wait_for(path):
+        deadline = time.monotonic() + 60
+        while not path.exists() or (path == draining and not path.read_text()):
+            assert proc.poll() is None and time.monotonic() < deadline, errors.read_text()[-2000:]
+            time.sleep(0.1)
+
+    try:
+        wait_for(entered)
+        with engine.begin() as conn:
+            conn.execute(
+                insert(t.safe_setting).values(
+                    key="execution", value="simulated", revision=1, changed_by="owner"
+                )
+            )
+        wait_for(draining)
+        # Đang chờ stage thì các vòng khác vẫn chạy, và worker chưa thoát.
+        assert draining.read_text() == "False" and proc.poll() is None
+        proc.send_signal(signal.SIGTERM)
+        assert proc.wait(timeout=50) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=10)

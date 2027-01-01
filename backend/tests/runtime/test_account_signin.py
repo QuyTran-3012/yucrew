@@ -84,6 +84,7 @@ def test_codex_browser_port_busy(engine, db, tmp_path, owner):
     session = create(engine, owner, "codex", method="browser")
     binary = fake(tmp_path, "raise AssertionError('must not start')\n")
     with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         listener.bind(("127.0.0.1", 1455))
         listener.listen()
         assert s.run_session(engine, tmp_path, box, session["id"], "worker", binary)
@@ -239,7 +240,8 @@ def test_browser_end_frees_listener(engine, db, tmp_path, owner, cli, reason, mo
     binary = fake(
         tmp_path,
         f"""import os, socket, subprocess, time
-s = socket.socket(); s.bind(("127.0.0.1", {1455 if cli == "codex" else 0})); s.listen()
+s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", {1455 if cli == "codex" else 0})); s.listen()
 port = s.getsockname()[1]
 if {cli!r} == "claude":
  link = ("https://claude.com/cai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A"
@@ -275,7 +277,9 @@ while True: time.sleep(1)
         read(engine, owner, session)["state"]
         == {"cancel": "cancelled", "expired": "expired", "stop": "failed"}[reason]
     )
+    # Kết nối cũ của ứng dụng khác trên cổng không tính; cổng còn người nghe thì vẫn báo lỗi ở đây.
     with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         probe.bind(("127.0.0.1", port))
 
 

@@ -1,0 +1,16 @@
+{
+  "flags": {
+    "touches_ui": true,
+    "touches_backend": true,
+    "has_approved_baseline": false,
+    "design_choice": "auto",
+    "design": "full",
+    "design_large": false
+  },
+  "tasks": {
+    "FIRST": [],
+    "SECOND": [
+      "FIRST"
+    ]
+  }
+}

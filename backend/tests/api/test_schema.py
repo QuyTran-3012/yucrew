@@ -2,11 +2,13 @@ import hashlib
 import socket
 import uuid
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from psycopg import DatabaseError
 from sqlalchemy import Connection, Engine, func, insert, select, text
 from sqlalchemy.engine import make_url
@@ -15,6 +17,11 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from aegisflow.db import tables
 from aegisflow.db.engine import etag_of, make_engine
 from aegisflow.db.migrate import alembic_config, migrate, schema_report
+
+# Lấy bản mới nhất từ thư mục migration để thêm migration không làm hỏng các ca này.
+HEAD_REVISION = ScriptDirectory(
+    str(Path(__file__).resolve().parents[2] / "aegisflow/db/migrations")
+).get_current_head()
 
 SHA = "a" * 64
 
@@ -420,7 +427,7 @@ def test_empty_and_populated_databases_reach_the_same_constraints(scratch):
     with populated.connect() as connection:
         upgraded = migrate(connection, "head")
     assert upgraded == fresh
-    assert fresh.revision == "0042_password_login"
+    assert fresh.revision == HEAD_REVISION
     assert set(fresh.tables) == set(tables.metadata.tables)
     assert any("uq_repository_operation_running" in item for item in fresh.constraints)
 
@@ -435,6 +442,49 @@ def test_downgrade_then_upgrade_round_trips(scratch):
         assert schema_report(connection).tables == ()
     with other.connect() as connection:
         assert migrate(connection) == first
+
+
+def test_code_graph_migration_round_trip_in_test_database(engine):
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            command.downgrade(alembic_config(connection), "0042_password_login")
+            assert "code_graph" not in schema_report(connection).tables
+            command.upgrade(alembic_config(connection), "head")
+            assert "code_graph" in schema_report(connection).tables
+            context = MigrationContext.configure(
+                connection,
+                opts={
+                    "compare_type": True,
+                    "compare_server_default": True,
+                    "include_name": lambda name, type_, parent: (
+                        type_ != "table" or not name.startswith("procrastinate_")
+                    ),
+                },
+            )
+            differences = compare_metadata(context, tables.metadata)
+            assert differences == []
+        finally:
+            transaction.rollback()
+
+
+def test_first_run_migration_round_trip(scratch):
+    other = scratch()
+    first_run = tables.safe_setting.c.key == "first_run"
+    with other.begin() as conn:
+        command.upgrade(alembic_config(conn), "0048_first_run")
+        _add(conn, tables.actor, id="migration-owner", kind="owner", name="Owner")
+        _add(
+            conn,
+            tables.safe_setting,
+            key="first_run",
+            value={"mode": "trial"},
+            revision=1,
+            changed_by="migration-owner",
+        )
+        command.downgrade(alembic_config(conn), "0047_bootstrap_token")
+        assert conn.scalar(select(func.count()).select_from(tables.safe_setting).where(first_run)) == 0
+        command.upgrade(alembic_config(conn), "0048_first_run")
 
 
 def test_no_change_downgrade_maps_only_new_value(scratch):
@@ -548,7 +598,7 @@ def test_baseline_migration_roundtrip_preserves_0007_data(engine, db, make_proje
         command.downgrade(alembic_config(conn), "0007_merge")
         migrate(conn)
         assert conn.scalar(select(tables.request.c.id).where(tables.request.c.id == request)) == request
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0042_password_login"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == HEAD_REVISION
 
 
 def test_design_thread_migration_roundtrip_preserves_0008_data(engine, db, make_project, make_request):
@@ -562,7 +612,7 @@ def test_design_thread_migration_roundtrip_preserves_0008_data(engine, db, make_
         command.downgrade(alembic_config(conn), "0008_ui_baseline")
         migrate(conn)
         assert conn.scalar(select(tables.request.c.id).where(tables.request.c.id == request)) == request
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0042_password_login"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == HEAD_REVISION
 
 
 def test_base_refresh_migration_backfills_success_and_rejects_raw_errors(scratch):

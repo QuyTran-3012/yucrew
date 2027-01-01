@@ -395,6 +395,37 @@ def test_account_commands_and_preconditions(engine, client, signed_in):
         assert len(audits) == 4 and all(row.actor_id is not None for row in audits)
 
 
+def test_auto_switch_is_owner_only_and_audited(engine, client, signed_in, app, owner):
+    from aegisflow.api.security import require_actor
+    from aegisflow.api.sessions import Actor
+
+    path = BASE + "/cli/claude"
+    app.dependency_overrides[require_actor] = lambda: Actor(id=owner, kind="manager")
+    denied = post(
+        client,
+        signed_in,
+        path,
+        {"revision": 1, "autoSwitch": False},
+        **{"If-Match": etag_of("claude", 1)},
+    )
+    assert denied.status_code == 404
+    app.dependency_overrides.clear()
+    assert client.get(BASE).json()["clis"][0]["autoSwitch"] is True
+
+    changed = post(
+        client,
+        signed_in,
+        path,
+        {"revision": 1, "autoSwitch": False},
+        **{"If-Match": etag_of("claude", 1)},
+    )
+    assert changed.status_code == 200
+    with engine.connect() as conn:
+        audit = conn.execute(select(t.audit_log).where(t.audit_log.c.action == "account.auto_switch")).one()
+    assert audit.actor_id == owner
+    assert audit.detail == {"id": "claude", "revision": 1, "autoSwitch": False}
+
+
 def join_owner(engine, owner, project):
     with engine.begin() as conn:
         conn.execute(insert(t.project_member).values(actor_id=owner, project_id=project))

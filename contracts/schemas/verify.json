@@ -7,6 +7,180 @@
     "ExitCode": {
       "type": "integer"
     },
+    "ImpactCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "broken": {
+          "default": 0,
+          "title": "Broken",
+          "type": "integer"
+        },
+        "checked": {
+          "default": 0,
+          "title": "Checked",
+          "type": "integer"
+        },
+        "fixed": {
+          "default": 0,
+          "title": "Fixed",
+          "type": "integer"
+        },
+        "not_checked": {
+          "default": 0,
+          "title": "Not Checked",
+          "type": "integer"
+        },
+        "unknown": {
+          "default": 0,
+          "title": "Unknown",
+          "type": "integer"
+        }
+      },
+      "title": "ImpactCounts",
+      "type": "object"
+    },
+    "ImpactPlace": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "enum": [
+                "ask_owner",
+                "repair"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action"
+        },
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "fixed",
+            "checked",
+            "broken",
+            "unknown"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "line",
+        "name",
+        "state",
+        "reason"
+      ],
+      "title": "ImpactPlace",
+      "type": "object"
+    },
+    "ImpactResult": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "const": "impact_unresolved",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Code"
+        },
+        "counts": {
+          "$ref": "#/$defs/ImpactCounts"
+        },
+        "mode": {
+          "enum": [
+            "map",
+            "without_map"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "new_cycles": {
+          "default": [],
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": "New Cycles",
+          "type": "array"
+        },
+        "places": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ImpactPlace"
+          },
+          "maxItems": 100,
+          "title": "Places",
+          "type": "array"
+        },
+        "reasons": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Reasons",
+          "type": "array"
+        },
+        "state": {
+          "enum": [
+            "ok",
+            "broken",
+            "not_checked"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "tests": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Tests",
+          "type": "array"
+        },
+        "truncated": {
+          "default": false,
+          "title": "Truncated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "state",
+        "mode",
+        "counts"
+      ],
+      "title": "ImpactResult",
+      "type": "object"
+    },
     "Scope": {
       "enum": [
         "task",
@@ -238,6 +412,17 @@
       ],
       "default": null,
       "title": "Head Sha"
+    },
+    "impact": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ImpactResult"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "library": {
       "default": [],

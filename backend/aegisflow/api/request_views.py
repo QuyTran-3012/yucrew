@@ -8,6 +8,7 @@ from sqlalchemy import Connection, and_, func, or_, select
 
 from aegisflow.api.decisions import expand_tasks, request_flags
 from aegisflow.api.views import (
+    DesignReviewStateView,
     PlanRefinementView,
     PlanView,
     QuotaWait,
@@ -16,6 +17,7 @@ from aegisflow.api.views import (
     VersionedView,
 )
 from aegisflow.context import agent_pins
+from aegisflow.contracts.artifacts import SystemDesign, digest_of
 from aegisflow.contracts.entities import Request as RequestContract
 from aegisflow.db import tables
 from aegisflow.db.engine import etag_of
@@ -40,6 +42,8 @@ _SKIP_REASONS = {
     "condition false: request.touches_ui": "condition_false_ui",
     "condition false: request.touches_backend": "condition_false_backend",
     "condition false: request.needs_design": "condition_false_design",
+    "condition false: request.needs_system_design": "condition_false_system_design",
+    "condition false: request.needs_design_review": "condition_false_design_review",
 }
 
 
@@ -61,7 +65,7 @@ def _waiting_for_base(row: Any, registry: Registry, steps: tuple[Any, ...]) -> b
     return first_final is not None and row.cursor == first_final
 
 
-def _refinement(row, plans, approved=None):
+def _refinement(row, plans, approved=None, design=None):
     if getattr(row, "derived_from", None) is None:
         return None
     from pydantic import ValidationError
@@ -70,7 +74,7 @@ def _refinement(row, plans, approved=None):
 
     try:
         proof = Derivation.model_validate(row.derived_from)
-        root, _ = _replay(plans, row)
+        root, _ = _replay(plans, row, design if row.payload.get("design_digest") else None)
     except (ValidationError, ValueError, TypeError, KeyError, RecursionError):
         return None
     if approved is not None and approved.plan.version == row.version:
@@ -103,6 +107,8 @@ def request_view(
     registry: Registry,
     plans: list[Any],
     designs: list[Any],
+    design_artifacts: list[Any],
+    reviews: list[Any],
     carry: list[Any],
     fund: Literal["global_day", "project_day", "request", "task", "stage"] | None,
     quota: QuotaWait | None,
@@ -121,10 +127,18 @@ def request_view(
         }
         for s in steps
     )
+    design_by_digest = {}
+    for item in design_artifacts:
+        if isinstance(item.content, dict):
+            try:
+                design = SystemDesign.model_validate(item.content)
+                design_by_digest[digest_of(design)] = design
+            except (ValueError, TypeError):
+                continue
     plan_views = tuple(
         PlanView(
             data=p.payload,
-            refinement=_refinement(p, plans, approved),
+            refinement=_refinement(p, plans, approved, design_by_digest.get(p.payload.get("design_digest"))),
             revision=p.version,
             etag=etag_of(f"{row.id}:plan:{p.version}", p.version),
             artifactId=p.artifact_id,
@@ -151,6 +165,36 @@ def request_view(
         status=row.status,
         revision=row.revision,
     )
+    review = None
+    latest_design_digest = None
+    for item in reversed(design_artifacts):
+        if isinstance(item.content, dict):
+            try:
+                latest_design_digest = digest_of(SystemDesign.model_validate(item.content))
+            except (ValueError, TypeError):
+                continue
+            break
+    if latest_design_digest is not None:
+        review = next(
+            (
+                item.content
+                for item in reversed(reviews)
+                if isinstance(item.content, dict)
+                and item.content.get("design_digest") == latest_design_digest
+            ),
+            None,
+        )
+    intake_facts = row.intake_facts if isinstance(row.intake_facts, dict) else {}
+    review_needed = row.workflow in ("feature", "ui-feature", "refactor") and row.design_choice is not None
+    review_state = "not_needed"
+    if review_needed and row.design_scope is None:
+        review_state = "pending"
+    elif review_needed and (
+        row.design_scope == "full" or (row.design_scope == "delta" and intake_facts.get("large", False))
+    ):
+        review_state = row.design_review_state or "pending"
+    review_findings = tuple(review.get("findings", ())) if isinstance(review, dict) else ()
+    review_same_cli = review.get("same_cli") if isinstance(review, dict) else None
     return RequestView(
         data=data,
         revision=row.revision,
@@ -167,6 +211,15 @@ def request_view(
         steps=step_views,
         plans=plan_views,
         designFeedback=row.design_feedback,
+        designReview=DesignReviewStateView(
+            state=review_state,
+            sameCli=review_same_cli,
+            findings=review_findings,
+            leftAfterRepair=review_state == "reviewed"
+            and row.design_review_repaired_digest is not None
+            and bool(review_findings)
+            and any(item.get("level") == "must_fix" for item in review_findings),
+        ),
         designs=design_views,
         carryovers=carry_views,
         headSha=row.head_sha,
@@ -271,6 +324,25 @@ def load_requests(
     ids = {row.id for row in chosen}
     plans = group(rows_of(conn, tables.plan, project_id, ids), "request_id")
     designs = group(rows_of(conn, tables.design_revision, project_id, ids), "request_id")
+    artifact_rows = (
+        list(
+            conn.execute(
+                select(tables.artifact).where(
+                    tables.artifact.c.project_id == project_id,
+                    tables.artifact.c.request_id.in_(ids),
+                    tables.artifact.c.kind.in_(("system_design", "system_design_review")),
+                )
+            )
+        )
+        if ids
+        else []
+    )
+    reviews = group([row for row in artifact_rows if row.kind == "system_design_review"], "request_id")
+    design_artifacts = group([row for row in artifact_rows if row.kind == "system_design"], "request_id")
+    for items in design_artifacts.values():
+        items.sort(key=lambda item: (item.created_at, item.revision, item.id))
+    for items in reviews.values():
+        items.sort(key=lambda item: (item.created_at, item.revision, item.id))
     approvals = rows_of(conn, tables.approval, project_id, ids)
     carried = group(
         rows_of(conn, tables.approval_carryover, project_id, {a.id for a in approvals}, "approval_id"),
@@ -340,6 +412,8 @@ def load_requests(
             registries.get(row.agent_version, registry),
             plans[row.id],
             sorted(designs[row.id], key=lambda item: item.revision),
+            design_artifacts[row.id],
+            reviews[row.id],
             [item for approval in by_request[row.id] for item in carried[approval.id]],
             funds.get(row.id),
             quotas.get(row.id),

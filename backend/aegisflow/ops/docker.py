@@ -2,16 +2,23 @@
 
 import hashlib
 import json
+import logging
 import os
 import re
 import time
 import unicodedata
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from subprocess import CompletedProcess
+from threading import Event
 from typing import Protocol
+from uuid import uuid4
 
 from aegisflow.ops.services import SERVICES
 from aegisflow.runtime.docker import Docker, DockerError
+
+log = logging.getLogger(__name__)
 
 
 class OpsDocker(Docker):
@@ -71,10 +78,237 @@ class ManagerError(Exception):
 
 
 class Manager:
-    def __init__(self, docker: DockerClient):
+    def __init__(self, docker: DockerClient, certify_image: str | None = None):
         self.docker = docker
+        self.certify_image = certify_image
         self._storage_last: float | None = None
         self._storage: dict = {"imagesBytes": None, "cleanableBytes": None}
+        self._certify_container: str | None = None
+        self._certify_cancelled = Event()
+
+    def certify(self, cli: str, progress: Callable[[int, int], None] | None = None) -> dict:
+        if cli not in ("claude", "codex"):
+            raise ManagerError("not_supported")
+        if not self.certify_image:
+            raise ManagerError("certify_image_missing")
+        try:
+            image_result = self.docker.run("image", "inspect", self.certify_image, check=False)
+            if image_result.returncode != 0:
+                if b"No such image" in image_result.stderr:
+                    raise ManagerError("certify_image_missing")
+                raise ManagerError("docker_error")
+            images = json.loads(image_result.stdout)
+            if (
+                len(images) != 1
+                or images[0]["Id"] != self.certify_image
+                or images[0]["Config"]["Labels"].get("aegisflow.install") != self.docker.install_id
+            ):
+                raise ManagerError("certify_image_missing")
+            worker = self.service_container("worker")
+            inspected = json.loads(self.docker.run("inspect", worker).stdout)
+            if len(inspected) != 1 or inspected[0]["Id"] != worker:
+                raise ManagerError("docker_error")
+            source = inspected[0]
+            config, host = source["Config"], source["HostConfig"]
+            if not source["State"]["Running"]:
+                raise ManagerError("docker_error")
+            certification_install = "p-certify-" + uuid4().hex[:12]
+            name = "aegisflow-certify-" + uuid4().hex
+            args = [
+                "run",
+                "--detach",
+                "--name",
+                name,
+                "--label",
+                f"aegisflow.install={self.docker.install_id}",
+                "--label",
+                "aegisflow.role=certify",
+                "--label",
+                f"aegisflow.conformance-install={certification_install}",
+                "--volumes-from",
+                worker,
+                "--network",
+                host["NetworkMode"],
+                "--user",
+                config["User"],
+            ]
+            for group in host.get("GroupAdd") or ():
+                args.extend(("--group-add", str(group)))
+            for key, flag in (
+                ("Memory", "--memory"),
+                ("MemorySwap", "--memory-swap"),
+                ("PidsLimit", "--pids-limit"),
+                ("NanoCpus", "--cpus"),
+            ):
+                value = host.get(key)
+                if value and value > 0:
+                    args.extend((flag, str(value / 1_000_000_000 if key == "NanoCpus" else value)))
+            if host.get("ReadonlyRootfs"):
+                args.append("--read-only")
+            for capability in host.get("CapDrop") or ():
+                args.extend(("--cap-drop", str(capability)))
+            for option in host.get("SecurityOpt") or ():
+                args.extend(("--security-opt", str(option)))
+            for target, options in (host.get("Tmpfs") or {}).items():
+                args.extend(("--tmpfs", f"{target}:{options}"))
+            for value in config.get("Env") or ():
+                if isinstance(value, str) and "=" in value:
+                    args.extend(("--env", value))
+            args.extend(("--env", f"YUCREW_CONFORMANCE_INSTALL={certification_install}"))
+            worker_env = {
+                key: value
+                for item in config.get("Env") or ()
+                if isinstance(item, str) and "=" in item
+                for key, _, value in (item.partition("="),)
+            }
+            home = os.environ.get("YUCREW_HOME") or worker_env.get("YUCREW_HOME")
+            if not home:
+                data_dir = os.environ.get("YUCREW_DATA_DIR") or worker_env.get("YUCREW_DATA_DIR")
+                if data_dir:
+                    home = str(Path(data_dir).parent)
+            if not home:
+                raise ManagerError("docker_error")
+            args.extend(("--volume", f"{home}/config:{home}/config:ro", "--entrypoint", "python"))
+            args.extend((self.certify_image, "/opt/aegisflow/deploy/home-admin.py", "--certify", home, cli))
+            result = self.docker.run(*args, timeout=30)
+            identifier = result.stdout.decode("ascii").strip()
+            if not re.fullmatch(r"[a-fA-F0-9]{12,64}", identifier):
+                raise ManagerError("docker_error")
+            self._certify_container = identifier
+            try:
+                if self._certify_cancelled.is_set():
+                    raise ManagerError("certification_stopped")
+                deadline = time.monotonic() + 900
+                progress_path = Path(home) / "data" / "certification" / cli / "progress.json"
+                exit_code = None
+                last_progress: tuple[int, int] | None = None
+                while time.monotonic() < deadline:
+                    if self._certify_cancelled.is_set():
+                        raise ManagerError("certification_stopped")
+                    state = json.loads(self.docker.run("inspect", identifier, timeout=10).stdout)
+                    if len(state) != 1 or state[0]["Id"] != identifier:
+                        raise ManagerError("docker_error")
+                    container_state = state[0]["State"]
+                    if not container_state["Running"]:
+                        exit_code = int(container_state["ExitCode"])
+                        break
+                    try:
+                        current = json.loads(progress_path.read_bytes())
+                        done, total = current.get("done"), current.get("total")
+                        if (
+                            isinstance(done, int)
+                            and not isinstance(done, bool)
+                            and done >= 0
+                            and isinstance(total, int)
+                            and not isinstance(total, bool)
+                            and total > 0
+                        ) and progress is not None:
+                            current_progress = (min(done, total), total)
+                            if current_progress != last_progress:
+                                progress(*current_progress)
+                                last_progress = current_progress
+                    except (OSError, ValueError, AttributeError):
+                        pass
+                    time.sleep(1)
+                if exit_code is None:
+                    raise DockerError("docker_timeout")
+                report_path = Path(home) / "data" / "certification" / cli / "report.json"
+                if not report_path.is_file():
+                    raise ManagerError("docker_error")
+                value = json.loads(report_path.read_bytes())
+                if not isinstance(value, dict):
+                    raise ManagerError("docker_error")
+                return {"exitCode": exit_code, "report": value}
+            finally:
+                try:
+                    self.docker.run("stop", "--time", "60", identifier, timeout=70, check=False)
+                    self._cleanup_conformance(certification_install)
+                    self.docker.run("rm", "-f", identifier, timeout=30, check=False)
+                except Exception as exc:
+                    log.warning("certification cleanup %s", type(exc).__name__)
+                finally:
+                    self._certify_container = None
+        except ManagerError:
+            raise
+        except DockerError:
+            raise ManagerError("docker_error") from None
+        except (ValueError, KeyError, IndexError, TypeError, UnicodeError):
+            raise ManagerError("docker_error") from None
+        finally:
+            self._certify_cancelled.clear()
+
+    def cleanup_certifications(self) -> None:
+        try:
+            result = self.docker.run(
+                "ps",
+                "-aq",
+                "--no-trunc",
+                "--filter",
+                f"label=aegisflow.install={self.docker.install_id}",
+                "--filter",
+                "label=aegisflow.role=certify",
+            )
+            ids = result.stdout.decode("ascii").split()
+            if any(not re.fullmatch(r"[a-fA-F0-9]{12,64}", value) for value in ids):
+                raise ManagerError("docker_error")
+            inner_installs: set[str] = set()
+            if ids:
+                objects = json.loads(self.docker.run("inspect", *ids).stdout)
+                if len(objects) != len(ids) or any(
+                    item["Config"]["Labels"].get("aegisflow.install") != self.docker.install_id
+                    or item["Config"]["Labels"].get("aegisflow.role") != "certify"
+                    for item in objects
+                ):
+                    raise ManagerError("docker_error")
+                for item in objects:
+                    env = item.get("Config", {}).get("Env") or ()
+                    for entry in env:
+                        if isinstance(entry, str) and entry.startswith(
+                            "YUCREW_CONFORMANCE_INSTALL=p-certify-"
+                        ):
+                            inner_installs.add(entry.split("=", 1)[1])
+                    labels = item.get("Config", {}).get("Labels") or {}
+                    label = labels.get("aegisflow.conformance-install")
+                    if isinstance(label, str) and re.fullmatch(r"p-certify-[a-f0-9]{12}", label):
+                        inner_installs.add(label)
+                self.docker.run("stop", "--time", "60", *ids, timeout=70)
+            for install in inner_installs:
+                self._cleanup_conformance(install)
+            if ids:
+                self.docker.run("rm", "-f", *ids, timeout=30)
+        except (DockerError, ValueError, KeyError, IndexError, TypeError, UnicodeError):
+            raise ManagerError("docker_error") from None
+
+    def cancel_certification(self) -> None:
+        self._certify_cancelled.set()
+        identifier = self._certify_container
+        if identifier is not None:
+            self.docker.run("stop", "--time", "60", identifier, timeout=70, check=False)
+
+    def _cleanup_conformance(self, install: str) -> None:
+        if not re.fullmatch(r"p-certify-[a-f0-9]{12}", install):
+            raise ManagerError("docker_error")
+        label = f"label=aegisflow.install={install}"
+        for kind, listing, removal in (
+            ("container", ("ps", "-aq", "--no-trunc"), ("rm", "-f")),
+            ("network", ("network", "ls", "-q", "--no-trunc"), ("network", "rm")),
+            ("volume", ("volume", "ls", "-q"), ("volume", "rm")),
+            ("image", ("image", "ls", "-q", "--no-trunc"), ("image", "rm", "-f")),
+        ):
+            result = self.docker.run(*listing, "--filter", label)
+            ids = tuple(dict.fromkeys(result.stdout.decode("ascii").split()))
+            valid = {
+                "container": lambda value: re.fullmatch(r"[a-fA-F0-9]{12,64}", value),
+                "network": lambda value: re.fullmatch(r"[a-fA-F0-9]{12,64}", value),
+                "volume": lambda value: re.fullmatch(r"tree-[a-fA-F0-9]{32,64}", value),
+                "image": lambda value: re.fullmatch(r"sha256:[a-fA-F0-9]{64}", value),
+            }[kind]
+            if any(not valid(value) for value in ids):
+                raise ManagerError("docker_error")
+            if ids:
+                removed = self.docker.run(*removal, *ids, timeout=30, check=False)
+                if removed.returncode != 0:
+                    raise ManagerError("docker_error")
 
     def service_container(self, service: str) -> str:
         if service not in SERVICES:
@@ -302,6 +536,7 @@ class Manager:
             {
                 os.environ.get("YUCREW_BACKEND_IMAGE", "aegisflow-backend:local"),
                 os.environ.get("YUCREW_WEB_IMAGE", "aegisflow-web:local"),
+                os.environ.get("YUCREW_CERTIFY_IMAGE", "unavailable"),
                 "postgres:17",
                 "caddy:2.10.2-alpine",
             }
@@ -331,6 +566,7 @@ class Manager:
             if (
                 labels.get("aegisflow.install") == install
                 and image["Id"] not in used
+                and image["Id"] not in service_images
                 and not service_images.intersection(tags)
                 and _old(image.get("Created"))
                 and not self.docker.run(

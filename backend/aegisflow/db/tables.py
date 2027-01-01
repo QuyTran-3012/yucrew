@@ -10,6 +10,7 @@ from sqlalchemy import (
     Column,
     Date,
     DateTime,
+    Float,
     ForeignKeyConstraint,
     Identity,
     Index,
@@ -198,6 +199,23 @@ request = Table(
     _flag("touches_ui"),
     _flag("touches_backend"),
     _flag("has_approved_baseline"),
+    _text("design_choice", nullable=True),
+    _json("current_state_ceiling", nullable=True),
+    _json("outside_stack_choice", nullable=True),
+    _text("design_scope", nullable=True),
+    _json("intake_facts", nullable=True),
+    _text("design_review_state", nullable=True),
+    _text("design_review_repaired_digest", nullable=True),
+    CheckConstraint("design_choice IN ('auto', 'always', 'skip')", name="design_choice"),
+    CheckConstraint("design_scope IN ('none', 'delta', 'full')", name="design_scope"),
+    CheckConstraint("jsonb_typeof(intake_facts) = 'object'", name="intake_facts"),
+    CheckConstraint(
+        "design_review_state IN ('pending', 'reviewed', 'unreviewed')", name="design_review_state"
+    ),
+    CheckConstraint(
+        "design_review_repaired_digest IS NULL OR design_review_repaired_digest ~ '^[0-9a-f]{64}$'",
+        name="design_review_repaired_digest",
+    ),
     _flag("draft"),
     _text("status"),
     _text("previous_status", nullable=True),
@@ -424,6 +442,7 @@ gate = Table(
     _int("target_revision"),
     _int("revision"),
     _text("digest"),
+    _json("design_bundle", nullable=True),
     _texts("blockers"),
     _time("opened_at", now=True),
     _time("closed_at", nullable=True),
@@ -469,6 +488,7 @@ approval = Table(
     _text("target_id"),
     _int("revision"),
     _text("digest"),
+    _json("design_bundle", nullable=True),
     _text("decision"),
     _text("actor_id"),
     _text("repo", nullable=True),
@@ -996,7 +1016,7 @@ repository_binding = Table(
     _text("error_code", nullable=True),
     _text("clone_path", nullable=True),
     _flag("context_stale"),
-    Column("graphify_stale", Boolean),
+    _flag("code_map", "true"),
     _time("archived_at", nullable=True),
     PrimaryKeyConstraint("project_id", "id"),
     _project_fk(),
@@ -1009,6 +1029,71 @@ repository_binding = Table(
         "'credential_missing','transport_failed','remote_invalid','clone_invalid','git_failed','refresh_failed','read_required')",
         name="refresh_error",
     ),
+)
+code_graph = Table(
+    "code_graph",
+    metadata,
+    _text("project_id"),
+    _text("repository_id"),
+    _text("commit_sha"),
+    _text("tree_sha", nullable=True),
+    _text("reason"),
+    _text("state"),
+    _text("error_code", nullable=True),
+    _count("attempts"),
+    _text("lease_owner", nullable=True),
+    _time("lease_expires_at", nullable=True),
+    _count("fence"),
+    _time("retry_at", nullable=True),
+    _time("created_at", now=True),
+    _time("updated_at", now=True),
+    _time("ready_at", nullable=True),
+    _time("default_seen_at", nullable=True),
+    _int("code_files", nullable=True),
+    _json("omitted", nullable=True),
+    _int("inferred_links", nullable=True),
+    Column("duration_seconds", Float),
+    _big("size_bytes", nullable=True),
+    _text("sha256", nullable=True),
+    _text("tool_version", nullable=True),
+    _text("image_digest", nullable=True),
+    PrimaryKeyConstraint("project_id", "repository_id", "commit_sha"),
+    ForeignKeyConstraint(
+        ("project_id", "repository_id"),
+        ("repository_binding.project_id", "repository_binding.id"),
+        ondelete="CASCADE",
+    ),
+    _one_of("reason", ("connected", "base_moved", "task", "manual")),
+    _one_of("state", ("queued", "building", "ready", "failed")),
+    CheckConstraint("commit_sha ~ '^[0-9a-f]{40}$'", name="commit_sha"),
+    CheckConstraint("tree_sha IS NULL OR tree_sha ~ '^[0-9a-f]{40}$'", name="tree_sha"),
+    CheckConstraint("attempts >= 0 AND fence >= 0", name="counters"),
+)
+Index(
+    "ix_code_graph_tree",
+    code_graph.c.project_id,
+    code_graph.c.repository_id,
+    code_graph.c.tree_sha,
+    code_graph.c.state,
+    postgresql_where=code_graph.c.tree_sha.is_not(None),
+)
+code_graph_request = Table(
+    "code_graph_request",
+    metadata,
+    _text("project_id"),
+    _text("repository_id"),
+    _text("commit_sha"),
+    _text("request_id"),
+    PrimaryKeyConstraint("project_id", "repository_id", "commit_sha", "request_id"),
+    ForeignKeyConstraint(
+        ("project_id", "repository_id", "commit_sha"),
+        ("code_graph.project_id", "code_graph.repository_id", "code_graph.commit_sha"),
+        ondelete="CASCADE",
+    ),
+    ForeignKeyConstraint(
+        ("project_id", "request_id"), ("request.project_id", "request.id"), ondelete="CASCADE"
+    ),
+    Index(None, "project_id", "request_id"),
 )
 _live = text("archived_at IS NULL")
 # Mỗi project một repository còn sống; một repository GitHub không thuộc hai project.
@@ -2713,7 +2798,7 @@ github_token_draft = Table(
     "github_token_draft",
     metadata,
     _text("id", primary_key=True),
-    _text("project_id"),
+    _text("project_id", nullable=True),
     _text("profile_ref"),
     Column("profile_revision", Integer, nullable=True),
     _text("repository_url", nullable=True),
@@ -2737,6 +2822,9 @@ github_token_draft = Table(
     ),
     _int("revision", server_default=text("1")),
     _project_fk(),
+    CheckConstraint(
+        "(project_id IS NULL) = (purpose IN ('bootstrap_save', 'bootstrap_remove'))", name="project_scope"
+    ),
     _one_of("state", ("pending", "checking", "saving", "saved", "failed", "expired", "cancelled")),
     CheckConstraint("revision >= 1", name="revision"),
     CheckConstraint(
@@ -2759,6 +2847,29 @@ Index(
     github_token_draft.c.profile_ref,
     unique=True,
     postgresql_where=text("state IN ('pending','checking','saving')"),
+)
+
+Index(
+    "uq_github_token_draft_bootstrap_open",
+    github_token_draft.c.profile_ref,
+    unique=True,
+    postgresql_where=text("project_id IS NULL AND state IN ('pending','checking','saving')"),
+)
+
+bootstrap_token = Table(
+    "bootstrap_token",
+    metadata,
+    _text("id", primary_key=True, server_default=text("'bootstrap'")),
+    Column("stored", Boolean, nullable=False, server_default=text("false")),
+    _time("stored_at", nullable=True),
+    _time("checked_at", nullable=True),
+    _time("last_used_at", nullable=True),
+    _text("result_code", nullable=True),
+    _json("permissions", nullable=True),
+    _int("revision", server_default=text("1")),
+    CheckConstraint("id = 'bootstrap'", name="fixed_id"),
+    CheckConstraint("revision >= 1", name="revision"),
+    CheckConstraint("permissions IS NULL OR jsonb_typeof(permissions) = 'object'", name="permissions_object"),
 )
 
 # `reason` rỗng: gói đã được đưa lại danh sách, hàng chỉ giữ revision.
@@ -2790,11 +2901,46 @@ safe_setting = Table(
     _time("changed_at", now=True),
     _one_of(
         "key",
-        ("timezone", "language", "dependencies", "knowledge", "previews", "manager_fix", "password_login"),
+        (
+            "timezone",
+            "language",
+            "dependencies",
+            "knowledge",
+            "previews",
+            "manager_fix",
+            "password_login",
+            "code_map_prompt",
+            "code_map_prompt_tokens",
+            "execution",
+            "github",
+            "merge",
+            "bootstrap",
+            "first_run",
+        ),
     ),
     CheckConstraint("revision > 0", name="revision"),
 )
 
+
+settings_applied = Table(
+    "settings_applied",
+    metadata,
+    _text("service", primary_key=True),
+    _big("revision"),
+    _time("applied_at", now=True),
+    _one_of("service", ("api", "worker", "preview")),
+    CheckConstraint("revision >= 0", name="revision"),
+)
+
+
+_ASSIGNMENT_KEYS_PATH = (
+    '\'$[*] ? (@.type() == "object").keyvalue() '
+    '? (@.key != "account_id" && @.key != "model" && @.key != "effort")\''
+)
+_ASSIGNMENT_EFFORT_PATH = (
+    '\'$[*] ? (exists(@.effort) && (@.effort.type() != "string" || '
+    '(@.effort != "low" && @.effort != "medium" && @.effort != "high")))\''
+)
 
 assignment = Table(
     "assignment",
@@ -2811,14 +2957,14 @@ assignment = Table(
     _one_of("level", ("normal", "hard", "")),
     CheckConstraint("length(item) > 0", name="item"),
     CheckConstraint(
-        """jsonb_typeof(choices) = 'array'
+        f"""jsonb_typeof(choices) = 'array'
         AND jsonb_array_length(choices) BETWEEN 1 AND 20
         AND NOT jsonb_path_exists(choices, '$[*] ? (@.type() != "object"
           || !exists(@.account_id) || !exists(@.model)
           || @.account_id.type() != "string" || @.model.type() != "string"
           || @.account_id == "" || @.model == "")')
-        AND NOT jsonb_path_exists(choices, '$[*] ? (@.type() == "object").keyvalue()
-          ? (@.key != "account_id" && @.key != "model")')""",
+        AND NOT jsonb_path_exists(choices, {_ASSIGNMENT_KEYS_PATH})
+        AND NOT jsonb_path_exists(choices, {_ASSIGNMENT_EFFORT_PATH})""",
         name="choices",
     ),
     CheckConstraint("revision > 0", name="revision"),
@@ -2868,7 +3014,21 @@ system_command = Table(
     _text("code", nullable=True),
     _json("output", nullable=True),
     _big("revision"),
-    _one_of("action", ("check", "restart", "stop", "start", "logs", "cleanup_list", "cleanup")),
+    _one_of(
+        "action",
+        (
+            "check",
+            "restart",
+            "stop",
+            "start",
+            "logs",
+            "cleanup_list",
+            "cleanup",
+            "certify",
+            "backup",
+            "backup_check",
+        ),
+    ),
     _one_of("service", ("database", "api", "web", "proxy", "worker", "timer", "preview")),
     _one_of("mode", ("wait", "now")),
     _one_of("state", ("waiting", "running", "done", "failed", "expired")),

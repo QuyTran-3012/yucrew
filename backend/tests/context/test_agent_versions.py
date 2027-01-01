@@ -1,4 +1,9 @@
+import importlib.util
+import io
 import shutil
+import subprocess
+import sys
+import tarfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
@@ -67,18 +72,19 @@ def row(bundle):
     )
 
 
-def test_old_stored_configuration_keeps_selection_and_digests(product, db):
+@pytest.mark.parametrize(
+    "compiler",
+    (
+        "50dad55912b043a98dc164182eeca3e2ad09854c05a5abe0a1d29e88e592be07",
+        "cd181fd22a1176d12cbe0aa8d42184f1579a15c3de3de8d109aed4fe4493a01d",
+    ),
+)
+def test_old_stored_configuration_keeps_selection_and_digests(product, db, compiler):
     from aegisflow.context.skills import select_skills
     from aegisflow.contracts.artifacts import Stack
 
     bundle = av.installed_bundle(*product)
-    bundle = bundle.model_copy(
-        update={
-            "subject": bundle.subject.model_copy(
-                update={"compiler": "50dad55912b043a98dc164182eeca3e2ad09854c05a5abe0a1d29e88e592be07"}
-            )
-        }
-    )
+    bundle = bundle.model_copy(update={"subject": bundle.subject.model_copy(update={"compiler": compiler})})
     before_digest = digest_of(bundle)
     with db.begin():
         av.save(db, bundle, "installed", bundle.version)
@@ -544,6 +550,7 @@ def test_added_skill_is_in_snapshot_and_digest_follows_files(product, tmp_path, 
     assert (loaded.skill_roots["added"] / "new-skill" / "SKILL.md").read_bytes() == files[0].data
     skill = next(value for value in loaded.config.skills if value.id == "new-skill")
     assert skill.available and skill.archive_digest == digest
+    assert not skill.order
     assert stage in skill.stages
     from typing import cast
 
@@ -660,7 +667,7 @@ def test_added_repository_skill_bundle_rejects_changed_bytes(product):
         av.materialize(built.model_copy(update={"files": tampered}))
 
 
-def test_added_skill_cannot_exceed_stage_limit(product):
+def test_added_skill_can_exceed_stage_limit(product):
     import copy
     import hashlib
 
@@ -671,7 +678,7 @@ def test_added_skill_cannot_exceed_stage_limit(product):
     path = root / "config/skills.yaml"
     data = yaml.safe_load(path.read_text())
     original = data["skills"][0]
-    data["skills"] = [copy.deepcopy(original) | {"id": f"existing-{index}"} for index in range(6)]
+    data["skills"] = [copy.deepcopy(original) | {"id": f"existing-{index}"} for index in range(10)]
     path.write_text(yaml.safe_dump(data))
     bundle = av.installed_bundle(root, settings)
     stage = original["stages"][0]
@@ -684,9 +691,10 @@ def test_added_skill_cannot_exceed_stage_limit(product):
         commit="a" * 40,
         archive_digest=hashlib.sha256(_canonical(files)).hexdigest(),
     )
-    with pytest.raises(av.AgentVersionError) as error:
-        av.apply_changes(bundle, av.Changes(added_skills={"new-skill": item}), added={"new-skill": files})
-    assert error.value.code == "skill_limit"
+    result = av.apply_changes(
+        bundle, av.Changes(added_skills={"new-skill": item}), added={"new-skill": files}
+    )
+    assert any(skill.id == "new-skill" for skill in av.materialize(result).config.skills)
 
 
 def test_previous_compiler_still_loads_pinned_skills(product):
@@ -728,3 +736,174 @@ def test_added_skill_refuses_existing_folder_without_config_entry(product):
     )
     with pytest.raises(av.AgentVersionError, match="same_name"):
         av.apply_changes(bundle, av.Changes(added_skills={"new-skill": item}), added={"new-skill": files})
+
+
+def test_code_map_owner_settings_do_not_change_agent_snapshot(product, db):
+    from sqlalchemy import insert
+
+    from aegisflow.effective_settings import effective
+
+    root, settings = product
+    before = av.installed_bundle(root, settings)
+    db.execute(
+        insert(t.safe_setting),
+        [
+            {"key": "code_map_prompt", "value": "on", "revision": 1, "changed_by": "owner"},
+            {"key": "code_map_prompt_tokens", "value": 200, "revision": 1, "changed_by": "owner"},
+        ],
+    )
+    after = av.installed_bundle(root, effective(db, settings))
+    assert after.version == before.version
+    assert digest_of(after) == digest_of(before)
+    assert after.model_dump(mode="json") == before.model_dump(mode="json")
+
+
+def test_disabling_ranked_skill_removes_stage_order(product):
+    root, settings = product
+    path = root / "config/skills.yaml"
+    data = yaml.safe_load(path.read_text())
+    stage = data["skills"][0]["stages"][0]
+    data["skills"][0]["order"] = {stage: 1}
+    path.write_text(yaml.safe_dump(data))
+    bundle = av.installed_bundle(root, settings)
+    changed = av.apply_changes(bundle, av.Changes(skills={stage: ()}))
+    skill = av.materialize(changed).config.skills[0]
+    assert stage not in skill.stages
+    assert stage not in skill.order
+
+
+@pytest.mark.parametrize(
+    "compiler",
+    (
+        "67cc97b2ee2782916bf0e7505216f75b0c2258b29b2d84e79a51f6c07cb8353f",
+        "513eb6a72fb2fa4b813fa785e32861829646911ea8b2a12ca83bd74cf1bd03f8",
+    ),
+)
+def test_compiler_before_legacy_frame_fix_remains_loadable(product, compiler):
+    bundle = av.installed_bundle(*product)
+    pinned = bundle.model_copy(update={"subject": bundle.subject.model_copy(update={"compiler": compiler})})
+    assert av.load(row(pinned)).version == pinned.version
+
+
+@pytest.fixture(scope="module", params=("644a6dff", "47deca8ad50a823d5ae5cd05ac7cef9bd209458d"))
+def revision_product(tmp_path_factory, request):
+    """Lấy đúng nguồn đã phát hành, không checkout hay sửa kho đang làm việc."""
+    root = tmp_path_factory.mktemp("revision-product")
+    archive = subprocess.run(
+        (
+            "git",
+            "archive",
+            request.param,
+            "config",
+            "workflows",
+            "prompts/stages",
+            "skills/builtin",
+            "library",
+            "scripts",
+            "backend/aegisflow/context",
+            "backend/aegisflow/knowledge",
+            "backend/aegisflow/library",
+            "backend/aegisflow/execution/stage_context.py",
+        ),
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        timeout=30,
+    ).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as source:
+        source.extractall(root, filter="data")
+    return root, request.param
+
+
+@pytest.fixture(params=(False, True), ids=("library-off", "library-on"))
+def revision_snapshot(revision_product, request):
+    from aegisflow.library.bundled import bundled
+    from aegisflow.settings import Settings
+
+    root, _ = revision_product
+    settings = Settings(
+        database_url="unused", data_dir=root, skill_roots=f"builtin={root / 'skills/builtin'}"
+    )
+    bundle = av.installed_bundle(root, settings)
+    if request.param:
+        found = bundled(root, settings.model_copy(update={"library": "bundled"}))
+        assert found is not None
+        files, policy = found
+        registry = load_registry(root)
+        config = load_context_config(root, registry, settings.parsed_skill_roots())
+        additions = tuple(
+            ab.BundleFile(path="library/" + name, encoding="utf-8", data=data)
+            for name, data in sorted(files.files.items())
+        )
+        bundle = bundle.model_copy(
+            update={
+                "files": (*bundle.files, *additions),
+                "library_policy": policy,
+                "subject": installed_subject(
+                    config,
+                    settings,
+                    root,
+                    executables=tuple(item.path for item in bundle.files if item.executable),
+                    library_policy=policy,
+                ),
+            }
+        )
+    return bundle
+
+
+def test_revision_644a6dff_snapshot_loads_with_computed_compiler(revision_snapshot, revision_product):
+    # Cả hai chế độ của mốc gốc và của bản ngay trước sửa đều nạp được.
+    expected = {
+        "644a6dff": (
+            "93766422a5a9e21fe60a54c1ed0ffdd2c306aff9acf5319a507e42f89a921a8e",
+            "0c20a0687d517ebc7071986db3c2a4db7f5e8ab16aa03299792cf4f615985200",
+        ),
+        "47deca8ad50a823d5ae5cd05ac7cef9bd209458d": (
+            "89a5f2f770464eb4ef00e5bb33aa655dd7437865b7e8d3136f1624855c653a16",
+            "3a646af4bcc00c637e1083a88c76e6276653897530ac68fb260c6d43d56bafe1",
+        ),
+    }
+    assert (
+        revision_snapshot.subject.compiler
+        == expected[revision_product[1]][bool(revision_snapshot.library_policy)]
+    )
+    assert av.load(row(revision_snapshot)).version == revision_snapshot.version
+
+
+@pytest.mark.parametrize("stage", ("plan", "implement", "reproduce", "review"))
+@pytest.mark.parametrize("design_choice", (None, "auto"))
+def test_revision_644a6dff_prompt_bytes(revision_product, revision_snapshot, stage, design_choice):
+    from aegisflow.context.compiler import compile_prompt
+    from tests.context.test_compiler import full_input
+    from tests.k22.test_c16 import library
+
+    root, _ = revision_product
+    name = "aegisflow.context.revision_compiler"
+    spec = importlib.util.spec_from_file_location(name, root / "backend/aegisflow/context/compiler.py")
+    assert spec is not None and spec.loader is not None
+    original = importlib.util.module_from_spec(spec)
+    sys.modules[name] = original
+    try:
+        spec.loader.exec_module(original)
+        _, manifest, sources, inputs = full_input(stage, design_choice=design_choice)
+        prompt = next(
+            item.data for item in revision_snapshot.files if item.path == f"prompts/stages/{stage}.md"
+        )
+        inputs = inputs.model_copy(
+            update={
+                "stage_prompt": prompt,
+                "library": library(stage)
+                if revision_snapshot.library_policy and stage != "reproduce"
+                else None,
+            }
+        )
+        before = original.compile_prompt(manifest, sources, inputs, window_tokens=100_000)
+        inputs = inputs.model_copy(update={"compiler_revision": revision_snapshot.subject.compiler})
+        after = compile_prompt(manifest, sources, inputs, window_tokens=100_000)
+        assert after.digest == before.digest
+        assert after.text == before.text
+        assert tuple(part.model_dump() for part in after.parts) == tuple(
+            part.model_dump() for part in before.parts
+        )
+    finally:
+        del sys.modules[name]

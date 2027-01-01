@@ -21,7 +21,6 @@ from aegisflow.context.agent_bundle import (
     safe_path,
 )
 from aegisflow.context.config import Condition
-from aegisflow.context.skills import most_skills
 from aegisflow.context.source_tree import is_protected
 from aegisflow.contracts.base import Contract, FrozenMap, GitSha, Id, Revision, Sha256
 from aegisflow.evaluation.subject import installed_subject
@@ -188,6 +187,7 @@ def apply_changes(
             if stage in skill["stages"] and skill["id"] not in enabled:
                 skill["stages"].remove(stage)
                 skill["when"].pop(stage, None)
+                skill.get("order", {}).pop(stage, None)
             elif stage not in skill["stages"] and skill["id"] in enabled:
                 skill["stages"].append(stage)
     for role, order in changes.cli_order.items():
@@ -251,17 +251,6 @@ def apply_changes(
         update={"files": tuple(files[key] for key in sorted(files)), "skill_root_names": roots}
     )
     loaded = materialize(edited, verify_subject=False)
-    if changes.added_skills:
-        projects: set[str | None] = {None}
-        for skill in loaded.config.skills:
-            projects.update(skill.projects or ())
-            projects.update(skill.repository or ())
-        for stage in {stage for item in changes.added_skills.values() for stage in item.stages}:
-            for project in projects:
-                before = most_skills(stage, base.config, project)
-                after = most_skills(stage, loaded.config, project)
-                if after > 6 and after > before:
-                    raise AgentVersionError("skill_limit")
     if (
         loaded.config.profiles != base.config.profiles
         or loaded.config.scripts != base.config.scripts

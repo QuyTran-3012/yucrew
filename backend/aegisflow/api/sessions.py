@@ -139,31 +139,33 @@ class SessionStore:
 
     def _create(
         self, conn: Connection, owner: Row, presented: str | None, *, passwordless: bool
-    ) -> tuple[str, Actor]:
+    ) -> tuple[str, Actor, datetime]:
         now = self.clock()
         if presented:
             revoke(conn, now, presented)
         token = secrets.token_urlsafe(32)
+        expires_at = now + self.max_age
         conn.execute(
             insert(session).values(
                 token_sha256=_sha256(token),
                 actor_id=owner.actor_id,
                 created_at=now,
                 last_seen_at=now,
-                expires_at=now + self.max_age,
+                expires_at=expires_at,
                 passwordless=passwordless,
             )
         )
-        return token, Actor(id=owner.actor_id, kind="owner")
+        return token, Actor(id=owner.actor_id, kind="owner"), expires_at
 
     def login(self, password: str, presented: str | None) -> tuple[str, Actor] | timedelta | Literal["wrong"]:
         with self.engine.begin() as conn:
             owner = self.verify_password(conn, password)
             if isinstance(owner, (str, timedelta)):
                 return owner
-            return self._create(conn, owner, presented, passwordless=False)
+            token, actor, _expires_at = self._create(conn, owner, presented, passwordless=False)
+            return token, actor
 
-    def local_login(self, presented: str | None) -> tuple[str, Actor] | None:
+    def local_login(self, presented: str | None) -> tuple[str, Actor, datetime] | None:
         from aegisflow.api.commands import lock_key
 
         with self.engine.begin() as conn:
@@ -182,6 +184,25 @@ class SessionStore:
             )
             if password_required(conn):
                 return None
+            if presented:
+                now = self.clock()
+                live = conn.execute(
+                    select(session.c.expires_at)
+                    .select_from(session.join(actor, actor.c.id == session.c.actor_id))
+                    .where(
+                        *self._live(presented, now),
+                        session.c.passwordless.is_(True),
+                        session.c.actor_id == owner.actor_id,
+                    )
+                    .with_for_update(of=session)
+                ).first()
+                if live is not None:
+                    conn.execute(
+                        update(session)
+                        .where(session.c.token_sha256 == _sha256(presented))
+                        .values(last_seen_at=now)
+                    )
+                    return presented, Actor(id=owner.actor_id, kind="owner"), live.expires_at
             return self._create(conn, owner, presented, passwordless=True)
 
     def logout(self, token: str) -> None:

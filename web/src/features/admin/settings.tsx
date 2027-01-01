@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { Select, SelectField } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { CodeGraphSettings } from "./code-graph-settings";
+import { RunModes } from "./run-modes";
 import { DailyLimits } from "@/features/usage/daily-limits";
 import { isApiError } from "@/lib/api/errors";
 import { rememberDefaultLocale, useLocale } from "@/lib/i18n/provider";
@@ -16,7 +18,7 @@ import type { ManagerFixSetting, SettingKey, SettingsView } from "@/lib/studio-c
 import { useStudio } from "@/lib/studio-provider";
 
 type Detail = NonNullable<SettingsView["settingDetails"]>[string];
-type Change = { key: SettingKey; shown: Detail["value"]; next: string | ManagerFixSetting | null };
+type Change = { key: SettingKey; shown: Detail["value"]; next: string | number | ManagerFixSetting | null };
 
 const editable: SettingKey[] = [
   "language",
@@ -25,6 +27,8 @@ const editable: SettingKey[] = [
   "dependencies",
   "previews",
   "manager_fix",
+  "code_map_prompt",
+  "code_map_prompt_tokens",
 ];
 const languages: Record<string, string> = { vi: "Tiếng Việt", en: "English" };
 const sameValue = (a: Detail["value"], b: Detail["value"]) =>
@@ -46,7 +50,9 @@ export function Settings() {
   const [error, setError] = useState<"owner" | "error" | null>(null);
   const [notice, setNotice] = useState<{ text: string; bad?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<"general" | "reset" | "manager" | "password" | null>(null);
+  const [dialog, setDialog] = useState<"general" | "reset" | "manager" | "password" | "code-map" | null>(
+    null,
+  );
   const [passwordSetting, setPasswordSetting] = useState<Awaited<
     ReturnType<NonNullable<typeof client>["passwordLogin"]>
   > | null>(null);
@@ -55,6 +61,7 @@ export function Settings() {
   const [passwordError, setPasswordError] = useState<"wrong" | "throttled" | "error" | null>(null);
   const [language, setLanguage] = useState("");
   const [timezone, setTimezone] = useState("");
+  const [mapTokens, setMapTokens] = useState(1500);
   const [perTask, setPerTask] = useState(3);
   const [perRequest, setPerRequest] = useState(10);
 
@@ -124,7 +131,13 @@ export function Settings() {
     if (!client || busy || !changes.length) return;
     setBusy(true);
     setNotice(null);
-    let text = vi ? "Đã lưu, có hiệu lực ngay." : "Saved, in effect now.";
+    let text = changes.some(({ key }) => key === "code_map_prompt" || key === "code_map_prompt_tokens")
+      ? vi
+        ? "Đã lưu, áp dụng từ stage tiếp theo."
+        : "Saved, applies from the next stage."
+      : vi
+        ? "Đã lưu, có hiệu lực ngay."
+        : "Saved, in effect now.";
     let bad = false;
     try {
       for (const { key, shown, next } of changes) {
@@ -168,7 +181,7 @@ export function Settings() {
   }
 
   const detail = (key: string): Detail | undefined => data?.settingDetails?.[key];
-  const change = (key: SettingKey, next: string | ManagerFixSetting | null): Change => ({
+  const change = (key: SettingKey, next: string | number | ManagerFixSetting | null): Change => ({
     key,
     shown: detail(key)?.value ?? null,
     next,
@@ -180,6 +193,8 @@ export function Settings() {
     dependencies: vi ? "Cho cài thư viện" : "Install packages",
     previews: vi ? "Bản xem trước" : "Previews",
     manager_fix: vi ? "Manager tự xử lý lỗi" : "The Manager fixes errors on its own",
+    code_map_prompt: vi ? "Đưa bản đồ vào prompt" : "Add code graph to prompts",
+    code_map_prompt_tokens: vi ? "Giới hạn token của bản đồ" : "Code graph token limit",
   };
   const hints: Record<string, string> = {
     knowledge: vi
@@ -199,12 +214,9 @@ export function Settings() {
     ),
     not_configured: vi ? "Máy này chưa cài phần bản xem trước." : "Previews are not set up on this machine.",
   };
-  const on = (value: boolean) => (value ? (vi ? "Bật" : "On") : vi ? "Tắt" : "Off");
   const present = (value: boolean) => (
     <Badge>{value ? (vi ? "Đã có" : "Present") : vi ? "Chưa có" : "Missing"}</Badge>
   );
-  const mode = (value: string) =>
-    value === "simulated" ? (vi ? "Mô phỏng" : "Simulated") : vi ? "Thật" : "Real";
   const manager = detail("manager_fix")?.value;
   const fix = manager && typeof manager === "object" ? manager : null;
   const owned = editable.filter((key) => detail(key)?.source === "owner");
@@ -235,6 +247,12 @@ export function Settings() {
           )
         }
       />
+      <Link className="mr-4 text-link underline" href="/first-run">
+        {vi ? "Mở hướng dẫn lần đầu" : "Open first run guide"}
+      </Link>
+      <Link className="text-link underline" href="/diagnostics">
+        {vi ? "Báo lỗi" : "Report an error"}
+      </Link>
       <p role="status" className={notice && !notice.bad ? "text-sm" : "sr-only"}>
         {notice && !notice.bad ? notice.text : ""}
       </p>
@@ -243,6 +261,7 @@ export function Settings() {
           {notice.text}
         </p>
       )}
+      <RunModes />
       {error === "owner" ? (
         <p role="alert">
           {vi ? "Chỉ chủ sở hữu có thể xem trang này." : "Only the owner can see this page."}
@@ -293,6 +312,19 @@ export function Settings() {
               {data.timezone}
             </Row>
           </Group>
+          <CodeGraphSettings
+            data={data}
+            busy={busy}
+            onToggle={() =>
+              void apply([
+                change("code_map_prompt", detail("code_map_prompt")?.value === "on" ? "off" : "on"),
+              ])
+            }
+            onEdit={() => {
+              setMapTokens(Number(detail("code_map_prompt_tokens")?.value ?? 1500));
+              setDialog("code-map");
+            }}
+          />
           <Group title={vi ? "Đăng nhập" : "Sign in"}>
             <Row name={vi ? "Đăng nhập bằng mật khẩu" : "Sign in with a password"}>
               {passwordLoadError ? (
@@ -394,27 +426,6 @@ export function Settings() {
               <Link className="text-link underline" href="/workspace/assignments">
                 {vi ? "Sang Phân công" : "Go to Assignments"}
               </Link>
-            </Row>
-          </Group>
-          <Group
-            title={vi ? "Cần cẩn thận" : "Handle with care"}
-            description={
-              vi
-                ? "Chỉ xem ở đây. Muốn đổi thì sửa file cấu hình rồi khởi động lại."
-                : "View only. To change these, edit the configuration file and restart."
-            }
-          >
-            <Row name={vi ? "Tự gộp sau khi duyệt" : "Merge after approval"}>
-              <Badge>{on(data.merge)}</Badge>
-            </Row>
-            <Row name={vi ? "Tạo repo mới" : "Create repositories"}>
-              <Badge>{on(data.bootstrap)}</Badge>
-            </Row>
-            <Row name="GitHub">
-              <Badge>{mode(data.github)}</Badge>
-            </Row>
-            <Row name={vi ? "Chạy agent" : "Agent runs"}>
-              <Badge>{mode(data.execution)}</Badge>
             </Row>
           </Group>
           <Group
@@ -585,6 +596,42 @@ export function Settings() {
               </label>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="outline" onClick={() => setDialog(null)}>
+                  {vi ? "Hủy" : "Cancel"}
+                </Button>
+                <Button type="submit" disabled={!writable || busy}>
+                  {vi ? "Lưu" : "Save"}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        )}
+        {dialog === "code-map" && (
+          <DialogContent>
+            <DialogTitle>{names.code_map_prompt_tokens}</DialogTitle>
+            <DialogDescription>
+              {vi ? "Áp dụng từ stage tiếp theo." : "Applies from the next stage."}
+            </DialogDescription>
+            <form
+              className="mt-4 grid gap-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (Number.isInteger(mapTokens) && mapTokens >= 1 && mapTokens <= 1500)
+                  void apply([change("code_map_prompt_tokens", mapTokens)]);
+              }}
+            >
+              <label>
+                {names.code_map_prompt_tokens}
+                <Input
+                  type="number"
+                  min="1"
+                  max="1500"
+                  required
+                  value={Number.isNaN(mapTokens) ? "" : mapTokens}
+                  onChange={(event) => setMapTokens(event.currentTarget.valueAsNumber)}
+                />
+              </label>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" disabled={busy} onClick={closeDialog}>
                   {vi ? "Hủy" : "Cancel"}
                 </Button>
                 <Button type="submit" disabled={!writable || busy}>

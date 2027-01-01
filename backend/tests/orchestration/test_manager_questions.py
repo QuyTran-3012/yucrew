@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import insert, select, update
 
 from aegisflow.db import tables as t
+from tests.orchestration.conftest import plan_design_bundle
 
 pytest_plugins = ("tests.orchestration.test_manager_cycle", "tests.orchestration.test_manager_action")
 
@@ -27,6 +28,7 @@ def approved_cycle_case(engine, cycle_case, owner):
                 target_revision=1,
                 revision=1,
                 digest=plan.digest,
+                design_bundle=plan_design_bundle(conn, case.p, case.r),
                 blockers=[],
             )
         )
@@ -40,6 +42,7 @@ def approved_cycle_case(engine, cycle_case, owner):
                 target_id=case.r,
                 revision=1,
                 digest=plan.digest,
+                design_bundle=plan_design_bundle(conn, case.p, case.r),
                 decision="approved",
                 actor_id=owner,
                 active=True,
@@ -188,6 +191,7 @@ def test_answer_routes_and_grants_only_task_tries(engine, db, owner_question, ch
                 target_revision=1,
                 revision=1,
                 digest=plan.digest,
+                design_bundle=plan_design_bundle(conn, item.case.p, item.case.r),
                 blockers=[],
             )
         )
@@ -201,6 +205,7 @@ def test_answer_routes_and_grants_only_task_tries(engine, db, owner_question, ch
                 target_id=item.case.r,
                 revision=1,
                 digest=plan.digest,
+                design_bundle=plan_design_bundle(conn, item.case.p, item.case.r),
                 decision="approved",
                 actor_id=ctx.actor.id,
             )

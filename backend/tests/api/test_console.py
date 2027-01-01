@@ -604,3 +604,23 @@ def test_snapshot_lists_the_newest_artifact_and_merge_check_last(
     order = [item["data"]["id"] for item in snapshot["artifacts"] if item["data"]["id"] in (old, new)]
     assert order == [old, new]
     assert [check["passed"] for check in snapshot["prChecks"]] == [True]
+
+
+@pytest.mark.parametrize("has_code", [True, False, None])
+def test_snapshot_reports_repository_code_status(
+    client, signed_in, member_project, bind_repository, monkeypatch, has_code
+):
+    project = member_project("Code status")
+    bind_repository(project, remote_sha="a" * 40)
+    seen = []
+
+    def known(clone, commit, data_dir):
+        seen.append((clone, commit, data_dir))
+        return has_code
+
+    monkeypatch.setattr("aegisflow.api.console.known_has_code", known)
+    response = client.get(f"/api/v1/projects/{project}/snapshot")
+    assert response.status_code == 200
+    assert response.json()["repositoryHasCode"] is has_code
+    assert len(seen) == 1
+    assert seen[0][1] == "a" * 40

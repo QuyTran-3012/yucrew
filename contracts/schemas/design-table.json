@@ -1,0 +1,96 @@
+{
+  "$defs": {
+    "DesignField": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "key": {
+          "title": "Key",
+          "type": "boolean"
+        },
+        "name": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "type": {
+          "$ref": "#/$defs/DesignText"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "type",
+        "key"
+      ],
+      "title": "DesignField",
+      "type": "object"
+    },
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignRelation": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "$ref": "#/$defs/DesignText"
+        },
+        "id": {
+          "$ref": "#/$defs/DesignId"
+        },
+        "table": {
+          "$ref": "#/$defs/DesignId"
+        }
+      },
+      "required": [
+        "id",
+        "table",
+        "description"
+      ],
+      "title": "DesignRelation",
+      "type": "object"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "fields": {
+      "items": {
+        "$ref": "#/$defs/DesignField"
+      },
+      "maxItems": 40,
+      "title": "Fields",
+      "type": "array"
+    },
+    "id": {
+      "$ref": "#/$defs/DesignId"
+    },
+    "name": {
+      "$ref": "#/$defs/DesignText"
+    },
+    "relations": {
+      "items": {
+        "$ref": "#/$defs/DesignRelation"
+      },
+      "maxItems": 40,
+      "title": "Relations",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "fields",
+    "relations"
+  ],
+  "title": "DesignTable",
+  "type": "object"
+}

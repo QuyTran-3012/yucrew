@@ -25,6 +25,8 @@ import { rowName } from "./row-name";
 const roleOrder = ["analyst", "planner", "developer", "designer", "tester", "reviewer"];
 const place = (role: string) => (roleOrder.includes(role) ? roleOrder.indexOf(role) : roleOrder.length);
 const keyOf = (row: AssignmentRow) => `${row.scope}:${row.item}:${row.level}`;
+const effortName = (effort: "low" | "medium" | "high", m: typeof en) =>
+  effort === "low" ? m.effortLow : effort === "medium" ? m.effortMedium : m.effortHigh;
 
 export function Assignments() {
   const { client, status, lastSyncedAt, refresh, snapshot } = useStudio();
@@ -74,7 +76,7 @@ export function Assignments() {
           {error === "owner" ? m.owner : m.problem}{" "}
           {error === "roles" && (
             <Link className="text-link underline" href="/workspace/agents">
-              Agent Registry
+              {locale === "vi" ? "Kho agent." : "Agent Registry."}
             </Link>
           )}
         </p>
@@ -170,7 +172,10 @@ function Page({ data, onReload }: { data: AssignmentsView; onReload(): Promise<v
                 className={`min-w-0 rounded-md border border-border px-2 py-1 ${choice.code ? "text-muted-foreground" : ""}`}
               >
                 <span className="break-words">{choice.accountLabel ?? m.removed}</span>{" "}
-                <code className="break-all">{choice.model}</code>
+                <code className="break-all">
+                  {choice.model}
+                  {choice.effort && ` · ${effortName(choice.effort, m)}`}
+                </code>
               </span>
             </li>
           ))}
@@ -186,6 +191,7 @@ function Page({ data, onReload }: { data: AssignmentsView; onReload(): Promise<v
           <>
             <strong className="break-words">{row.now.account.label}</strong>{" "}
             <code className="break-all">{row.now.model}</code>
+            {row.now.effort && <span> · {effortName(row.now.effort, m)}</span>}
           </>
         ) : (
           <>

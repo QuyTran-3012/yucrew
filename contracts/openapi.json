@@ -2654,6 +2654,22 @@
             ],
             "title": "Code"
           },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -2664,6 +2680,7 @@
           "accountLabel",
           "cli",
           "model",
+          "effort",
           "code"
         ],
         "title": "AssignmentChoice",
@@ -2675,6 +2692,22 @@
           "accountId": {
             "title": "Accountid",
             "type": "string"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
           },
           "model": {
             "title": "Model",
@@ -2715,6 +2748,22 @@
               }
             ],
             "title": "Cli"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
           },
           "model": {
             "anyOf": [
@@ -2782,6 +2831,7 @@
         "required": [
           "cli",
           "model",
+          "effort",
           "account",
           "reason",
           "nextTryAt",
@@ -3081,6 +3131,22 @@
               }
             ],
             "title": "Cli"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
           },
           "error_kind": {
             "anyOf": [
@@ -4800,6 +4866,26 @@
         "title": "CodeBody",
         "type": "object"
       },
+      "CodeMapBody": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "enabled"
+        ],
+        "title": "CodeMapBody",
+        "type": "object"
+      },
       "CommandPermission": {
         "additionalProperties": false,
         "properties": {
@@ -5073,6 +5159,22 @@
             "title": "Deps Any",
             "type": "array"
           },
+          "facts_any": {
+            "default": [],
+            "items": {
+              "enum": [
+                "design_full",
+                "design_large",
+                "data_change",
+                "api_change",
+                "ui_change",
+                "no_design_system"
+              ],
+              "type": "string"
+            },
+            "title": "Facts Any",
+            "type": "array"
+          },
           "request_any": {
             "default": [],
             "items": {
@@ -5306,6 +5408,17 @@
             "title": "Projectname",
             "type": "string"
           },
+          "repositoryHasCode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repositoryhascode"
+          },
           "requests": {
             "items": {
               "$ref": "#/components/schemas/RequestView"
@@ -5340,6 +5453,7 @@
         "required": [
           "projectId",
           "projectName",
+          "repositoryHasCode",
           "streamSeq",
           "requests",
           "tasks",
@@ -5388,6 +5502,17 @@
               }
             ],
             "title": "Cli"
+          },
+          "codeMapReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codemapreason"
           },
           "commands": {
             "anyOf": [
@@ -5656,6 +5781,21 @@
           "changes"
         ],
         "title": "CreateBody",
+        "type": "object"
+      },
+      "CreateProjectBody": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "pattern": "^[^\\x00]*[^\\s\\x00][^\\x00]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CreateProjectBody",
         "type": "object"
       },
       "Created": {
@@ -5935,10 +6075,54 @@
             "title": "Gaterunid",
             "type": "string"
           },
+          "outsideStackChoice": {
+            "anyOf": [
+              {
+                "enum": [
+                  "continue",
+                  "change",
+                  "wait"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outsidestackchoice"
+          },
+          "revise": {
+            "anyOf": [
+              {
+                "enum": [
+                  "design",
+                  "plan"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revise"
+          },
           "revision": {
             "minimum": 1.0,
             "title": "Revision",
             "type": "integer"
+          },
+          "stackReplacement": {
+            "anyOf": [
+              {
+                "maxLength": 600,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stackreplacement"
           }
         },
         "required": [
@@ -6199,6 +6383,131 @@
         "title": "Dependency",
         "type": "object"
       },
+      "DesignChoice": {
+        "enum": [
+          "auto",
+          "always",
+          "skip"
+        ],
+        "type": "string"
+      },
+      "DesignId": {
+        "maxLength": 100,
+        "minLength": 1,
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+        "type": "string"
+      },
+      "DesignReviewStateView": {
+        "additionalProperties": false,
+        "properties": {
+          "findings": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "leftAfterRepair": {
+            "title": "Leftafterrepair",
+            "type": "boolean"
+          },
+          "sameCli": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Samecli"
+          },
+          "state": {
+            "enum": [
+              "not_needed",
+              "pending",
+              "reviewed",
+              "unreviewed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "sameCli",
+          "findings",
+          "leftAfterRepair"
+        ],
+        "title": "DesignReviewStateView",
+        "type": "object"
+      },
+      "DesignScope": {
+        "enum": [
+          "none",
+          "delta",
+          "full"
+        ],
+        "type": "string"
+      },
+      "DesignStack": {
+        "additionalProperties": false,
+        "properties": {
+          "change_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesignText"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/DesignId"
+          },
+          "in_library": {
+            "title": "In Library",
+            "type": "boolean"
+          },
+          "library_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesignId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "$ref": "#/components/schemas/DesignText"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/DesignText"
+          },
+          "version": {
+            "$ref": "#/components/schemas/DesignText"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "version",
+          "library_id",
+          "in_library",
+          "reason"
+        ],
+        "title": "DesignStack",
+        "type": "object"
+      },
+      "DesignText": {
+        "maxLength": 600,
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      },
       "DesignThreadView": {
         "additionalProperties": false,
         "properties": {
@@ -6294,6 +6603,26 @@
           "place"
         ],
         "title": "DesignThreadView",
+        "type": "object"
+      },
+      "DiagnosticsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "createdAt"
+        ],
+        "title": "DiagnosticsResponse",
         "type": "object"
       },
       "Diagram": {
@@ -6836,6 +7165,190 @@
         "title": "FindingView",
         "type": "object"
       },
+      "FirstRunBody": {
+        "additionalProperties": false,
+        "properties": {
+          "closed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "trial",
+                  "real"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "recoveryConfirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recoveryconfirmed"
+          },
+          "revision": {
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "skippedSteps": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 6.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skippedsteps"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "FirstRunBody",
+        "type": "object"
+      },
+      "FirstRunStep": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "recovery_file",
+              "machine",
+              "run_mode",
+              "coding_cli",
+              "repository",
+              "first_request"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "current",
+              "waiting",
+              "skipped"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "reason"
+        ],
+        "title": "FirstRunStep",
+        "type": "object"
+      },
+      "FirstRunView": {
+        "additionalProperties": false,
+        "properties": {
+          "closed": {
+            "title": "Closed",
+            "type": "boolean"
+          },
+          "dailyTokenLimit": {
+            "title": "Dailytokenlimit",
+            "type": "integer"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "trial",
+                  "real"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "recoveryConfirmed": {
+            "title": "Recoveryconfirmed",
+            "type": "boolean"
+          },
+          "recoveryReminder": {
+            "title": "Recoveryreminder",
+            "type": "boolean"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "skippedSteps": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Skippedsteps",
+            "type": "array"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/FirstRunStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "recoveryConfirmed",
+          "recoveryReminder",
+          "skippedSteps",
+          "closed",
+          "dailyTokenLimit",
+          "revision",
+          "etag",
+          "steps"
+        ],
+        "title": "FirstRunView",
+        "type": "object"
+      },
       "FixAccount": {
         "additionalProperties": false,
         "properties": {
@@ -7329,6 +7842,11 @@
             "title": "Blockers",
             "type": "array"
           },
+          "canImportLibrary": {
+            "default": false,
+            "title": "Canimportlibrary",
+            "type": "boolean"
+          },
           "closedAt": {
             "anyOf": [
               {
@@ -7431,6 +7949,14 @@
             "format": "date-time",
             "title": "Openedat",
             "type": "string"
+          },
+          "outsideStacks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DesignStack"
+            },
+            "title": "Outsidestacks",
+            "type": "array"
           },
           "projectId": {
             "title": "Projectid",
@@ -8210,6 +8736,178 @@
           "lines"
         ],
         "title": "Hunk",
+        "type": "object"
+      },
+      "ImpactCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "broken": {
+            "default": 0,
+            "title": "Broken",
+            "type": "integer"
+          },
+          "checked": {
+            "default": 0,
+            "title": "Checked",
+            "type": "integer"
+          },
+          "fixed": {
+            "default": 0,
+            "title": "Fixed",
+            "type": "integer"
+          },
+          "not_checked": {
+            "default": 0,
+            "title": "Not Checked",
+            "type": "integer"
+          },
+          "unknown": {
+            "default": 0,
+            "title": "Unknown",
+            "type": "integer"
+          }
+        },
+        "title": "ImpactCounts",
+        "type": "object"
+      },
+      "ImpactPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ask_owner",
+                  "repair"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "fixed",
+              "checked",
+              "broken",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "line",
+          "name",
+          "state",
+          "reason"
+        ],
+        "title": "ImpactPlace",
+        "type": "object"
+      },
+      "ImpactResult": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "const": "impact_unresolved",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ImpactCounts"
+          },
+          "mode": {
+            "enum": [
+              "map",
+              "without_map"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "new_cycles": {
+            "default": [],
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "New Cycles",
+            "type": "array"
+          },
+          "places": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ImpactPlace"
+            },
+            "maxItems": 100,
+            "title": "Places",
+            "type": "array"
+          },
+          "reasons": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "broken",
+              "not_checked"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tests": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Tests",
+            "type": "array"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "state",
+          "mode",
+          "counts"
+        ],
+        "title": "ImpactResult",
         "type": "object"
       },
       "ImportBody": {
@@ -10589,6 +11287,10 @@
             ],
             "title": "Description"
           },
+          "designChoice": {
+            "$ref": "#/components/schemas/DesignChoice",
+            "default": "auto"
+          },
           "draft": {
             "default": false,
             "title": "Draft",
@@ -11099,7 +11801,8 @@
             "enum": [
               "npm",
               "pypi",
-              "cargo"
+              "cargo",
+              "stack"
             ],
             "title": "Ecosystem",
             "type": "string"
@@ -11280,13 +11983,14 @@
             "enum": [
               "npm",
               "pypi",
-              "cargo"
+              "cargo",
+              "stack"
             ],
             "title": "Ecosystem",
             "type": "string"
           },
           "name": {
-            "maxLength": 200,
+            "maxLength": 1201,
             "minLength": 1,
             "title": "Name",
             "type": "string"
@@ -11712,6 +12416,18 @@
             "title": "Config Digest",
             "type": "string"
           },
+          "design_digest": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Digest"
+          },
           "digest": {
             "pattern": "^[0-9a-f]{64}$",
             "title": "Digest",
@@ -11771,6 +12487,14 @@
             },
             "minItems": 1,
             "title": "Tasks",
+            "type": "array"
+          },
+          "uncovered": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Uncovered"
+            },
+            "title": "Uncovered",
             "type": "array"
           },
           "version": {
@@ -11863,6 +12587,14 @@
               "type": "string"
             },
             "title": "Depends On",
+            "type": "array"
+          },
+          "design_refs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DesignId"
+            },
+            "title": "Design Refs",
             "type": "array"
           },
           "file_templates": {
@@ -12223,6 +12955,24 @@
       "Portfolio": {
         "additionalProperties": false,
         "properties": {
+          "agentVersionState": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "snapshot_incompatible",
+                  "snapshot_missing",
+                  "snapshot_corrupt",
+                  "snapshot_invalid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentversionstate"
+          },
           "digest": {
             "$ref": "#/components/schemas/Digest"
           },
@@ -12238,6 +12988,7 @@
           }
         },
         "required": [
+          "agentVersionState",
           "projects",
           "waitingForOwner",
           "digest"
@@ -12417,9 +13168,100 @@
       "ProfileBody": {
         "additionalProperties": false,
         "properties": {
+          "defaultBranch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Defaultbranch"
+          },
           "profileRef": {
-            "title": "Profileref",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profileref"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "ProfileBody",
+        "type": "object"
+      },
+      "ProfileCaseView": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
             "type": "string"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "result": {
+            "title": "Result",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "result",
+          "reasonCode"
+        ],
+        "title": "ProfileCaseView",
+        "type": "object"
+      },
+      "ProfileDisableBody": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "ProfileDisableBody",
+        "type": "object"
+      },
+      "ProfileEnableBody": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptExceptions": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Acceptexceptions",
+            "type": "array"
+          },
+          "acceptTerms": {
+            "title": "Acceptterms",
+            "type": "boolean"
           },
           "revision": {
             "minimum": 1.0,
@@ -12429,9 +13271,76 @@
         },
         "required": [
           "revision",
-          "profileRef"
+          "acceptTerms"
         ],
-        "title": "ProfileBody",
+        "title": "ProfileEnableBody",
+        "type": "object"
+      },
+      "ProfileExceptionView": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text"
+        ],
+        "title": "ProfileExceptionView",
+        "type": "object"
+      },
+      "ProfileReportView": {
+        "additionalProperties": false,
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileCaseView"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "exceptions": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileExceptionView"
+            },
+            "title": "Exceptions",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "time": {
+            "format": "date-time",
+            "title": "Time",
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "time",
+          "cases",
+          "exceptions"
+        ],
+        "title": "ProfileReportView",
         "type": "object"
       },
       "ProfileView": {
@@ -12499,6 +13408,10 @@
             ],
             "title": "Enabledat"
           },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -12525,6 +13438,28 @@
             "title": "Os",
             "type": "string"
           },
+          "recheckNeeded": {
+            "title": "Recheckneeded",
+            "type": "boolean"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProfileReportView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "runningStages": {
+            "title": "Runningstages",
+            "type": "integer"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -12541,7 +13476,12 @@
           "installedVersion",
           "certifiedAt",
           "enabledAt",
-          "checkedAt"
+          "checkedAt",
+          "revision",
+          "etag",
+          "recheckNeeded",
+          "runningStages",
+          "report"
         ],
         "title": "ProfileView",
         "type": "object"
@@ -12994,6 +13934,12 @@
         "title": "Reason",
         "type": "object"
       },
+      "RecordCurrentState": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "RecordCurrentState",
+        "type": "object"
+      },
       "RecordedDraft": {
         "additionalProperties": false,
         "properties": {
@@ -13030,6 +13976,21 @@
           "value"
         ],
         "title": "RecordedSignin",
+        "type": "object"
+      },
+      "RecreateLibraryBody": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "RecreateLibraryBody",
         "type": "object"
       },
       "RegistryLimitsView": {
@@ -13320,6 +14281,24 @@
             "title": "Active",
             "type": "boolean"
           },
+          "agentVersionState": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "snapshot_incompatible",
+                  "snapshot_missing",
+                  "snapshot_corrupt",
+                  "snapshot_invalid"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentversionstate"
+          },
           "baseChanged": {
             "title": "Basechanged",
             "type": "boolean"
@@ -13352,6 +14331,7 @@
           }
         },
         "required": [
+          "agentVersionState",
           "version",
           "installedVersion",
           "active",
@@ -13360,6 +14340,35 @@
           "stages"
         ],
         "title": "RegistryView",
+        "type": "object"
+      },
+      "RelatedTestSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "executed": {
+            "title": "Executed",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "executed",
+          "passed",
+          "failed",
+          "skipped"
+        ],
+        "title": "RelatedTestSummary",
         "type": "object"
       },
       "Release": {
@@ -13722,6 +14731,21 @@
         "title": "ReleaseView",
         "type": "object"
       },
+      "RemoveBody": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "RemoveBody",
+        "type": "object"
+      },
       "RepoPath": {
         "type": "string"
       },
@@ -13841,6 +14865,37 @@
       "RequestFlags": {
         "additionalProperties": false,
         "properties": {
+          "design": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesignScope"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "design_choice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DesignChoice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "design_large": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Design Large"
+          },
           "has_approved_baseline": {
             "title": "Has Approved Baseline",
             "type": "boolean"
@@ -13943,6 +14998,11 @@
             ],
             "title": "Blockedreason"
           },
+          "canImportLibrary": {
+            "default": false,
+            "title": "Canimportlibrary",
+            "type": "boolean"
+          },
           "carryovers": {
             "items": {
               "$ref": "#/components/schemas/VersionedView"
@@ -13995,6 +15055,9 @@
             ],
             "title": "Designfeedback"
           },
+          "designReview": {
+            "$ref": "#/components/schemas/DesignReviewStateView"
+          },
           "designs": {
             "items": {
               "additionalProperties": true,
@@ -14036,6 +15099,18 @@
               }
             ],
             "title": "Merge"
+          },
+          "outsideStackChoice": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outsidestackchoice"
           },
           "plans": {
             "items": {
@@ -14111,6 +15186,7 @@
           "steps",
           "plans",
           "designFeedback",
+          "designReview",
           "designs",
           "carryovers",
           "headSha",
@@ -14834,6 +15910,17 @@
         "title": "SaveBody",
         "type": "object"
       },
+      "ScaffoldBody": {
+        "additionalProperties": false,
+        "properties": {
+          "designChoice": {
+            "$ref": "#/components/schemas/DesignChoice",
+            "default": "skip"
+          }
+        },
+        "title": "ScaffoldBody",
+        "type": "object"
+      },
       "Scope": {
         "enum": [
           "task",
@@ -14984,13 +16071,14 @@
             "enum": [
               "npm",
               "pypi",
-              "cargo"
+              "cargo",
+              "stack"
             ],
             "title": "Ecosystem",
             "type": "string"
           },
           "name": {
-            "maxLength": 200,
+            "maxLength": 1201,
             "minLength": 1,
             "title": "Name",
             "type": "string"
@@ -15017,9 +16105,63 @@
         "title": "SetAsideBody",
         "type": "object"
       },
+      "SettingApplied": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "service": {
+            "enum": [
+              "api",
+              "worker",
+              "preview"
+            ],
+            "title": "Service",
+            "type": "string"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When"
+          }
+        },
+        "required": [
+          "service",
+          "revision",
+          "when",
+          "current"
+        ],
+        "title": "SettingApplied",
+        "type": "object"
+      },
       "SettingBody": {
         "additionalProperties": false,
         "properties": {
+          "realExecutionConfirmed": {
+            "default": false,
+            "title": "Realexecutionconfirmed",
+            "type": "boolean"
+          },
           "revision": {
             "minimum": 0.0,
             "title": "Revision",
@@ -15036,9 +16178,72 @@
         "title": "SettingBody",
         "type": "object"
       },
+      "SettingChange": {
+        "additionalProperties": false,
+        "properties": {
+          "fromValue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fromvalue"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "toValue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tovalue"
+          },
+          "when": {
+            "format": "date-time",
+            "title": "When",
+            "type": "string"
+          },
+          "who": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Who"
+          }
+        },
+        "required": [
+          "who",
+          "when",
+          "fromValue",
+          "toValue",
+          "revision"
+        ],
+        "title": "SettingChange",
+        "type": "object"
+      },
       "SettingDetail": {
         "additionalProperties": false,
         "properties": {
+          "applied": {
+            "items": {
+              "$ref": "#/components/schemas/SettingApplied"
+            },
+            "title": "Applied",
+            "type": "array"
+          },
           "changeAt": {
             "anyOf": [
               {
@@ -15053,6 +16258,13 @@
           "changeable": {
             "title": "Changeable",
             "type": "boolean"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChange"
+            },
+            "title": "Changes",
+            "type": "array"
           },
           "default": {
             "anyOf": [
@@ -15084,6 +16296,13 @@
               }
             ],
             "title": "Reason"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/SettingRequirement"
+            },
+            "title": "Requirements",
+            "type": "array"
           },
           "source": {
             "enum": [
@@ -15125,9 +16344,35 @@
         "title": "SettingDetail",
         "type": "object"
       },
+      "SettingRequirement": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "met": {
+            "title": "Met",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "met"
+        ],
+        "title": "SettingRequirement",
+        "type": "object"
+      },
       "SettingView": {
         "additionalProperties": false,
         "properties": {
+          "applied": {
+            "items": {
+              "$ref": "#/components/schemas/SettingApplied"
+            },
+            "title": "Applied",
+            "type": "array"
+          },
           "changeAt": {
             "anyOf": [
               {
@@ -15142,6 +16387,13 @@
           "changeable": {
             "title": "Changeable",
             "type": "boolean"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChange"
+            },
+            "title": "Changes",
+            "type": "array"
           },
           "default": {
             "anyOf": [
@@ -15173,6 +16425,13 @@
               }
             ],
             "title": "Reason"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/SettingRequirement"
+            },
+            "title": "Requirements",
+            "type": "array"
           },
           "revision": {
             "title": "Revision",
@@ -15320,6 +16579,10 @@
           },
           "projectDayTokens": {
             "title": "Projectdaytokens",
+            "type": "integer"
+          },
+          "runRevision": {
+            "title": "Runrevision",
             "type": "integer"
           },
           "secondCliConfigured": {
@@ -17297,9 +18560,18 @@
             "title": "After",
             "type": "integer"
           },
+          "leftOut": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Leftout",
+            "type": "array"
+          },
           "limit": {
-            "const": 6,
-            "default": 6,
+            "default": 10,
+            "maximum": 10.0,
+            "minimum": 10.0,
             "title": "Limit",
             "type": "integer"
           },
@@ -17578,6 +18850,123 @@
           "label"
         ],
         "title": "StartBody",
+        "type": "object"
+      },
+      "Status": {
+        "additionalProperties": false,
+        "properties": {
+          "checkedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedat"
+          },
+          "draftId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draftid"
+          },
+          "draftResult": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draftresult"
+          },
+          "etag": {
+            "title": "Etag",
+            "type": "string"
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastusedat"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Permissions",
+            "type": "array"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "boolean"
+          },
+          "storedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storedat"
+          }
+        },
+        "required": [
+          "stored",
+          "storedAt",
+          "checkedAt",
+          "lastUsedAt",
+          "result",
+          "permissions",
+          "revision",
+          "etag",
+          "draftId",
+          "state",
+          "draftResult"
+        ],
+        "title": "Status",
         "type": "object"
       },
       "SubjectView": {
@@ -18030,6 +19419,122 @@
         "title": "SummaryRow",
         "type": "object"
       },
+      "SystemBackup": {
+        "additionalProperties": false,
+        "properties": {
+          "checkedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedat"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "productVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Productversion"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "result": {
+            "enum": [
+              "ok",
+              "failed",
+              "unchecked"
+            ],
+            "title": "Result",
+            "type": "string"
+          },
+          "schemaRevision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schemarevision"
+          },
+          "sizeBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sizebytes"
+          }
+        },
+        "required": [
+          "name",
+          "createdAt",
+          "sizeBytes",
+          "schemaRevision",
+          "productVersion",
+          "result",
+          "checkedAt",
+          "reason"
+        ],
+        "title": "SystemBackup",
+        "type": "object"
+      },
+      "SystemCertifyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "cli": {
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "title": "Cli",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cli"
+        ],
+        "title": "SystemCertifyRequest",
+        "type": "object"
+      },
       "SystemCleanupItem": {
         "additionalProperties": false,
         "properties": {
@@ -18128,6 +19633,25 @@
         "title": "SystemCleanupRequest",
         "type": "object"
       },
+      "SystemCommandProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "done",
+          "total"
+        ],
+        "title": "SystemCommandProgress",
+        "type": "object"
+      },
       "SystemCommandReceipt": {
         "additionalProperties": false,
         "properties": {
@@ -18174,6 +19698,28 @@
             ],
             "title": "Code"
           },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SystemCommandProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report"
+          },
           "state": {
             "enum": [
               "waiting",
@@ -18188,7 +19734,9 @@
         },
         "required": [
           "state",
-          "code"
+          "code",
+          "progress",
+          "report"
         ],
         "title": "SystemCommandStatus",
         "type": "object"
@@ -18470,6 +20018,63 @@
         "title": "SystemRecord",
         "type": "object"
       },
+      "SystemRestoreReview": {
+        "additionalProperties": false,
+        "properties": {
+          "requestsWithOpenPullRequests": {
+            "title": "Requestswithopenpullrequests",
+            "type": "integer"
+          },
+          "requestsWithUnfinishedGithubOperations": {
+            "title": "Requestswithunfinishedgithuboperations",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "requestsWithOpenPullRequests",
+          "requestsWithUnfinishedGithubOperations"
+        ],
+        "title": "SystemRestoreReview",
+        "type": "object"
+      },
+      "SystemResumeReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "resumed": {
+            "title": "Resumed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "resumed"
+        ],
+        "title": "SystemResumeReceipt",
+        "type": "object"
+      },
+      "SystemResumeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "accountsChecked": {
+            "title": "Accountschecked",
+            "type": "boolean"
+          },
+          "dataChecked": {
+            "title": "Datachecked",
+            "type": "boolean"
+          },
+          "githubChecked": {
+            "title": "Githubchecked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dataChecked",
+          "githubChecked",
+          "accountsChecked"
+        ],
+        "title": "SystemResumeRequest",
+        "type": "object"
+      },
       "SystemService": {
         "additionalProperties": false,
         "properties": {
@@ -18618,6 +20223,17 @@
       "SystemStorage": {
         "additionalProperties": false,
         "properties": {
+          "backupEstimateBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backupestimatebytes"
+          },
           "cleanableBytes": {
             "anyOf": [
               {
@@ -18639,6 +20255,17 @@
               }
             ],
             "title": "Databytes"
+          },
+          "freeBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freebytes"
           },
           "imagesBytes": {
             "anyOf": [
@@ -18706,6 +20333,13 @@
       "SystemView": {
         "additionalProperties": false,
         "properties": {
+          "backups": {
+            "items": {
+              "$ref": "#/components/schemas/SystemBackup"
+            },
+            "title": "Backups",
+            "type": "array"
+          },
           "boxLimit": {
             "title": "Boxlimit",
             "type": "integer"
@@ -18735,6 +20369,36 @@
           },
           "install": {
             "$ref": "#/components/schemas/SystemInstall"
+          },
+          "pauseReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pausereason"
+          },
+          "paused": {
+            "title": "Paused",
+            "type": "boolean"
+          },
+          "restoreReview": {
+            "$ref": "#/components/schemas/SystemRestoreReview"
+          },
+          "restoredAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restoredat"
           },
           "revision": {
             "title": "Revision",
@@ -18777,6 +20441,11 @@
           "boxes",
           "boxLimit",
           "storage",
+          "backups",
+          "paused",
+          "pauseReason",
+          "restoredAt",
+          "restoreReview",
           "tools",
           "revision",
           "etag"
@@ -18889,6 +20558,56 @@
           "creation"
         ],
         "title": "TargetView",
+        "type": "object"
+      },
+      "TaskImpactView": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/ImpactResult"
+          },
+          "currentReturned": {
+            "title": "Currentreturned",
+            "type": "boolean"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImpactResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previousReturned": {
+            "title": "Previousreturned",
+            "type": "boolean"
+          },
+          "relatedTests": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RelatedTestSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "taskKey": {
+            "title": "Taskkey",
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskKey",
+          "current",
+          "previous",
+          "relatedTests",
+          "currentReturned",
+          "previousReturned"
+        ],
+        "title": "TaskImpactView",
         "type": "object"
       },
       "TaskStatus": {
@@ -19096,6 +20815,17 @@
             ],
             "title": "Headsha"
           },
+          "impacts": {
+            "items": {
+              "$ref": "#/components/schemas/TaskImpactView"
+            },
+            "title": "Impacts",
+            "type": "array"
+          },
+          "impactsTruncated": {
+            "title": "Impactstruncated",
+            "type": "boolean"
+          },
           "reasons": {
             "items": {
               "$ref": "#/components/schemas/Reason"
@@ -19153,6 +20883,8 @@
         },
         "required": [
           "headSha",
+          "impacts",
+          "impactsTruncated",
           "state",
           "criteria",
           "suites",
@@ -19164,6 +20896,45 @@
           "truncated"
         ],
         "title": "TestReportView",
+        "type": "object"
+      },
+      "TokenBody": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "token": {
+            "format": "password",
+            "title": "Token",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "token",
+          "revision"
+        ],
+        "title": "TokenBody",
+        "type": "object"
+      },
+      "Uncovered": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/DesignId"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/DesignText"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "title": "Uncovered",
         "type": "object"
       },
       "UrlPath": {
@@ -22825,6 +24596,94 @@
         "summary": "Global Audit"
       }
     },
+    "/api/v1/bootstrap-token": {
+      "get": {
+        "operationId": "status_api_v1_bootstrap_token_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Status"
+      },
+      "post": {
+        "operationId": "save_api_v1_bootstrap_token_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save"
+      }
+    },
+    "/api/v1/bootstrap-token/remove": {
+      "post": {
+        "operationId": "remove_api_v1_bootstrap_token_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove"
+      }
+    },
     "/api/v1/bootstrap/intents": {
       "post": {
         "operationId": "intents_api_v1_bootstrap_intents_post",
@@ -23175,6 +25034,50 @@
         "summary": "Change Global Policy"
       }
     },
+    "/api/v1/diagnostics": {
+      "get": {
+        "operationId": "diagnostics_api_v1_diagnostics_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "lang",
+            "required": false,
+            "schema": {
+              "default": "vi",
+              "enum": [
+                "vi",
+                "en"
+              ],
+              "title": "Lang",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diagnostics"
+      }
+    },
     "/api/v1/evaluations/cases": {
       "get": {
         "operationId": "cases_api_v1_evaluations_cases_get",
@@ -23444,6 +25347,60 @@
           }
         },
         "summary": "Version"
+      }
+    },
+    "/api/v1/first-run": {
+      "get": {
+        "operationId": "first_run_get_api_v1_first_run_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "First Run Get"
+      },
+      "post": {
+        "operationId": "first_run_change_api_v1_first_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirstRunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstRunView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "First Run Change"
       }
     },
     "/api/v1/fleet": {
@@ -24532,6 +26489,40 @@
           }
         },
         "summary": "List Projects"
+      },
+      "post": {
+        "operationId": "create_project_api_v1_projects_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProjectBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Project"
       }
     },
     "/api/v1/projects/{project_id}/artifacts/{artifact_id}": {
@@ -24578,6 +26569,81 @@
           }
         },
         "summary": "Download Artifact"
+      }
+    },
+    "/api/v1/projects/{project_id}/artifacts/{artifact_id}/diagrams/{kind}": {
+      "get": {
+        "operationId": "diagram_api_v1_projects__project_id__artifacts__artifact_id__diagrams__kind__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "artifact_id",
+            "required": true,
+            "schema": {
+              "title": "Artifact Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "architecture",
+                "erd"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "default": "en",
+              "enum": [
+                "en",
+                "vi"
+              ],
+              "title": "Language",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Diagram"
       }
     },
     "/api/v1/projects/{project_id}/audit": {
@@ -24739,6 +26805,18 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScaffoldBody",
+                "default": {
+                  "designChoice": "skip"
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -26247,6 +28325,118 @@
         "summary": "Get Repository"
       }
     },
+    "/api/v1/projects/{project_id}/repositories/{repository_id}/code-map": {
+      "post": {
+        "operationId": "set_code_map_api_v1_projects__project_id__repositories__repository_id__code_map_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repository_id",
+            "required": true,
+            "schema": {
+              "title": "Repository Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeMapBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Code Map"
+      }
+    },
+    "/api/v1/projects/{project_id}/repositories/{repository_id}/code-map/rebuild": {
+      "post": {
+        "operationId": "rebuild_code_map_api_v1_projects__project_id__repositories__repository_id__code_map_rebuild_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repository_id",
+            "required": true,
+            "schema": {
+              "title": "Repository Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rebuild Code Map"
+      }
+    },
     "/api/v1/projects/{project_id}/repositories/{repository_id}/operations": {
       "get": {
         "operationId": "list_operations_api_v1_projects__project_id__repositories__repository_id__operations_get",
@@ -26637,6 +28827,53 @@
           }
         },
         "summary": "Create Request"
+      }
+    },
+    "/api/v1/projects/{project_id}/requests/current-state": {
+      "post": {
+        "operationId": "record_current_state_api_v1_projects__project_id__requests_current_state_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCurrentState"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Record Current State"
       }
     },
     "/api/v1/projects/{project_id}/requests/pause-all": {
@@ -27910,6 +30147,62 @@
         "summary": "Close Preview"
       }
     },
+    "/api/v1/projects/{project_id}/requests/{request_id}/recreate-library": {
+      "post": {
+        "operationId": "recreate_library_api_v1_projects__project_id__requests__request_id__recreate_library_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecreateLibraryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recreate Library"
+      }
+    },
     "/api/v1/projects/{project_id}/requests/{request_id}/resume": {
       "post": {
         "operationId": "resume_api_v1_projects__project_id__requests__request_id__resume_post",
@@ -28799,6 +31092,100 @@
         "summary": "Runtime"
       }
     },
+    "/api/v1/runtime/profiles/{profile_id}/disable": {
+      "post": {
+        "operationId": "disable_profile_api_v1_runtime_profiles__profile_id__disable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileDisableBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disable Profile"
+      }
+    },
+    "/api/v1/runtime/profiles/{profile_id}/enable": {
+      "post": {
+        "operationId": "enable_profile_api_v1_runtime_profiles__profile_id__enable_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "title": "Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileEnableBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Enable Profile"
+      }
+    },
     "/api/v1/service-health": {
       "get": {
         "operationId": "service_health_api_v1_service_health_get",
@@ -29652,6 +32039,80 @@
         "summary": "System Health"
       }
     },
+    "/api/v1/system/backups": {
+      "post": {
+        "operationId": "backup_api_v1_system_backups_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemCommandReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Backup"
+      }
+    },
+    "/api/v1/system/backups/check": {
+      "post": {
+        "operationId": "backup_check_api_v1_system_backups_check_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemCommandReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Backup Check"
+      }
+    },
+    "/api/v1/system/certify": {
+      "post": {
+        "operationId": "certify_api_v1_system_certify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemCertifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemCommandReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Certify"
+      }
+    },
     "/api/v1/system/check": {
       "post": {
         "operationId": "check_api_v1_system_check_post",
@@ -29761,6 +32222,44 @@
           }
         },
         "summary": "Command Status"
+      }
+    },
+    "/api/v1/system/resume": {
+      "post": {
+        "operationId": "resume_api_v1_system_resume_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemResumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemResumeReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume"
       }
     },
     "/api/v1/system/services/{service}/logs": {

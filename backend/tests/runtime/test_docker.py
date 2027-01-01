@@ -108,3 +108,70 @@ def test_missing_image_is_never_pulled(docker):
     result = docker.run("create", "aegisflow.invalid/missing:1", "true", check=False)
     assert b"No such image" in result.stderr
     assert time.monotonic() - started < 5
+
+
+def test_volume_removal_waits_for_a_leaving_container(docker, image):
+    """Container `--rm` nhả volume chậm khi máy bận: lần xóa có kiểm phải chờ, lần dọn thử thì không."""
+    volume = "volume-leaving-" + uuid4().hex
+    docker.run("volume", "create", *docker.labels(), volume)
+    docker.run("run", "-d", "--rm", *docker.labels(), "-v", f"{volume}:/data", image, "sleep", "2")
+    started = time.monotonic()
+    assert docker.run("volume", "rm", volume, check=False).returncode
+    assert time.monotonic() - started < 1.5
+    docker.run("volume", "rm", volume)
+    assert docker.owned("volume") == ()
+
+
+def test_volume_removal_gives_up_while_a_container_stays(docker, image):
+    volume = "volume-held-" + uuid4().hex
+    docker.run("volume", "create", *docker.labels(), volume)
+    container = (
+        docker.run("run", "-d", "--rm", *docker.labels(), "-v", f"{volume}:/data", image, "sleep", "60")
+        .stdout.decode()
+        .strip()
+    )
+    try:
+        with pytest.raises(DockerError, match="docker_failed"):
+            docker.run("volume", "rm", volume, timeout=1)
+    finally:
+        docker.run("rm", "-f", container)
+        docker.run("volume", "rm", volume)
+
+
+def test_late_create_is_removed_after_client_timeout(docker, image, monkeypatch):
+    import threading
+
+    from aegisflow.runtime import docker as module
+
+    original = module.capture
+    delayed = []
+
+    def capture(argv, *args, **kwargs):
+        if argv[1] == "create" and not delayed:
+            delayed.append(
+                threading.Thread(target=lambda: (time.sleep(0.3), original(argv, *args, **kwargs)))
+            )
+            delayed[0].start()
+            return subprocess.CompletedProcess(argv, -9, b"", b""), False, True
+        return original(argv, *args, **kwargs)
+
+    monkeypatch.setattr(module, "capture", capture)
+    name = "late-" + uuid4().hex
+    with pytest.raises(DockerError, match="docker_timeout"):
+        docker.run("create", "--name", name, *docker.labels(role="test"), image, "true", timeout=0.1)
+    delayed[0].join()
+    assert docker.owned("container", role="test") == ()
+
+
+def test_late_search_error_preserves_docker_timeout(docker, image, monkeypatch):
+    from aegisflow.runtime import docker as module
+
+    def capture(argv, *args, **kwargs):
+        if argv[1] == "create":
+            return subprocess.CompletedProcess(argv, -9, b"", b""), False, True
+        raise DockerError("docker_failed")
+
+    monkeypatch.setattr(module, "capture", capture)
+    with pytest.raises(DockerError) as error:
+        docker.run("create", *docker.labels(role="test"), image, "true", timeout=0.1)
+    assert error.value.code == "docker_timeout"

@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "DesignId": {
+      "maxLength": 100,
+      "minLength": 1,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "DesignText": {
+      "maxLength": 600,
+      "minLength": 1,
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "change_reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DesignText"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "id": {
+      "$ref": "#/$defs/DesignId"
+    },
+    "in_library": {
+      "title": "In Library",
+      "type": "boolean"
+    },
+    "library_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DesignId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "name": {
+      "$ref": "#/$defs/DesignText"
+    },
+    "reason": {
+      "$ref": "#/$defs/DesignText"
+    },
+    "version": {
+      "$ref": "#/$defs/DesignText"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "version",
+    "library_id",
+    "in_library",
+    "reason"
+  ],
+  "title": "DesignStack",
+  "type": "object"
+}

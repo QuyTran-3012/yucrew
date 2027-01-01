@@ -7,11 +7,12 @@ from typing import Any, Literal
 
 from aegisflow.contracts.base import Contract, Counter, Id, Sha256, canonical_json
 from aegisflow.contracts.usage import Cost
+from aegisflow.usage.cli_versions import load_versions
 
 
 class UnsupportedVersion(ValueError):
     def __init__(self) -> None:
-        super().__init__("unsupported_version")
+        super().__init__("cli_version_unknown")
 
 
 class UsageCounters(Contract):
@@ -35,12 +36,7 @@ class UsageSample(Contract):
     raw_digest: Sha256
 
 
-_VERSIONS = {
-    "claude/2.1.319": ("claude", "result", "final", "cache_read_input_tokens", "cache_creation_input_tokens"),
-    "claude/2.1.332": ("claude", "result", "final", "cache_read_input_tokens", "cache_creation_input_tokens"),
-    "codex/0.171.0": ("openai", "turn.completed", "delta", "cached_input_tokens", None),
-    "codex/0.167.0": ("openai", "turn.completed", "delta", "cached_input_tokens", None),
-}
+_VERSIONS = load_versions()
 
 
 def supports(adapter_version: str) -> bool:

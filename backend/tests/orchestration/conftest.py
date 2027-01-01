@@ -1,3 +1,4 @@
+import subprocess
 import uuid
 from pathlib import Path
 from typing import Any
@@ -9,9 +10,52 @@ from aegisflow.db import tables as t
 from aegisflow.orchestration.registry import RequestFlags, load_registry
 from tests.api.conftest import *  # noqa: F403
 from tests.api.conftest import artifact_row
+from tests.api.conftest import bind_repository as simulated_binding  # noqa: F401
 from tests.api.test_schema import scratch  # noqa: F401
 
 REGISTRY = load_registry(Path(__file__).resolve().parents[3])
+
+
+def plan_design_bundle(conn, project_id, request_id):
+    from aegisflow.manager.design_bundle import bundles
+
+    return bundles(conn, ((project_id, request_id),)).get((project_id, request_id), {})
+
+
+@pytest.fixture
+def bind_repository(simulated_binding):  # noqa: F811
+    """Worker đọc commit thật; chỉ dùng Git đọc, không cần tạo clone thủ công."""
+    root = Path(__file__).resolve().parents[3]
+    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+
+    def bind(project_id, **over):
+        return simulated_binding(project_id, **({"clone_path": str(root), "remote_sha": base} | over))
+
+    return bind
+
+
+def expanded_stage(
+    role: str,
+    *,
+    workflow: str = "feature",
+    touches_ui: bool = False,
+    touches_backend: bool = False,
+    has_approved_baseline: bool = False,
+    registry=REGISTRY,
+) -> tuple[str, int]:
+    steps = registry.expand(
+        workflow,
+        RequestFlags(
+            touches_ui=touches_ui,
+            touches_backend=touches_backend,
+            has_approved_baseline=has_approved_baseline,
+        ),
+        {},
+    )
+    for index, step in enumerate(steps):
+        if step.task_key is None and registry.stages[step.stage_id].role == role:
+            return step.stage_id, index
+    raise AssertionError(f"no {role} stage in expanded {workflow} request")
 
 
 @pytest.fixture
@@ -104,6 +148,10 @@ def task_run_seed(run_seed, owner):
             return p, r, run, task, dependency
 
         def approve(self, conn):
+            from sqlalchemy import select
+
+            plan = conn.execute(select(t.plan).where(t.plan.c.request_id == self.r)).one()
+            bundle = plan_design_bundle(conn, self.p, self.r) if plan.payload.get("design_digest") else None
             stage = next(
                 s for s in REGISTRY.workflows["feature"].planning if REGISTRY.stages[s].kind == "gate"
             )
@@ -127,7 +175,8 @@ def task_run_seed(run_seed, owner):
                     kind="plan",
                     target_revision=1,
                     revision=1,
-                    digest="digest",
+                    digest=plan.digest,
+                    design_bundle=bundle,
                     blockers=[],
                 )
             )
@@ -140,7 +189,8 @@ def task_run_seed(run_seed, owner):
                     gate="plan",
                     target_id=self.r,
                     revision=1,
-                    digest="digest",
+                    digest=plan.digest,
+                    design_bundle=bundle,
                     decision="approved",
                     actor_id=owner,
                     active=True,
@@ -159,7 +209,8 @@ def commit_case(engine, make_project, make_request, tmp_path):
 
     from aegisflow.api.artifacts import ArtifactScope
     from aegisflow.api.blobs import BlobStore
-    from aegisflow.contracts.base import canonical_json
+    from aegisflow.contracts.artifacts import SystemDesign
+    from aegisflow.contracts.base import canonical_json, digest_of
     from aegisflow.execution.fake_plan_content import BUILDERS, _acceptance, _plan
     from aegisflow.orchestration.claim import Lease
     from aegisflow.orchestration.outputs import adapter_outputs
@@ -233,6 +284,28 @@ def commit_case(engine, make_project, make_request, tmp_path):
                 name: builder(row, 1, row.base_sha, acceptance, REGISTRY, "TASK-001")
                 for name, builder in BUILDERS.items()
             }
+            design = SystemDesign.model_validate(values["system_design"])
+
+            def plan_with_design(version: int):
+                value = _plan(row, version, row.base_sha, acceptance, REGISTRY, "TASK-001")
+                value = value.model_copy(
+                    update={
+                        "design_digest": digest_of(design),
+                        "tasks": tuple(
+                            task.model_copy(
+                                update={
+                                    "design_refs": ("simulated-choice",),
+                                    "allowed_files": ("README.md", "docs/architecture/decision.md"),
+                                }
+                            )
+                            for task in value.tasks
+                        ),
+                    }
+                )
+                return value.model_copy(update={"digest": digest_of(value, {"digest"})})
+
+            plan = plan_with_design(1)
+            values["plan"] = plan.model_dump(mode="json")
             source, source_attempt = uuid.uuid4().hex, uuid.uuid4().hex
             conn.execute(
                 insert(t.stage_run).values(
@@ -311,7 +384,7 @@ def commit_case(engine, make_project, make_request, tmp_path):
                 tests_added=[],
             ),
         )
-        values["plan"] = _plan(row, 2, row.base_sha, acceptance, REGISTRY, "TASK-001").model_dump(mode="json")
+        values["plan"] = plan_with_design(2).model_dump(mode="json")
         for kind in adapter_outputs(stage, "feature"):
             if kind not in values:
                 continue

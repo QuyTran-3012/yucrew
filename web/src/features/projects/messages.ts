@@ -5,6 +5,8 @@ export const messages = {
     noDifference: "There are no differences.",
     emptyPreview: "Your preview will show files, structure, permissions and plan here.",
     subtitle: "Choose a template and preview your project structure.",
+    designFlow:
+      "After connecting the repository, design and review first. You approve the design and plan, then the server builds the scaffold. A quick trial can skip design and use the template plan.",
     pattern: "Use small letters, digits and hyphens; start with a letter.",
     limit: "Use at most 20 items.",
     template: "Template and version",
@@ -73,6 +75,8 @@ export const messages = {
     noDifference: "Không có khác biệt.",
     emptyPreview: "Bản xem trước sẽ hiển thị tệp, cấu trúc, quyền và kế hoạch tại đây.",
     subtitle: "Chọn mẫu và xem trước cấu trúc dự án.",
+    designFlow:
+      "Sau khi kết nối kho, AI thiết kế và rà trước. Bạn duyệt thiết kế cùng kế hoạch, rồi máy chủ mới dựng khung. App thử nhanh có thể bỏ qua thiết kế để dùng kế hoạch từ mẫu.",
     pattern: "Dùng chữ thường, chữ số và dấu gạch nối; bắt đầu bằng chữ cái.",
     limit: "Tối đa 20 mục.",
     template: "Mẫu và phiên bản",

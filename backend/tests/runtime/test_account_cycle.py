@@ -331,3 +331,23 @@ def test_two_cycles_finish_one_models_draft(engine, db, tmp_path, monkeypatch):
         assert result["result_code"] == "ok"
         assert result["state"] == "checked"
     assert calls == [1]
+
+
+def test_cycle_uses_resolved_github_mode_not_process_environment(engine, db, tmp_path, monkeypatch):
+    from aegisflow.runtime import account_cycle
+
+    seen = []
+    monkeypatch.setattr(account_cycle.accounts, "sweep_revoked", lambda *_: False)
+    monkeypatch.setattr(account_cycle.github_token, "expire", lambda *_: False)
+    monkeypatch.setattr(
+        account_cycle.github_token,
+        "cycle",
+        lambda *args, **kwargs: seen.append(kwargs["mode"]) or True,
+    )
+    monkeypatch.setenv("YUCREW_GITHUB", "simulated")
+    cycle = AccountCycle(engine, tmp_path, github_mode="real")
+    from aegisflow.runtime.sealed_box import WorkerBox
+
+    cycle.box = WorkerBox(engine, tmp_path)
+    assert cycle()
+    assert seen == ["real"]

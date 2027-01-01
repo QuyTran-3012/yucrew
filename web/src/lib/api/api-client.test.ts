@@ -424,6 +424,23 @@ describe("API StudioClient", () => {
     }
   });
 
+  it("maps an incompatible active version to a blocked request", async () => {
+    const h = harness([
+      Response.json(
+        { code: "snapshot_incompatible", message: "Agent snapshot is unavailable" },
+        { status: 409 },
+      ),
+    ]);
+    const value = await h.client.createRequest({
+      projectId: "p",
+      idempotencyKey: "k",
+      title: "T",
+      workflow: "small-change",
+      touchesUi: false,
+    });
+    expect(value).toEqual({ kind: "blocked", reasons: ["snapshot_incompatible"] });
+  });
+
   it("requests CSRF once for parallel writes", async () => {
     const h = harness([
       Response.json({ kind: "recorded", value: { key: "REQ-1" } }),
@@ -493,6 +510,23 @@ describe("API StudioClient", () => {
       kind: "pending",
       statusUrl: "/workspace/repositories/repo?project=p&operation=op",
     });
+  });
+
+  it("updates a repository branch with revision, ETag, and idempotency headers", async () => {
+    const h = harness([Response.json({ kind: "recorded", value: { repositoryId: "repo" } })]);
+    await h.client.updateRepositoryProfile({
+      projectId: "p",
+      repositoryId: "repo",
+      defaultBranch: "release",
+      revision: 4,
+      etag: '"repo:4"',
+      idempotencyKey: "branch-edit",
+    });
+    const [url, init] = h.fetcher.mock.calls[1];
+    expect(new URL(String(url)).pathname).toBe("/api/v1/projects/p/repositories/repo/profile");
+    expect(JSON.parse(String(init?.body))).toEqual({ revision: 4, defaultBranch: "release" });
+    expect(new Headers(init?.headers).get("If-Match")).toBe('"repo:4"');
+    expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("branch-edit");
   });
 });
 
@@ -691,6 +725,40 @@ it("interprets bootstrap command responses as returned by the API", async () => 
   }
 });
 
+it("creates a project with its idempotency key and CSRF token", async () => {
+  const h = harness([Response.json({ kind: "recorded", value: { projectId: "p1" } }, { status: 201 })]);
+  expect(await h.client.createProject({ name: "Demo" }, "key")).toEqual({ projectId: "p1" });
+  const post = h.fetcher.mock.calls.find(([, init]) => init?.method === "POST");
+  expect(new URL(String(post?.[0])).pathname).toBe("/api/v1/projects");
+  expect(post?.[1]?.headers).toMatchObject({ "Idempotency-Key": "key", "X-CSRF-Token": "csrf" });
+  expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: "Demo" });
+});
+
+it("keeps readable target project details on an already-bound repository conflict", async () => {
+  const h = harness([
+    Response.json(
+      {
+        kind: "conflict",
+        code: "repository_already_bound",
+        value: { projectId: "target-id", projectName: "Target project" },
+      },
+      { status: 409 },
+    ),
+  ]);
+  expect(
+    await h.client.registerRepository({
+      projectId: "source-id",
+      url: "https://github.com/example/repo",
+      profileRef: "default",
+      idempotencyKey: "register-conflict",
+    }),
+  ).toEqual({
+    kind: "conflict",
+    code: "repository_already_bound",
+    project: { projectId: "target-id", projectName: "Target project" },
+  });
+});
+
 it("sends the three link commands with their key and reads refusal codes", async () => {
   const recorded = (value: unknown, status = 200) => Response.json({ kind: "recorded", value }, { status });
   const h = harness([
@@ -705,7 +773,7 @@ it("sends the three link commands with their key and reads refusal codes", async
   expect(await h.client.bootstrapRepository("p1", { profileRef: "default" }, "k2")).toMatchObject({
     repositoryId: "r1",
   });
-  expect(await h.client.bootstrapScaffold("p1", "k3")).toEqual({ requestId: "q1", key: "REQ-001" });
+  expect(await h.client.bootstrapScaffold("p1", {}, "k3")).toEqual({ requestId: "q1", key: "REQ-001" });
   const posts = h.fetcher.mock.calls.filter(([, init]) => init?.method === "POST");
   expect(
     posts.map(([url, init]) => [
@@ -719,11 +787,11 @@ it("sends the three link commands with their key and reads refusal codes", async
     ["/api/v1/projects/p1/bootstrap/repository", "k2", "csrf", { profileRef: "default" }],
     ["/api/v1/projects/p1/bootstrap/scaffold", "k3", "csrf", {}],
   ]);
-  await expect(h.client.bootstrapScaffold("p1", "k4")).rejects.toThrow("base_moved");
+  await expect(h.client.bootstrapScaffold("p1", {}, "k4")).rejects.toThrow("base_moved");
   await expect(h.client.bootstrapRepository("p1", { profileRef: "a" }, "k5")).rejects.toThrow(
     "repository_already_bound",
   );
-  await expect(h.client.bootstrapScaffold("p1", "k6")).rejects.toThrow("response_lost");
+  await expect(h.client.bootstrapScaffold("p1", {}, "k6")).rejects.toThrow("response_lost");
 });
 
 it("reports a failed write attempt before retrying", async () => {
@@ -793,4 +861,147 @@ it("reports a lost write after the last attempt and clears it after a successful
   await h.client.openDesignThread(input);
   expect(writeStatus.getSnapshot()).toBeNull();
   vi.useRealTimers();
+});
+
+it.each([true, false, undefined])("posts the code graph command with enabled=%s", async (enabled) => {
+  const h = harness([Response.json({ kind: "recorded", value: { repositoryId: "repo" } })]);
+  await h.client.codeMapCommand({
+    projectId: "p",
+    repositoryId: "repo",
+    revision: 2,
+    etag: '"v2"',
+    idempotencyKey: "key",
+    ...(enabled === undefined ? {} : { enabled }),
+  });
+  const [url, init] = h.fetcher.mock.calls[1];
+  expect(new URL(String(url)).pathname).toBe(
+    `/api/v1/projects/p/repositories/repo/code-map${enabled === undefined ? "/rebuild" : ""}`,
+  );
+  expect(new Headers(init?.headers).get("If-Match")).toBe('"v2"');
+  expect(new Headers(init?.headers).get("Idempotency-Key")).toBe("key");
+  expect(JSON.parse(String(init?.body))).toEqual(
+    enabled === undefined ? { revision: 2 } : { revision: 2, enabled },
+  );
+});
+
+it("reports revoked graph write permission as a refusal", async () => {
+  const h = harness([Response.json({ code: "owner_required" }, { status: 403 })]);
+  expect(
+    await h.client.codeMapCommand({
+      projectId: "p",
+      repositoryId: "repo",
+      revision: 1,
+      etag: '"v1"',
+      idempotencyKey: "key",
+    }),
+  ).toEqual({ kind: "blocked", reasons: ["owner_required"] });
+});
+
+it("sends the system design choice and return target", async () => {
+  const h = harness([
+    Response.json({ kind: "recorded", value: {} }),
+    Response.json({ kind: "recorded", value: {} }),
+  ]);
+  await h.client.createRequest({
+    projectId: "p",
+    idempotencyKey: "c",
+    title: "Orders",
+    workflow: "feature",
+    touchesUi: false,
+    designChoice: "always",
+  });
+  await h.client.decide({
+    projectId: "p",
+    requestId: "r",
+    gateRunId: "g",
+    gate: "plan",
+    revision: 1,
+    etag: '"e"',
+    digest: "d",
+    decision: "request_changes",
+    comment: "Fix",
+    revise: "design",
+    idempotencyKey: "r",
+  });
+  const posts = h.fetcher.mock.calls.filter(([, init]) => init?.method === "POST");
+  expect(JSON.parse(String(posts[0][1]?.body)).designChoice).toBe("always");
+  expect(JSON.parse(String(posts[1][1]?.body)).revise).toBe("design");
+});
+
+it("sends the outside stack decision and recreates with request preconditions", async () => {
+  const h = harness([
+    Response.json({ kind: "recorded", value: { decisionId: "choice" } }),
+    Response.json({ kind: "recorded", value: { key: "REQ-002" } }),
+  ]);
+  await h.client.decide({
+    projectId: "p",
+    requestId: "r",
+    gateRunId: "g",
+    gate: "plan",
+    revision: 2,
+    etag: '"gate"',
+    digest: "plan",
+    decision: "approve",
+    outsideStackChoice: "change",
+    stackReplacement: "Vue 3",
+    idempotencyKey: "choice",
+  });
+  await h.client.recreateWithLibrary({
+    projectId: "p",
+    requestId: "r",
+    revision: 3,
+    etag: '"request"',
+    idempotencyKey: "new",
+  });
+  const posts = h.fetcher.mock.calls.filter(([, init]) => init?.method === "POST");
+  expect(JSON.parse(String(posts[0][1]?.body))).toMatchObject({
+    outsideStackChoice: "change",
+    stackReplacement: "Vue 3",
+    digest: "plan",
+  });
+  expect(String(posts[1][0])).toContain("/requests/r/recreate-library");
+  expect(JSON.parse(String(posts[1][1]?.body))).toEqual({ revision: 3 });
+  expect(new Headers(posts[1][1]?.headers).get("If-Match")).toBe('"request"');
+  expect(new Headers(posts[1][1]?.headers).get("Idempotency-Key")).toBe("new");
+});
+
+it("loads diagram HTML through the scoped API and passes the locale", async () => {
+  const h = harness([new Response("<html>diagram</html>", { headers: { "Content-Type": "text/html" } })]);
+  expect(await h.client.designDiagram("project/1", "artifact/2", "erd", "vi")).toBe("<html>diagram</html>");
+  expect(h.fetcher.mock.calls[0][0]).toBe(
+    "http://localhost/api/v1/projects/project%2F1/artifacts/artifact%2F2/diagrams/erd?language=vi",
+  );
+  expect(h.fetcher.mock.calls[0][1]?.credentials).toBe("same-origin");
+});
+
+it("preserves diagram failure codes for the localized fallback", async () => {
+  const h = harness([Response.json({ code: "diagram_timeout" }, { status: 409 })]);
+  await expect(h.client.designDiagram("project", "artifact", "architecture", "en")).rejects.toMatchObject({
+    code: "diagram_timeout",
+  });
+});
+
+it("records current state with an empty body and the caller's idempotency key", async () => {
+  const h = harness([Response.json({ kind: "recorded", value: { key: "REQ-100" } }, { status: 201 })]);
+  expect(await h.client.recordCurrentState({ projectId: "p/1", idempotencyKey: "state-key" })).toEqual({
+    kind: "recorded",
+    value: { key: "REQ-100" },
+  });
+  const [url, init] = h.fetcher.mock.calls.at(-1)!;
+  expect(String(url)).toBe("http://localhost/api/v1/projects/p%2F1/requests/current-state");
+  expect(init).toMatchObject({
+    method: "POST",
+    body: "{}",
+    headers: { "Idempotency-Key": "state-key", "X-CSRF-Token": "csrf" },
+  });
+});
+
+it.each(["auto", "always", "skip"] as const)("sends the scaffold design choice %s", async (designChoice) => {
+  const h = harness([
+    Response.json({ kind: "recorded", value: { requestId: "q1", key: "REQ-001" } }, { status: 201 }),
+  ]);
+  await h.client.bootstrapScaffold("p1", { designChoice }, "design-key");
+  const post = h.fetcher.mock.calls.find(([, init]) => init?.method === "POST");
+  expect(JSON.parse(String(post?.[1]?.body))).toEqual({ designChoice });
+  expect(post?.[1]?.headers).toMatchObject({ "Idempotency-Key": "design-key" });
 });

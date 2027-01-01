@@ -1,3 +1,4 @@
+import subprocess
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -37,16 +38,30 @@ def create_and_drain(
     title="Simulate a plan",
     draft=False,
     drain=True,
+    design_choice="auto",
 ):
     response = client.post(
         f"/api/v1/projects/{project_id}/requests",
-        json={"title": title, "workflow": workflow, "touchesUi": touches_ui, "draft": draft},
+        json={
+            "title": title,
+            "workflow": workflow,
+            "touchesUi": touches_ui,
+            "draft": draft,
+            "designChoice": design_choice,
+        },
         headers=signed_in | {"Idempotency-Key": uuid.uuid4().hex},
     )
     assert response.status_code == 201, response.text
     if drain:
         assert fake.drain(engine, store) == (
-            0 if draft else len(fake._registry().workflows[workflow].planning) - 1
+            0
+            if draft
+            else len(fake._registry().workflows[workflow].planning)
+            - 1
+            - int(
+                "system_design" in fake._registry().workflows[workflow].planning and design_choice != "always"
+            )
+            - int("system_design_review" in fake._registry().workflows[workflow].planning)
         )
     with engine.connect() as conn:
         return conn.execute(
@@ -55,21 +70,65 @@ def create_and_drain(
 
 
 @pytest.mark.parametrize(
-    ("workflow", "touches_ui"),
-    [(name, name == "ui-feature") for name, item in fake._registry().workflows.items() if not item.generated]
-    + [("feature", True)],
+    ("workflow", "touches_ui", "design_choice"),
+    [
+        *(
+            (name, name == "ui-feature", "auto")
+            for name, item in fake._registry().workflows.items()
+            if not item.generated
+        ),
+        ("feature", True, "auto"),
+    ],
 )
 def test_new_request_reaches_the_plan_gate_with_valid_artifacts(
-    workflow, touches_ui, client, signed_in, member_project, bind_repository, engine, tmp_path
+    workflow,
+    touches_ui,
+    design_choice,
+    client,
+    signed_in,
+    member_project,
+    bind_repository,
+    engine,
+    tmp_path,
 ):
     project_id = member_project(f"planning-{workflow}")
-    bind_repository(project_id)
+    repository = tmp_path / f"repository-{workflow}"
+    repository.mkdir()
+    (repository / "src").mkdir()
+    (repository / "src" / "app.py").write_text("def run():\n    return 'ready'\n")
+    git = ["git", "-C", str(repository)]
+    subprocess.run([*git, "init", "--quiet", "--initial-branch=main"], check=True)
+    subprocess.run([*git, "add", "src/app.py"], check=True)
+    subprocess.run(
+        [*git, "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base"],
+        check=True,
+    )
+    base_sha = subprocess.run(
+        [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    bind_repository(project_id, clone_path=str(repository), remote_sha=base_sha)
     row = create_and_drain(
-        client, signed_in, engine, BlobStore(tmp_path), project_id, workflow=workflow, touches_ui=touches_ui
+        client,
+        signed_in,
+        engine,
+        BlobStore(tmp_path),
+        project_id,
+        workflow=workflow,
+        touches_ui=touches_ui,
+        design_choice=design_choice,
     )
     with engine.connect() as conn:
         artifacts = conn.execute(select(artifact).where(artifact.c.project_id == project_id)).all()
         plans = conn.execute(select(plan).where(plan.c.project_id == project_id)).all()
+        runs = conn.execute(
+            select(stage_run.c.stage_id, stage_run.c.status, stage_run.c.reason)
+            .where(stage_run.c.project_id == project_id)
+            .order_by(stage_run.c.seq)
+        ).all()
+        request_state = conn.execute(
+            select(request.c.status, request.c.blocked_reason).where(request.c.project_id == project_id)
+        ).one()
+        assert request_state.status == "waiting_approval", (request_state, runs)
         store = BlobStore(tmp_path)
         acceptance_ref = next(item for item in artifacts if item.kind == "acceptance")
         plan_ref = next(item for item in artifacts if item.kind == "plan")
@@ -83,10 +142,27 @@ def test_new_request_reaches_the_plan_gate_with_valid_artifacts(
         ).all()
         attempts = conn.execute(select(attempt).where(attempt.c.project_id == project_id)).all()
     assert isinstance(acceptance, Acceptance)
-    validate_plan(stored_plan, acceptance)
+    design_ref = next((item for item in artifacts if item.kind == "system_design"), None)
+    design = None
+    if design_ref:
+        with BlobStore(tmp_path).open(design_ref.blob_sha256) as handle:
+            from aegisflow.contracts.artifacts import SystemDesign
+
+            design = SystemDesign.model_validate(parse_artifact("system_design", handle.read()).model_dump())
+    validate_plan(stored_plan, acceptance, design)
     assert plans[0].digest == stored_gate.digest == stored_plan.digest
     assert all(BlobStore(tmp_path).verify(item.blob_sha256) for item in artifacts)
     assert tuple(item.stage_id for item in runs) == tuple(fake._registry().workflows[workflow].planning)
+    if "system_design" in fake._registry().workflows[workflow].planning and design_choice != "always":
+        design_run = next(item for item in runs if item.stage_id == "system_design")
+        assert (design_run.status, design_run.reason) == (
+            "skipped",
+            "condition false: request.needs_system_design",
+        )
+    elif design is not None:
+        assert design.scope == "delta"
+        assert stored_plan.design_digest is not None
+        assert stored_plan.tasks[0].design_refs == ("simulated-choice",)
     artifact_ids = {item.id for item in artifacts}
     assert all(set(item.input_artifact_ids) <= artifact_ids for item in attempts)
     assert all(set(item.output_artifact_ids) <= artifact_ids for item in attempts)
@@ -335,3 +411,35 @@ def test_task_estimate_comes_from_the_registry(
     )
     with engine.connect() as conn:
         assert conn.scalar(select(task.c.token_estimate).where(task.c.project_id == project_id)) == expected
+
+
+def test_owner_sees_unreviewed_design_state(
+    client, signed_in, member_project, bind_repository, engine, tmp_path
+):
+    project_id = member_project("review-state")
+    bind_repository(project_id)
+    row = create_and_drain(
+        client, signed_in, engine, BlobStore(tmp_path), project_id, workflow="feature", drain=False
+    )
+    with engine.begin() as conn:
+        conn.execute(
+            update(request)
+            .where(request.c.id == row.id)
+            .values(design_scope="full", design_review_state="unreviewed")
+        )
+    from sqlalchemy import event as sqlalchemy_event
+
+    queries = []
+
+    def record_query(conn, cursor, statement, parameters, context, executemany):
+        if "FROM artifact" in statement:
+            queries.append(statement)
+
+    sqlalchemy_event.listen(engine, "before_cursor_execute", record_query)
+    try:
+        response = client.get(f"/api/v1/projects/{project_id}/requests/{row.id}", headers=signed_in)
+    finally:
+        sqlalchemy_event.remove(engine, "before_cursor_execute", record_query)
+    assert response.status_code == 200
+    assert response.json()["request"]["designReview"]["state"] == "unreviewed"
+    assert sum("artifact.kind IN" in query for query in queries) == 1

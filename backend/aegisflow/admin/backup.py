@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import tomllib
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -185,6 +186,15 @@ def _manifest(bundle: Path) -> dict[str, Any]:
         raise ValueError("invalid backup manifest") from error
 
 
+def product_version() -> str | None:
+    """Đọc từ pyproject: image không cài gói `aegisflow`, nên metadata của gói không có ở đó."""
+    try:
+        path = Path(__file__).parents[2] / "pyproject.toml"
+        return str(tomllib.loads(path.read_text(encoding="utf-8"))["project"]["version"])
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def create_backup(settings: Settings, target: Path, warn: Callable[[str], None] | None = None) -> Path:
     target.mkdir(parents=True, exist_ok=True, mode=0o700)
     settings.data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -241,6 +251,7 @@ def create_backup(settings: Settings, target: Path, warn: Callable[[str], None] 
                 dump_size, dump_digest = _file_digest(dump)
                 manifest = {
                     "created_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+                    "product_version": product_version(),
                     "schema_revision": revision,
                     "dump_sha256": dump_digest,
                     "dump_size": dump_size,

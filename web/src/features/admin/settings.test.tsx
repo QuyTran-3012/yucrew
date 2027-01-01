@@ -113,6 +113,14 @@ it("uses the default language for someone who never chose one", async () => {
   expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeInTheDocument();
 });
 
+it("links to the owner diagnostics page", async () => {
+  show(createHarness().client);
+  expect(await screen.findByRole("link", { name: "Report an error" })).toHaveAttribute(
+    "href",
+    "/diagnostics",
+  );
+});
+
 it("asks before restoring defaults and lists what changes", async () => {
   const { client } = createHarness();
   show(client);
@@ -331,4 +339,293 @@ it("retries a failed password setting read", async () => {
   show(client);
   fireEvent.click(await screen.findByRole("button", { name: "Could not load. Try again" }));
   expect(await screen.findByRole("switch", { name: "Sign in with a password" })).toBeEnabled();
+});
+
+it("shows repository graph settings and changes the switch", async () => {
+  const { client } = createHarness();
+  show(client);
+  expect(await screen.findByRole("heading", { name: "Code graph" })).toBeInTheDocument();
+  const switches = await screen.findAllByRole("switch", { name: /use code graph .+/i });
+  const toggle = switches[0];
+  const before = toggle.getAttribute("aria-checked");
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle.getAttribute("aria-checked")).not.toBe(before));
+});
+
+it("shows graph prompt settings in Vietnamese", async () => {
+  localStorage.setItem("aegisflow.locale", "vi");
+  const { client } = createHarness();
+  const settings = client.settings.bind(client);
+  vi.spyOn(client, "settings").mockImplementation(async () => {
+    const data = await settings();
+    const sample = data.settingDetails!["language"];
+    return {
+      ...data,
+      settingDetails: {
+        ...data.settingDetails,
+        code_map_prompt: { ...sample, value: "on" },
+        code_map_prompt_tokens: { ...sample, value: 1200 },
+      },
+    };
+  });
+  show(client);
+  expect(await screen.findByRole("switch", { name: "Đưa bản đồ vào prompt" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  expect(screen.getByText("Giới hạn token của bản đồ").parentElement).toHaveTextContent(
+    "Giới hạn token của bản đồ: 1.200",
+  );
+  expect(await screen.findAllByRole("switch", { name: /Dùng bản đồ mã .+/ })).not.toHaveLength(0);
+});
+
+it.each([
+  [
+    "en",
+    /Use code graph Notes \/ notes/,
+    "Result unknown. Check again using the same command key.",
+    "Check again with the same key",
+  ],
+  [
+    "vi",
+    /Dùng bản đồ mã Notes \/ notes/,
+    "Chưa rõ kết quả. Hãy kiểm tra lại bằng cùng khóa lệnh.",
+    "Kiểm tra lại bằng cùng khóa",
+  ],
+] as const)("reconciles a graph toggle and restores focus in %s", async (locale, name, message, retry) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const h = createHarness();
+  const command = vi.spyOn(h.client, "codeMapCommand");
+  show(h.client);
+  const toggle = await screen.findByRole("switch", { name });
+  h.dropNextResponse();
+  fireEvent.click(toggle);
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  const retryButton = screen.getByRole("button", { name: retry });
+  await waitFor(() => expect(retryButton).toHaveFocus());
+  fireEvent.click(retryButton);
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
+  expect(command.mock.calls[1][0]).toEqual(command.mock.calls[0][0]);
+  await waitFor(() => expect(toggle).toHaveFocus());
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+});
+
+it.each([
+  ["en", /Use code graph Notes \/ notes/, "Only the owner can change this setting."],
+  ["vi", /Dùng bản đồ mã Notes \/ notes/, "Chỉ chủ sở hữu có thể thay đổi cài đặt này."],
+] as const)("explains a refused graph toggle and locks it offline in %s", async (locale, name, refusal) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const h = createHarness();
+  vi.spyOn(h.client, "codeMapCommand").mockResolvedValue({ kind: "blocked", reasons: ["owner_required"] });
+  show(h.client);
+  const toggle = await screen.findByRole("switch", { name });
+  await waitFor(() => expect(toggle).toBeEnabled());
+  fireEvent.click(toggle);
+  expect(await screen.findByText(refusal)).toBeInTheDocument();
+  fireEvent(window, new Event("offline"));
+  await waitFor(() => expect(toggle).toBeDisabled());
+  fireEvent(window, new Event("online"));
+});
+
+it("loads every page of a long repository list with bounded concurrent reads", async () => {
+  const h = createHarness();
+  const binding = (await h.client.listRepositories(h.projectId)).items[0];
+  const view = await h.client.getRepositoryView(h.projectId, binding.repository_id);
+  vi.spyOn(h.client, "listRepositories").mockImplementation(async (_project, cursor) => ({
+    items: Array.from({ length: cursor ? 5 : 12 }, (_, i) => ({
+      ...binding,
+      repository_id: `test-${cursor ? 12 + i : i}`,
+    })),
+    ...(cursor ? {} : { nextCursor: "next" }),
+  }));
+  let active = 0;
+  let peak = 0;
+  vi.spyOn(h.client, "getRepositoryView").mockImplementation(async (_project, id) => {
+    active++;
+    peak = Math.max(peak, active);
+    await Promise.resolve();
+    active--;
+    return { ...view, data: { ...view.data, repository_id: id, url: `https://example.com/org/${id}` } };
+  });
+  show(h.client);
+  await waitFor(() =>
+    expect(screen.getAllByRole("switch", { name: /Use code graph Notes \/ test-/ })).toHaveLength(17),
+  );
+  expect(peak).toBeLessThanOrEqual(8);
+  expect(h.client.listRepositories).toHaveBeenCalledWith(h.projectId, "next");
+});
+
+it("retries a failed graph list without enabling stale controls", async () => {
+  const h = createHarness();
+  const list = h.client.listRepositories.bind(h.client);
+  vi.spyOn(h.client, "listRepositories")
+    .mockRejectedValueOnce(new Error("unavailable"))
+    .mockImplementation(list);
+  show(h.client);
+  expect(await screen.findByText("Could not load repository maps.")).toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole("alert")).getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("switch", { name: /Use code graph Notes \/ notes/ })).toBeEnabled();
+});
+
+it.each([
+  ["en", "Under 30 code files: impact is checked, but the map is not added to prompts."],
+  ["vi", "Dưới 30 file mã: vẫn kiểm ảnh hưởng, nhưng không đưa bản đồ vào prompt."],
+] as const)("explains a small graph in settings in %s", async (locale, note) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const h = createHarness();
+  const view = h.client.getRepositoryView.bind(h.client);
+  vi.spyOn(h.client, "getRepositoryView").mockImplementation(async (...args) => {
+    const result = await view(...args);
+    return { ...result, codeMap: { ...result.codeMap, codeFiles: 24 } };
+  });
+  show(h.client);
+  expect(await screen.findByText(note)).toBeInTheDocument();
+});
+
+it("refreshes another project's graph when it changes", async () => {
+  const h = createHarness({ allProjects: true });
+  show(h.client);
+  const toggle = await screen.findByRole("switch", { name: /Use code graph Agent Kit \/ agent-kit/ });
+  expect(toggle).toHaveAttribute("aria-checked", "true");
+  const other = h.secondTab();
+  const view = await other.getRepositoryView(h.foreignProjectId, "repository-2");
+  expect(
+    (
+      await other.codeMapCommand({
+        projectId: h.foreignProjectId,
+        repositoryId: "repository-2",
+        revision: view.data.revision,
+        etag: view.etag,
+        idempotencyKey: "other-tab",
+        enabled: false,
+      })
+    ).kind,
+  ).toBe("recorded");
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
+});
+
+it("shows a pending graph command and blocks another click", async () => {
+  const h = createHarness();
+  const original = h.client.codeMapCommand.bind(h.client);
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const command = vi.spyOn(h.client, "codeMapCommand").mockImplementation(async (input) => {
+    await gate;
+    return original(input);
+  });
+  show(h.client);
+  const toggle = await screen.findByRole("switch", { name: /Use code graph Notes \/ notes/ });
+  await waitFor(() => expect(toggle).toBeEnabled());
+  fireEvent.click(toggle);
+  expect(await screen.findByText("Sending command…")).toBeInTheDocument();
+  expect(toggle).toBeDisabled();
+  fireEvent.click(toggle);
+  expect(command).toHaveBeenCalledTimes(1);
+  release?.();
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
+});
+
+it("allows graph changes when the selected project has no requests", async () => {
+  const h = createHarness();
+  const snapshot = h.client.snapshot.bind(h.client);
+  vi.spyOn(h.client, "snapshot").mockImplementation(async (project) => ({
+    ...(await snapshot(project)),
+    requests: [],
+  }));
+  show(h.client);
+  const toggle = await screen.findByRole("switch", { name: /Use code graph Notes \/ notes/ });
+  await waitFor(() => expect(toggle).toBeEnabled());
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "false"));
+});
+
+it.each([
+  [
+    "en",
+    "Add the map to prompts",
+    "Edit code graph token limit",
+    "Code graph token limit",
+    "Save",
+    "Restore defaults",
+  ],
+  [
+    "vi",
+    "Đưa bản đồ vào prompt",
+    "Sửa giới hạn token bản đồ",
+    "Giới hạn token của bản đồ",
+    "Lưu",
+    "Về mặc định",
+  ],
+] as const)(
+  "edits and resets graph prompt settings in %s",
+  async (locale, name, edit, limit, save, reset) => {
+    localStorage.setItem("aegisflow.locale", locale);
+    const { client } = createHarness();
+    show(client);
+    const toggle = await screen.findByRole("switch", { name });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+    fireEvent.click(screen.getByRole("button", { name: edit }));
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText(limit), { target: { value: "300" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: save }));
+    await waitFor(async () => expect((await client.setting("code_map_prompt_tokens")).value).toBe(300));
+    fireEvent.click(screen.getByRole("button", { name: reset }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: reset }));
+    await waitFor(async () => expect((await client.setting("code_map_prompt_tokens")).value).toBe(1500));
+    expect((await client.setting("code_map_prompt")).value).toBe("off");
+  },
+);
+
+it.each([
+  ["en", "Add the map to prompts", "Edit code graph token limit"],
+  ["vi", "Đưa bản đồ vào prompt", "Sửa giới hạn token bản đồ"],
+] as const)("disables graph settings when not writable in %s", async (locale, name, edit) => {
+  localStorage.setItem("aegisflow.locale", locale);
+  const { client } = createHarness();
+  show(client, false);
+  expect(await screen.findByRole("switch", { name })).toBeDisabled();
+  expect(screen.getByRole("button", { name: edit })).toBeDisabled();
+});
+
+it("restores focus after editing the graph limit", async () => {
+  const { client } = createHarness();
+  show(client);
+  const button = await screen.findByRole("button", { name: "Edit code graph token limit" });
+  button.focus();
+  fireEvent.click(button);
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(button).toHaveFocus());
+});
+
+it("reports an uncertain graph setting result and reloads it", async () => {
+  const { client } = createHarness();
+  vi.spyOn(client, "changeSetting").mockRejectedValueOnce(new Error("lost"));
+  show(client);
+  fireEvent.click(await screen.findByRole("switch", { name: "Add the map to prompts" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("not clear whether this was saved");
+  expect(screen.getByRole("switch", { name: "Add the map to prompts" })).toHaveAttribute(
+    "aria-checked",
+    "false",
+  );
+});
+
+it("does not overwrite a graph limit changed elsewhere", async () => {
+  const { client } = createHarness();
+  show(client);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit code graph token limit" }));
+  const setting = await client.setting("code_map_prompt_tokens");
+  await client.changeSetting({
+    key: "code_map_prompt_tokens",
+    value: 200,
+    revision: setting.revision,
+    etag: setting.etag,
+    idempotencyKey: "other-owner",
+  });
+  fireEvent.change(within(screen.getByRole("dialog")).getByRole("spinbutton"), { target: { value: "300" } });
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Someone just changed this");
+  expect((await client.setting("code_map_prompt_tokens")).value).toBe(200);
 });

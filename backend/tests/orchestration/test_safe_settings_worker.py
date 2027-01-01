@@ -28,7 +28,14 @@ def test_worker_snapshots_settings_for_each_stage(
             return result
 
         def run(self, stage_input, output_dir, stop):
-            seen.append((self.current.dependencies, self.current.previews))
+            seen.append(
+                (
+                    self.current.dependencies,
+                    self.current.previews,
+                    self.current.code_map_prompt,
+                    self.current.code_map_prompt_tokens,
+                )
+            )
             if len(seen) == 1:
                 etag = client.get("/api/v1/settings/dependencies").headers["etag"]
                 changed = client.post(
@@ -49,6 +56,18 @@ def test_worker_snapshots_settings_for_each_stage(
                 assert changed.status_code == 200
                 assert client.get("/api/v1/settings").json()["previews"] is False
                 assert self.current.previews == "on"
+                url = "/api/v1/settings/code_map_prompt"
+                assert (
+                    client.post(
+                        url,
+                        json={"value": "off", "revision": 1},
+                        headers=signed_in
+                        | {"Idempotency-Key": "map-during", "If-Match": client.get(url).headers["etag"]},
+                    ).status_code
+                    == 200
+                )
+                assert self.current.code_map_prompt == "on"
+                assert self.current.code_map_prompt_tokens == 300
             return super().run(stage_input, output_dir, stop)
 
     switch = "/api/v1/settings/dependencies"
@@ -63,6 +82,17 @@ def test_worker_snapshots_settings_for_each_stage(
     )
     assert client.get("/api/v1/settings").json()["dependencies"] is True
     assert client.get("/api/v1/settings").json()["previews"] is True
+    for key, value in (("code_map_prompt", "on"), ("code_map_prompt_tokens", 300)):
+        url = f"/api/v1/settings/{key}"
+        assert (
+            client.post(
+                url,
+                json={"value": value, "revision": 0},
+                headers=signed_in
+                | {"Idempotency-Key": f"worker-{key}", "If-Match": client.get(url).headers["etag"]},
+            ).status_code
+            == 200
+        )
     project = make_project("dynamic-worker")
     request_id = make_request(project, base_sha="a" * 40)
     with engine.begin() as conn:
@@ -101,7 +131,7 @@ def test_worker_snapshots_settings_for_each_stage(
         )
         == "accepted"
     )
-    assert seen == [("on", "on"), ("off", "off")]
+    assert seen == [("on", "on", "on", 300), ("off", "off", "off", 300)]
 
 
 def test_worker_maintenance_reads_current_timezone(client, signed_in, settings, engine, monkeypatch):

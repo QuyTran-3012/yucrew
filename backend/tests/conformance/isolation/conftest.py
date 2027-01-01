@@ -123,6 +123,21 @@ def pytest_runtest_makereport(item, call):
         status = {"passed": "pass", "failed": "fail", "skipped": "skipped"}[report.outcome]
         with Path(path).open("a", encoding="utf-8") as stream:
             stream.write(json.dumps({"id": case_id, "status": status}) + "\n")
+        try:
+            completed = {
+                json.loads(line).get("id")
+                for line in Path(path).read_text(encoding="utf-8").splitlines()
+                if line
+            }
+            total = int(os.environ["YUCREW_CONFORMANCE_TOTAL"])
+            progress = Path(path).with_name("progress.json")
+            temporary = progress.with_suffix(".tmp")
+            temporary.write_text(
+                json.dumps({"done": min(len(completed), total), "total": total}), encoding="utf-8"
+            )
+            temporary.replace(progress)
+        except (OSError, ValueError, KeyError):
+            pass
 
 
 SCAN = r"""

@@ -13,7 +13,8 @@ pytest_plugins = ("tests.orchestration.test_manager_questions",)
 @pytest.fixture
 def independent_question(engine, db, action_seed, owner, clock, request):
     from aegisflow.api.decisions import request_steps
-    from aegisflow.contracts.base import canonical_json
+    from aegisflow.contracts.artifacts import Plan
+    from aegisflow.contracts.base import canonical_json, digest_of
     from aegisflow.manager.ticket import Ticket
     from tests.manager.test_ticket import payload
     from tests.orchestration.conftest import REGISTRY
@@ -26,16 +27,24 @@ def independent_question(engine, db, action_seed, owner, clock, request):
         first = plan.payload["tasks"][0]
         tasks = [
             first,
-            first | {"key": "TASK-002", "depends_on": []},
-            first | {"key": "TASK-003", "depends_on": [first["key"]]},
+            first | {"key": "TASK-002", "depends_on": [], "design_refs": [], "allowed_files": ["README.md"]},
+            first
+            | {
+                "key": "TASK-003",
+                "depends_on": [first["key"]],
+                "design_refs": [],
+                "allowed_files": ["README.md"],
+            },
         ]
-        value = plan.payload | {"tasks": tasks}
-        digest = item.case.store.write(canonical_json(value))
+        draft = Plan.model_validate(plan.payload | {"tasks": tasks})
+        digest = digest_of(draft, {"digest"})
+        value = draft.model_copy(update={"digest": digest}).model_dump(mode="json")
+        blob = item.case.store.write(canonical_json(value))
         conn.execute(update(t.plan).values(payload=value, digest=digest))
         conn.execute(
             update(t.artifact)
             .where(t.artifact.c.id == plan.artifact_id)
-            .values(content=value, sha256=digest, blob_sha256=digest, size_bytes=len(canonical_json(value)))
+            .values(content=value, sha256=blob, blob_sha256=blob, size_bytes=len(canonical_json(value)))
         )
         conn.execute(update(t.approval).values(digest=digest))
         conn.execute(update(t.gate).values(digest=digest))

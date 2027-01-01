@@ -1,3 +1,7 @@
+import { currentStateRequest, currentStateTargets } from "./current-state";
+import { fixtureDiagram } from "./design-diagrams";
+import { outsideStackDemo } from "./outside-stack-demo";
+import { fixtureImpact } from "./impact-samples";
 import { skillAddFixture } from "./skill-add";
 import { systemFixture } from "./system";
 import { skillsFixture } from "./skills";
@@ -62,7 +66,8 @@ const sampleSkills = [
     stages: ["ui_prototype", "implement", "review"],
   },
 ];
-export type Scenario = "loading" | "empty" | "error" | "offline" | "stale" | "pending" | "lost-response";
+export type Scenario =
+  "outside-stack" | "loading" | "empty" | "error" | "offline" | "stale" | "pending" | "lost-response";
 export type Lock = { request<T>(name: string, callback: () => Promise<T>): Promise<T> };
 export type FixtureOptions = {
   origin?: string;
@@ -74,6 +79,7 @@ export type FixtureOptions = {
   readableProjects?: readonly string[];
   libraryOwner?: boolean;
   libraryUnavailable?: boolean;
+  agentVersionState?: import("../studio-client").Portfolio["agentVersionState"];
   scenario?: Scenario;
   onStorage(listener: (key: string | null) => void): () => void;
   fault?: { drop?: boolean; pending?: boolean };
@@ -93,6 +99,7 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
   const agents = agentManagementFixture(
     () => projects.filter((p) => authorized(p.projectId)).map((p) => read(p.projectId)),
     options.clock,
+    options.agentVersionState ?? "ok",
   );
   const drafts = agentDraftsFixture(agents.agentRegistry, agents.setRegistry, () =>
     currentFixtureReleases(options.storage),
@@ -138,24 +145,70 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
   const resetNotices = new Map<string, number>();
   let detach: (() => void) | null = null;
   const pending = new Map<string, { action: Action; looks: number; result?: AnyResult }>();
-  const settingValues = new Map<SettingKey, string | import("@/lib/studio-client").ManagerFixSetting>();
+  const settingValues = new Map<
+    SettingKey,
+    string | number | import("@/lib/studio-client").ManagerFixSetting
+  >();
   const settingRevisions = new Map<SettingKey, number>();
-  const settingDefaults: Record<SettingKey, string | import("@/lib/studio-client").ManagerFixSetting | null> =
-    {
-      timezone: "UTC",
-      language: null,
-      dependencies: "off",
-      knowledge: "off",
-      previews: "off",
-      manager_fix: { enabled: true, perTask: 3, perRequest: 10 },
-    };
+  const settingChanges = new Map<
+    SettingKey,
+    { who: string; when: string; fromValue: string; toValue: string; revision: number }[]
+  >();
+  const settingDefaults: Record<
+    SettingKey,
+    string | number | import("@/lib/studio-client").ManagerFixSetting | null
+  > = {
+    execution: "simulated",
+    github: "simulated",
+    merge: "off",
+    bootstrap: "off",
+    timezone: "UTC",
+    language: null,
+    dependencies: "off",
+    knowledge: "off",
+    previews: "off",
+    code_map_prompt: "off",
+    code_map_prompt_tokens: 1500,
+    manager_fix: { enabled: true, perTask: 3, perRequest: 10 },
+  };
   const settingDetail = (key: SettingKey) => ({
     value: settingValues.get(key) ?? settingDefaults[key],
     source: settingValues.has(key) ? ("owner" as const) : ("default" as const),
     changeable: key !== "previews",
     reason: key === "previews" ? "not_configured" : null,
     default: settingDefaults[key],
+    ...(["execution", "github", "dependencies", "bootstrap", "merge"].includes(key)
+      ? {
+          requirements:
+            key === "execution"
+              ? [
+                  { code: "cli_not_ready", met: true },
+                  { code: "account_not_usable", met: true },
+                ]
+              : key === "github"
+                ? [{ code: "repository_token_missing", met: false }]
+                : key === "bootstrap"
+                  ? [
+                      { code: "bootstrap_requires_real_github", met: settingValues.get("github") === "real" },
+                      { code: "creation_token_missing", met: false },
+                    ]
+                  : key === "merge"
+                    ? [
+                        { code: "merge_requires_real_github", met: settingValues.get("github") === "real" },
+                        { code: "restore_not_rehearsed", met: false },
+                      ]
+                    : [],
+          applied: (["api", "worker", "preview"] as const).map((service) => ({
+            service,
+            revision: 0,
+            when: "2026-12-31T08:00:00Z",
+            current: true,
+          })),
+          changes: settingChanges.get(key) ?? [],
+        }
+      : {}),
   });
+  const settingCommands = new Map<string, import("../studio-client").CommandResult<{ revision: number }>>();
   const dailyPolicies = new Map<
     string,
     {
@@ -191,6 +244,7 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
     }
     const state = loaded.data.projects.find((p) => p.projectId === projectId);
     if (!state) throw new Error("project_unavailable");
+    if (options.scenario === "outside-stack") outsideStackDemo(state);
     const snapshot = publicSnapshot(state);
     const sampleRequest = snapshot.requests.find((request) => request.data.key === "REQ-072");
     const verifyArtifact = snapshot.artifacts.find(
@@ -287,6 +341,12 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
   }
   async function write(action: Action, completing = false): Promise<AnyResult> {
     if (!authorized(action.input.projectId)) return deny();
+    if (
+      action.operation === "create" &&
+      action.recordCurrentState &&
+      !/^[A-Za-z0-9_-]{1,100}$/.test(action.input.idempotencyKey)
+    )
+      return { kind: "blocked", reasons: ["invalid_idempotency_key"] };
     if (!options.online() || options.scenario === "offline") return { kind: "blocked", reasons: ["offline"] };
     if (!options.locks) return { kind: "blocked", reasons: ["locks_unavailable"] };
     if (gaps.has(action.input.projectId)) return { kind: "blocked", reasons: ["stream_gap"] };
@@ -300,6 +360,7 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
       const index = data.projects.findIndex((p) => p.projectId === action.input.projectId);
       if (index < 0) return deny();
       const before = data.projects[index];
+      if (options.scenario === "outside-stack") outsideStackDemo(before);
       if (!completing) {
         const existing = [...pending.entries()].find(
           ([, p]) =>
@@ -310,9 +371,15 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
         if (existing)
           return canonical({
             input: existing[1].action.input,
+            currentState:
+              existing[1].action.operation === "create" && !!existing[1].action.recordCurrentState,
             reason: existing[1].action.operation === "close-pr" ? existing[1].action.reason : null,
           }) ===
-            canonical({ input: action.input, reason: action.operation === "close-pr" ? action.reason : null })
+            canonical({
+              input: action.input,
+              currentState: action.operation === "create" && !!action.recordCurrentState,
+              reason: action.operation === "close-pr" ? action.reason : null,
+            })
             ? (existing[1].result ?? { kind: "pending", statusUrl: existing[0] })
             : { kind: "conflict", code: "idempotency_conflict" };
       }
@@ -329,6 +396,21 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
           return { kind: "blocked", reasons: ["clone_required"] };
         if (!action.input.draft && repository?.data.permissions.can_read !== true)
           return { kind: "blocked", reasons: ["read_required"] };
+        if (action.recordCurrentState) {
+          if (before.repositoryHasCode === false)
+            return { kind: "blocked", reasons: ["empty_repository_use_feature"] };
+          if (repository?.data.status !== "ready" || !repository.data.remote_sha)
+            return { kind: "blocked", reasons: ["repository_base_unreadable"] };
+          const paths = data.repositories.currentStatePaths?.[repository.data.repository_id];
+          if (!paths) return { kind: "blocked", reasons: ["repository_base_unreadable"] };
+          const targets = currentStateTargets(paths);
+          if (!targets.write.length) return { kind: "blocked", reasons: ["documents_exist"] };
+          action.currentState = {
+            baseSha: repository.data.remote_sha,
+            existing: targets.existing,
+            write: [targets.write[0], ...targets.write.slice(1)],
+          };
+        }
       }
       const reduced = reduce(before, action);
       if (
@@ -431,6 +513,101 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
   let passwordLoginRequired = true;
   let passwordLoginRevision = 0;
   const client: Omit<StudioClient, "bootstrapProject" | "bootstrapRepository" | "bootstrapScaffold"> = {
+    async designDiagram(projectId, artifactId, kind, language) {
+      const artifact = read(projectId).artifacts.find((item) => item.data.id === artifactId);
+      if (artifact?.content.kind !== "system_design") throw new Error("not_found");
+      return fixtureDiagram(artifact.content.value, kind, language);
+    },
+    async firstRun() {
+      const key = "aegisflow-fixture-first-run";
+      let saved: {
+        mode: "trial" | "real" | null;
+        recoveryConfirmed: boolean;
+        skippedSteps: number[];
+        closed: boolean;
+        revision: number;
+      } = {
+        mode: null,
+        recoveryConfirmed: false,
+        skippedSteps: [],
+        closed: false,
+        revision: 0,
+      };
+      try {
+        saved = { ...saved, ...JSON.parse(options.storage.getItem(key) ?? "{}") };
+      } catch {
+        /* A damaged fixture row starts from the sample defaults. */
+      }
+      const reasons = [
+        saved.recoveryConfirmed ? null : "recovery_not_confirmed",
+        null,
+        saved.mode ? (saved.mode === "real" ? "real_execution_off" : null) : "run_mode_not_chosen",
+        saved.mode === "trial" ? "trial_mode" : "no_enabled_cli",
+        saved.mode === "trial" ? "trial_mode" : "repository_not_connected",
+        "first_request_not_sent",
+      ];
+      let current = true;
+      const steps = ["recovery_file", "machine", "run_mode", "coding_cli", "repository", "first_request"].map(
+        (id, index) => {
+          const reason = reasons[index];
+          const state =
+            reason === null
+              ? "done"
+              : saved.mode === "trial" && (index === 3 || index === 4)
+                ? "skipped"
+                : saved.skippedSteps.includes(index + 1)
+                  ? "skipped"
+                  : current
+                    ? "current"
+                    : "waiting";
+          if (state === "current") current = false;
+          return {
+            id,
+            state,
+            reason: state === "skipped" && saved.skippedSteps.includes(index + 1) ? "left_for_later" : reason,
+          };
+        },
+      );
+      return {
+        mode: saved.mode,
+        recoveryConfirmed: saved.recoveryConfirmed,
+        recoveryReminder: !saved.recoveryConfirmed,
+        skippedSteps: saved.skippedSteps,
+        closed: saved.closed,
+        dailyTokenLimit: 2_000_000,
+        revision: saved.revision,
+        etag: `\"first-run-${saved.revision}\"`,
+        steps,
+      } as import("../studio-client").FirstRunView;
+    },
+    async changeFirstRun(input) {
+      if (!options.online() || options.scenario === "offline") throw new Error("offline");
+      const key = "aegisflow-fixture-first-run";
+      let saved = {
+        mode: null as "trial" | "real" | null,
+        recoveryConfirmed: false,
+        skippedSteps: [] as number[],
+        closed: false,
+        revision: 0,
+      };
+      try {
+        saved = { ...saved, ...JSON.parse(options.storage.getItem(key) ?? "{}") };
+      } catch {
+        /* reset sample row */
+      }
+      if (input.revision !== saved.revision || input.etag !== `\"first-run-${saved.revision}\"`)
+        throw new Error("stale_revision");
+      saved = {
+        ...saved,
+        mode: input.mode === undefined ? saved.mode : input.mode,
+        recoveryConfirmed: input.recoveryConfirmed ?? saved.recoveryConfirmed,
+        skippedSteps: input.skippedSteps ?? saved.skippedSteps,
+        closed: input.closed ?? saved.closed,
+        revision: saved.revision + 1,
+      };
+      options.storage.setItem(key, JSON.stringify(saved));
+      return this.firstRun();
+    },
     async dependencies(projectId, requestId) {
       return dependencies(projectId, requestId);
     },
@@ -673,10 +850,38 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
     acknowledgeNotice: () => options.notice?.clear(),
     ...createRepositoryClient(options, authorized, (id) => gaps.has(id), notify),
     ...bootstrapFixture(options),
+    async createProject(input, key) {
+      if (!options.online() || options.scenario === "offline") throw new Error("offline");
+      if (options.libraryOwner === false) throw new Error("not_found");
+      if (!input.name.trim() || input.name.includes("\0")) throw new Error("invalid_request");
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(key)) throw new Error("invalid_idempotency_key");
+      const storageKey = "aegisflow-fixture-created-projects";
+      const entries = Object.assign(
+        Object.create(null),
+        JSON.parse(options.storage.getItem(storageKey) ?? "{}"),
+      ) as Record<string, { name: string; projectId: string }>;
+      const existing = entries[key];
+      if (existing) {
+        if (existing.name !== input.name) throw new Error("idempotency_conflict");
+        return { projectId: existing.projectId };
+      }
+      const projectId = options.id();
+      entries[key] = { name: input.name, projectId };
+      options.storage.setItem(storageKey, JSON.stringify(entries));
+      return { projectId };
+    },
     async listProjects() {
-      return projects
-        .filter((p) => authorized(p.projectId))
-        .map((p) => ({ projectId: p.projectId, name: p.projectName }));
+      const entries = JSON.parse(
+        options.storage.getItem("aegisflow-fixture-created-projects") ?? "{}",
+      ) as Record<string, { name: string; projectId: string }>;
+      return [
+        ...projects
+          .filter((p) => authorized(p.projectId))
+          .map((p) => ({ projectId: p.projectId, name: p.projectName })),
+        ...Object.values(entries)
+          .filter(() => options.libraryOwner !== false)
+          .map((p) => ({ projectId: p.projectId, name: p.name.trim() })),
+      ];
     },
     async getCommandStatus(statusUrl) {
       const url = sameOriginStatusUrl(statusUrl, options.origin ?? "http://localhost");
@@ -743,6 +948,11 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
         request.data.key === "REQ-071" ? "sealed" : request.data.key === "REQ-073" ? "refused" : "waiting";
       return {
         headSha: null,
+        impacts: fixtureImpact(
+          request.data.key,
+          request.steps.find((step) => step.taskKey !== null)?.taskKey ?? null,
+        ),
+        impactsTruncated: false,
         state,
         verifiedSha: null,
         verifiedAt: null,
@@ -872,7 +1082,11 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
             dropped: [],
             rules: [{ path: "AGENTS.md", start: 1, end: 2, reason: "required", required: true }],
             skills: [{ id: "api-design-principles", source: "shared", reason: "required" }],
-            skipped: [{ id: "docs/example.md", kind: "source", reason: "path_missing" }],
+            skipped:
+              projectId === "fixture-sandbox" &&
+              registry.stages[run.data.stage_id].outputs.some((output) => output.name === "system_design")
+                ? [{ id: "shop-extra", kind: "skill", reason: "over_limit" }]
+                : [{ id: "docs/example.md", kind: "source", reason: "path_missing" }],
             missingSkills: [],
             knowledge: [],
             ...(sampleRequestForTrace &&
@@ -946,6 +1160,7 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
         };
       };
       return {
+        agentVersionState: options.agentVersionState ?? "ok",
         projects: [
           {
             ...a,
@@ -989,6 +1204,7 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
     async settings() {
       if (options.scenario === "error") throw new Error("fixture_error");
       return {
+        runRevision: 0,
         settingDetails: Object.fromEntries(
           (Object.keys(settingDefaults) as SettingKey[]).map((key) => [key, settingDetail(key)]),
         ),
@@ -1015,6 +1231,23 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
         globalDayTokens: 200000,
       };
     },
+    async bootstrapTokenStatus() {
+      return {
+        stored: false,
+        storedAt: null,
+        checkedAt: null,
+        lastUsedAt: null,
+        result: null,
+        permissions: [],
+        revision: 1,
+        etag: '"bootstrap-token-1"',
+        draftId: null,
+        state: null,
+        draftResult: null,
+      };
+    },
+    async saveBootstrapToken() {},
+    async removeBootstrapToken() {},
     async passwordLogin() {
       return {
         required: passwordLoginRequired,
@@ -1031,18 +1264,54 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
       const value = settingDetail("language").value;
       return value === "vi" || value === "en" ? value : null;
     },
+    async diagnostics(lang) {
+      return {
+        text:
+          lang === "vi"
+            ? "Gói chẩn đoán YuCrew\nNền tảng: Chưa có số liệu\nRepository: [ĐÃ CHE]"
+            : "YuCrew diagnostic package\nPlatform: No data\nRepository: [MASKED]",
+        createdAt: new Date().toISOString(),
+      };
+    },
     async setting(key) {
       const revision = settingRevisions.get(key) ?? 0;
       return { ...settingDetail(key), revision, etag: `"setting:${key}-${revision}"` };
     },
     async changeSetting(input) {
+      const previous = settingCommands.get(input.idempotencyKey);
+      if (previous) return previous;
       const revision = settingRevisions.get(input.key) ?? 0;
       if (input.etag !== `"setting:${input.key}-${revision}"` || input.revision !== revision)
         return { kind: "stale", currentRevision: revision };
+      if (
+        input.key === "execution" &&
+        input.value === "claude" &&
+        settingDetail("execution").value === "simulated" &&
+        !input.realExecutionConfirmed
+      )
+        return { kind: "conflict", code: "real_execution_confirmation_required" };
+      const before = settingDetail(input.key).value;
+      if (input.key === "execution" && input.value === "claude" && before === "simulated") {
+        settingChanges.set(input.key, [
+          {
+            who: "owner",
+            when: new Date().toISOString(),
+            fromValue: "simulated",
+            toValue: "claude",
+            revision: revision + 1,
+          },
+        ]);
+      }
       if (input.value === undefined) settingValues.delete(input.key);
       else settingValues.set(input.key, input.value);
       settingRevisions.set(input.key, revision + 1);
-      return { kind: "recorded", value: { revision: revision + 1 } };
+      const result = { kind: "recorded" as const, value: { revision: revision + 1 } };
+      settingCommands.set(input.idempotencyKey, result);
+      if (options.fault?.drop) {
+        options.fault.drop = false;
+        throw new Error("response_lost");
+      }
+      return result;
     },
     async runtime() {
       if (options.scenario === "error") throw new Error("fixture_error");
@@ -1096,13 +1365,18 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
                   cli: "claude",
                   os: "linux",
                   backend: null,
-                  status: "certified",
-                  lockReasons: ["not_enabled", "version_changed"],
-                  certifiedVersion: "2.1.332",
-                  installedVersion: "2.1.333",
-                  certifiedAt: "2026-12-24T01:00:00Z",
+                  status: "blocked",
+                  lockReasons: ["not_certified", "not_enabled", "probe_stale"],
+                  certifiedVersion: null,
+                  installedVersion: null,
+                  certifiedAt: null,
                   enabledAt: null,
                   checkedAt: null,
+                  etag: '"c3f58b2a8e73087d59124a3d:1"',
+                  revision: 1,
+                  recheckNeeded: false,
+                  report: null,
+                  runningStages: 0,
                 },
                 {
                   id: "codex-linux",
@@ -1110,17 +1384,31 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
                   os: "linux",
                   backend: null,
                   status: "blocked",
-                  lockReasons: ["not_supported"],
+                  lockReasons: ["not_certified", "probe_stale"],
                   certifiedVersion: null,
                   installedVersion: null,
                   certifiedAt: null,
                   enabledAt: null,
                   checkedAt: null,
+                  etag: '"5d397d86717a42f5df0cb362:1"',
+                  revision: 1,
+                  recheckNeeded: false,
+                  report: null,
+                  runningStages: 0,
                 },
               ],
         accounts: [],
         slots: { inUse: 2, limit: 3 },
       });
+    },
+    async runtimeProfile() {
+      if (options.scenario === "error") throw new Error("response_lost");
+    },
+    async systemCertify() {
+      return { commandId: "fixture-certification" };
+    },
+    async systemCommand() {
+      return { state: "done", code: null, progress: null, report: null, revision: 1 };
     },
     now: options.clock,
     async audit(projectId, query) {
@@ -1485,8 +1773,26 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
     async closeDesignThread(input) {
       return write({ ...meta(), operation: "close-design-thread", input });
     },
+    async recordCurrentState(input) {
+      if (options.agentVersionState && options.agentVersionState !== "ok")
+        return { kind: "blocked", reasons: [options.agentVersionState] };
+      return typed(
+        await write({
+          ...meta(),
+          operation: "create",
+          recordCurrentState: true,
+          input: { ...currentStateRequest, projectId: input.projectId, idempotencyKey: input.idempotencyKey },
+        }),
+        isKey,
+      );
+    },
     async createRequest(input) {
+      if (options.agentVersionState && options.agentVersionState !== "ok")
+        return { kind: "blocked", reasons: [options.agentVersionState] };
       return typed(await write({ ...meta(), operation: "create", input }), isKey);
+    },
+    async recreateWithLibrary(input) {
+      return typed(await write({ ...meta(), operation: "recreate-library", input }), isKey);
     },
     async decide(input) {
       return typed(await write({ ...meta(), operation: "decide", input }), isDecision);
@@ -1536,7 +1842,10 @@ export function createFixtureClient(options: FixtureOptions): StudioClient {
     },
   };
   // Đường bootstrap bọc các lệnh đọc và lệnh kho của project mới tạo.
-  return Object.assign(client, bootstrapLinkFixture(options.storage, { ...client }));
+  return Object.assign(
+    client,
+    bootstrapLinkFixture(options.storage, { ...client }, options.libraryOwner !== false),
+  );
 }
 export function createBrowserFixtureClient(scenario?: Scenario): StudioClient {
   return createFixtureClient({

@@ -174,3 +174,16 @@ def test_scaffold_pins_active_edited_rules(client, signed_in, project, versioned
     rules = av.load(row(edited)).registry.route_rules
     assert rules is not None
     assert created.route_rules == rules.model_dump(mode="json")
+
+
+def test_start_with_design_uses_design_workflow(client, signed_in, project, engine):
+    response = client.post(
+        f"/api/v1/projects/{project}/bootstrap/scaffold",
+        headers=signed_in | {"Idempotency-Key": "design"},
+        json={"designChoice": "auto"},
+    )
+    assert response.status_code == 201
+    with engine.connect() as conn:
+        row = conn.execute(select(t.request)).one()
+        assert row.workflow == "scaffold-design"
+        assert row.design_choice == "auto"

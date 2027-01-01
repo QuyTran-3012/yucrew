@@ -152,3 +152,20 @@ test("GitHub token stays private and supports keyboard removal at 375 px", async
   await page.screenshot({ path: info.outputPath("github-token-vi-375.png"), fullPage: true });
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
+
+test("code graph controls work with keyboard at each viewport", async ({ page }) => {
+  for (const width of [390, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/workspace/repositories/repository-1?project=fixture-workspace");
+    const toggle = page.getByRole("switch", { name: "Use code graph" });
+    await expect(page.getByRole("heading", { name: "Code graph" })).toBeVisible();
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(toggle).toBeFocused();
+    await expect(page.getByRole("button", { name: "Rebuild" })).toBeDisabled();
+    await page.keyboard.press("Space");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});

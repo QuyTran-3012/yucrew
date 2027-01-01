@@ -522,3 +522,106 @@ def test_list_reads_three_versions_with_one_snapshot_query(
         if limits[version] is not None:
             assert seen[request].stages[stage].budget.max_tokens == limits[version]
     assert seen[unpinned].digest == app.state.registry.digest
+
+
+@pytest.mark.parametrize("choice", ["auto", "always", "skip"])
+def test_design_choice_is_recorded_without_deciding_scope(client, db, signed_in, project, choice):
+    response = create(client, signed_in, project, designChoice=choice, draft=True)
+    assert response.status_code == 201
+    [request] = rows(db, tables.request)
+    assert (request.design_choice, request.design_scope) == (choice, None)
+
+
+def _bare_tree(tmp_path, files):
+    import zlib
+
+    root = tmp_path / "repository.git"
+    (root / "objects").mkdir(parents=True)
+    (root / "refs" / "heads").mkdir(parents=True)
+    (root / "HEAD").write_text("ref: refs/heads/main\n")
+    (root / "config").write_text("[core]\n\trepositoryformatversion = 0\n\tbare = true\n")
+
+    def obj(kind, data):
+        raw = f"{kind} {len(data)}\0".encode() + data
+        oid = hashlib.sha1(raw).hexdigest()
+        directory = root / "objects" / oid[:2]
+        directory.mkdir(exist_ok=True)
+        (directory / oid[2:]).write_bytes(zlib.compress(raw))
+        return bytes.fromhex(oid)
+
+    tree = b"".join(
+        b"100644 " + name.encode() + b"\0" + obj("blob", value.encode())
+        for name, value in sorted(files.items())
+    )
+    tree_id = obj("tree", tree).hex()
+    commit = (
+        f"tree {tree_id}\nauthor Test <test@example.invalid> 0 +0000\n"
+        f"committer Test <test@example.invalid> 0 +0000\n\ntest\n"
+    ).encode()
+    return root, obj("commit", commit).hex()
+
+
+@pytest.mark.parametrize(
+    ("workflow", "choice", "expected"),
+    [
+        ("feature", "skip", "design_skip_requires_code"),
+        ("ui-feature", "skip", "design_skip_requires_code"),
+        ("refactor", "skip", "design_skip_requires_code"),
+        ("bugfix", "auto", "empty_repository_use_feature"),
+        ("small-change", "auto", "empty_repository_use_feature"),
+        ("feature", "auto", None),
+        ("feature", "always", None),
+    ],
+)
+def test_empty_repository_choices(
+    client, signed_in, member_project, bind_repository, tmp_path, workflow, choice, expected
+):
+    root, commit = _bare_tree(
+        tmp_path,
+        {
+            "README.md": "hello",
+            "package.json": "{}",
+            "vite.config.ts": "export default {}",
+            "settings.py": "DEBUG = False",
+        },
+    )
+    project = member_project("empty")
+    bind_repository(project, clone_path=str(root), remote_sha=commit)
+    response = create(
+        client, signed_in, project, workflow=workflow, designChoice=choice, touchesUi=workflow == "ui-feature"
+    )
+    if expected:
+        assert_blocked(response, expected)
+    else:
+        assert response.status_code == 201
+
+
+def test_skip_allowed_with_code_in_pinned_commit(
+    client, signed_in, member_project, bind_repository, tmp_path
+):
+    root, commit = _bare_tree(tmp_path, {"app.py": "print(1)", "README.md": "hello"})
+    project = member_project("code")
+    bind_repository(project, clone_path=str(root), remote_sha=commit)
+    assert create(client, signed_in, project, designChoice="skip").status_code == 201
+
+
+def test_design_choice_defaults_for_every_workflow_but_only_design_workflows_use_it(
+    client, db, signed_in, project
+):
+    assert create(client, signed_in, project).status_code == 201
+    assert create(client, signed_in, project, workflow="bugfix").status_code == 201
+    requests = {item.workflow: item for item in rows(db, tables.request)}
+    assert (requests["feature"].design_choice, requests["feature"].design_scope) == ("auto", None)
+    assert (requests["bugfix"].design_choice, requests["bugfix"].design_scope) == ("auto", None)
+
+
+def test_unknown_commit_leaves_decision_for_worker(
+    client, db, signed_in, member_project, bind_repository, tmp_path
+):
+    root, _ = _bare_tree(tmp_path, {"README.md": "hello"})
+    project = member_project("unknown")
+    bind_repository(project, clone_path=str(root), remote_sha="f" * 40)
+    response = create(client, signed_in, project, designChoice="skip")
+    assert response.status_code == 201
+    [request] = rows(db, tables.request)
+    assert (request.design_choice, request.design_scope) == ("skip", None)

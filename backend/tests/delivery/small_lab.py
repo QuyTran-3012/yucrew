@@ -20,7 +20,7 @@ from aegisflow.db import tables as t
 from aegisflow.db.engine import etag_of
 from aegisflow.delivery.credentials import credential_ref, save_token
 from aegisflow.delivery.transport import Transport
-from aegisflow.execution.adapter import StageResult
+from aegisflow.execution.adapter import LastError, StageResult
 from aegisflow.execution.checks import CheckOutcome
 from aegisflow.execution.fake_adapter import FakeAdapter
 from aegisflow.execution.repro_stage import confirm_repro
@@ -189,7 +189,7 @@ class SmallLab:
             self.attempt_tasks[data.attempt_id] = data.task_key
             if data.task_key == "TASK-002":
                 self.second_saw_first = "? 50 :" in (work / "src/list-notes.mjs").read_text()
-            names = adapter_outputs(REGISTRY.stages[data.stage_id], data.workflow)
+            names = adapter_outputs(REGISTRY.stages[data.stage_id], data.workflow, data.design_choice)
             drafts = {}
             for name in names:
                 if name in self.script:
@@ -207,6 +207,13 @@ class SmallLab:
                     drafts[name] = dict(criteria=[criterion])
                 elif name == "requirements":
                     drafts[name] = "Update default limit."
+                elif name == "intake_facts":
+                    drafts[name] = {
+                        "changes_data": False,
+                        "changes_api": False,
+                        "large": False,
+                        "reason": "Test request does not change data or API.",
+                    }
                 elif name == "plan_md":
                     drafts[name] = "Update default and test."
                 elif name == "plan":
@@ -242,8 +249,8 @@ class SmallLab:
                 )
                 receipt = UsageRecord(adapter_call_key=data.attempt_id, **usage)
                 return StageResult(receipts=(receipt,))
-            except ArtifactError:
-                return StageResult(error_kind=ErrorKind.ARTIFACT_INVALID)
+            except ArtifactError as error:
+                return StageResult(error_kind=ErrorKind.ARTIFACT_INVALID, cause=LastError(code=error.code))
 
         return StubAdapter(run)
 
@@ -308,12 +315,14 @@ class SmallLab:
             self.client, self.signed_in, self.engine, self.store, self.project, drain=False, workflow=workflow
         )
         assert request is not None
+        with self.engine.begin() as conn:
+            conn.execute(t.request.update().where(t.request.c.id == request.id).values(base_sha=self.base))
         self.github.intent.branch = "aegisflow/" + request.key
         return request
 
     def resume(self, request, until=None):
         """Chạy tiếp cùng một yêu cầu đến khi hết việc."""
-        for _ in range(5):
+        for _ in range(10):
             run_jobs(self.engine, self.store, self.adapter, policy=self.policy)
             with self.engine.connect() as conn:
                 row = conn.execute(select(t.request).where(t.request.c.id == request.id)).one()

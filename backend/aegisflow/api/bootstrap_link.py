@@ -3,7 +3,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Body, Depends, Request, Response
 from pydantic import Field
 from sqlalchemy import Connection, insert, select, update
 
@@ -26,6 +26,7 @@ from aegisflow.api.sessions import Actor
 from aegisflow.context import agent_pins
 from aegisflow.contracts.base import Contract
 from aegisflow.db import tables as t
+from aegisflow.orchestration.registry import DesignChoice
 
 router = APIRouter()
 
@@ -126,11 +127,18 @@ def repository(
 
 
 class ScaffoldBody(Contract):
-    pass
+    designChoice: DesignChoice = "skip"
+
+
+_DEFAULT_SCAFFOLD_BODY = ScaffoldBody()
 
 
 @router.post("/api/v1/projects/{project_id}/bootstrap/scaffold")
-def scaffold(http: Request, ctx: Annotated[CommandContext, Depends(command_context)]) -> Response:
+def scaffold(
+    http: Request,
+    ctx: Annotated[CommandContext, Depends(command_context)],
+    body: Annotated[ScaffoldBody, Body()] = _DEFAULT_SCAFFOLD_BODY,
+) -> Response:
     """Mở request sinh mã đầu tiên. Mỗi project chỉ một lần, kể cả khi request đó bị hủy."""
     with ctx.engine.connect() as conn:
         require_project(ctx.actor, ctx.project_id, conn)
@@ -167,14 +175,22 @@ def scaffold(http: Request, ctx: Annotated[CommandContext, Depends(command_conte
             return Blocked(("base_moved",))
         name = conn.scalar(select(t.project.c.name).where(t.project.c.id == ctx.project_id)) or ""
         request_id = uuid.uuid4().hex
-        body = NewRequest(
+        request_body = NewRequest(
             title=("Scaffold: " + " ".join(name.split()))[:MAX_TITLE],
-            workflow=next(key for key, workflow in registry.workflows.items() if workflow.generated),
+            workflow="scaffold" if body.designChoice == "skip" else "scaffold-design",
+            designChoice="auto" if body.designChoice == "skip" else body.designChoice,
             touchesUi=False,
             touchesBackend=False,
         )
         outcome = insert_request(
-            ctx, registry, body, conn, request_id=request_id, generated=True, bundle=bundle, prepared=prepared
+            ctx,
+            registry,
+            request_body,
+            conn,
+            request_id=request_id,
+            generated=True,
+            bundle=bundle,
+            prepared=prepared,
         )
         if not isinstance(outcome, Recorded):
             return outcome
@@ -185,4 +201,4 @@ def scaffold(http: Request, ctx: Annotated[CommandContext, Depends(command_conte
         )
         return Recorded(outcome.value | {"requestId": request_id}, status=outcome.status)
 
-    return run_command(ctx, "bootstrap-scaffold", "bootstrap", ScaffoldBody(), handle)
+    return run_command(ctx, "bootstrap-scaffold", "bootstrap", body, handle)

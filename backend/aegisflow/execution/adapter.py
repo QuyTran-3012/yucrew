@@ -6,6 +6,7 @@ from typing import Annotated, Literal, Protocol
 
 from pydantic import Field
 
+from aegisflow.contracts.artifacts import DesignScope, IntakeFacts
 from aegisflow.contracts.base import Contract, FrozenMap, GitSha, Id, RequestKey, Revision, Sha256, TaskKey
 from aegisflow.contracts.entities import ErrorKind
 from aegisflow.contracts.usage import UsageRecord
@@ -34,6 +35,7 @@ class DesignThreadFeedback(Contract):
 class PinnedRoute(Contract):
     cli: Literal["claude", "codex"]
     model: str
+    effort: Literal["low", "medium", "high"] | None = None
     account_id: Id
     account_epoch: int
     reason: str
@@ -52,6 +54,9 @@ class StageInput(Contract):
     title: str
     description: str | None
     workflow: Id
+    design_choice: Literal["auto", "always", "skip"] | None = None
+    design_scope: DesignScope | None = None
+    intake_facts: IntakeFacts | None = None
     touches_ui: bool
     touches_backend: bool
     stage_id: Id

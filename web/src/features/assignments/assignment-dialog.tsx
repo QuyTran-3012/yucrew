@@ -10,7 +10,8 @@ import { routeReason } from "@/lib/route-codes";
 import { useLocale } from "@/lib/i18n/provider";
 import { en, vi } from "./messages";
 
-type Pair = { accountId: string; model: string };
+type Effort = "low" | "medium" | "high";
+type Pair = { accountId: string; model: string; effort?: Effort | null };
 const same = (a: Pair, b: Pair) => a.accountId === b.accountId && a.model === b.model;
 
 export function AssignmentDialog({
@@ -33,7 +34,7 @@ export function AssignmentDialog({
   const known = options.flatMap((o) => o.models.map((model) => ({ accountId: o.accountId, model })));
   const stored = row.revision > 0;
   const [picks, setPicks] = useState<(Pair | null)[]>(() =>
-    stored ? row.choices.map(({ accountId, model }) => ({ accountId, model })) : [null],
+    stored ? row.choices.map(({ accountId, model, effort }) => ({ accountId, model, effort })) : [null],
   );
   // Lựa chọn đã lưu mà nay bị tắt hay gỡ vẫn hiện, kèm lý do, để người dùng tự bỏ.
   const gone = (stored ? row.choices : []).filter((c) => !known.some((k) => same(k, c)));
@@ -49,15 +50,23 @@ export function AssignmentDialog({
         </DialogTitle>
         <ol className="space-y-3">
           {picks.map((pick, index) => (
-            <li key={index} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
+            <li
+              key={index}
+              className="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.8fr)_auto_auto]"
+            >
               <Select
                 aria-label={`${m.choice} ${index + 1}`}
                 className="w-full"
                 disabled={busy}
                 value={pick ? pairs.findIndex((p) => same(p, pick)) : ""}
-                onChange={(event) =>
-                  set(index, event.target.value === "" ? null : pairs[Number(event.target.value)])
-                }
+                onChange={(event) => {
+                  if (event.target.value === "") return set(index, null);
+                  const pair = pairs[Number(event.target.value)];
+                  set(index, {
+                    ...pair,
+                    effort: pair.model.startsWith("claude-haiku") ? null : (pick?.effort ?? null),
+                  });
+                }}
               >
                 <option value="">{m.pick}</option>
                 {options
@@ -88,6 +97,28 @@ export function AssignmentDialog({
                   </option>
                 ))}
               </Select>
+              <div className="min-w-0">
+                <Select
+                  aria-label={`${m.effort} ${index + 1}`}
+                  className="w-full"
+                  disabled={busy || !pick || pick.model.startsWith("claude-haiku")}
+                  value={pick?.effort ?? ""}
+                  onChange={(event) =>
+                    set(
+                      index,
+                      pick ? { ...pick, effort: (event.target.value || null) as Effort | null } : null,
+                    )
+                  }
+                >
+                  <option value="">{m.effortDefault}</option>
+                  <option value="low">{m.effortLow}</option>
+                  <option value="medium">{m.effortMedium}</option>
+                  <option value="high">{m.effortHigh}</option>
+                </Select>
+                {pick?.model.startsWith("claude-haiku") && (
+                  <p className="mt-1 text-xs text-muted-foreground">{m.effortUnsupported}</p>
+                )}
+              </div>
               <Button
                 variant="ghost"
                 size="icon"
@@ -137,7 +168,18 @@ export function AssignmentDialog({
           <Button variant="outline" disabled={busy} onClick={onClose}>
             {m.cancel}
           </Button>
-          <Button disabled={busy || !chosen.length} onClick={() => onSave(chosen)}>
+          <Button
+            disabled={busy || !chosen.length}
+            onClick={() =>
+              onSave(
+                chosen.map(({ accountId, model, effort }) => ({
+                  accountId,
+                  model,
+                  ...(effort ? { effort } : {}),
+                })),
+              )
+            }
+          >
             {m.save}
           </Button>
         </div>
