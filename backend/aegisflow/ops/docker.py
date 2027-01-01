@@ -325,18 +325,24 @@ class Manager:
                 f"label=com.docker.compose.service={compose_service}",
             )
             ids = result.stdout.decode("ascii").split()
-            if len(ids) != 1 or not ids[0].isalnum():
+            if not ids or any(not value.isalnum() for value in ids):
                 raise ManagerError("docker_error")
-            objects = json.loads(self.docker.run("inspect", ids[0]).stdout)
-            labels = objects[0]["Config"]["Labels"]
-            if (
-                len(objects) != 1
-                or objects[0]["Id"] != ids[0]
-                or labels.get("aegisflow.install") != self.docker.install_id
-                or labels.get("com.docker.compose.service") != compose_service
-            ):
+            objects = json.loads(self.docker.run("inspect", *ids).stdout)
+            if len(objects) != len(ids) or {obj["Id"] for obj in objects} != set(ids):
                 raise ManagerError("docker_error")
-            return ids[0]
+            services = []
+            for obj in objects:
+                labels = obj["Config"]["Labels"] or {}
+                if (
+                    labels.get("aegisflow.install") != self.docker.install_id
+                    or labels.get("com.docker.compose.service") != compose_service
+                ):
+                    raise ManagerError("docker_error")
+                if labels.get("com.docker.compose.oneoff", "").lower() != "true":
+                    services.append(obj["Id"])
+            if len(services) != 1:
+                raise ManagerError("docker_error")
+            return services[0]
         except (DockerError, ValueError, KeyError, IndexError, TypeError, UnicodeError):
             raise ManagerError("docker_error") from None
 
@@ -375,7 +381,11 @@ class Manager:
                 labels = obj["Config"]["Labels"] or {}
                 service = labels.get("com.docker.compose.service")
                 service = "database" if service == "db" else service
-                if labels.get("aegisflow.install") != self.docker.install_id or service not in SERVICES:
+                if (
+                    labels.get("aegisflow.install") != self.docker.install_id
+                    or service not in SERVICES
+                    or labels.get("com.docker.compose.oneoff", "").lower() == "true"
+                ):
                     continue
                 if service in found:
                     duplicates.add(service)

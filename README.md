@@ -35,17 +35,16 @@ _Screenshots use the sample data of the simulated mode._
 
 ### Key capabilities
 
-- **Approval gates**: work stops for you at the plan, at the design when there is one, and at the pull request.
+- **Approval gates**: work stops for you at the plan, at the UI prototype when there is one, and at the pull request.
 - **Accounts and models**: sign in with Claude Code or Codex, or add an API key. Choose which account and model does which job, with a fallback order for when a quota runs out.
 - **Isolation**: agent steps run in Docker containers of their own, with only the permissions declared for that step.
 - **Library**: rules, examples and checks for 19 stacks, among them Next.js, NestJS, FastAPI, Vue, Rust, PostgreSQL and Playwright. It is in use as soon as YuCrew is installed. For each project you confirm which stacks apply on its **Project stacks** page, with **Confirm selection**.
-- **Skills**: see which skill each step uses and why. You can also read the source and risks of a skill from a link and prepare it as a draft.
+- **Skills**: see which skills each step uses and why. Selection follows the stage, stack, files and known facts, with at most 10 skills including dependencies. Lower-priority groups that do not fit are left out and shown under **Skills left out**; the step still runs. Some bundled skills are not attached to any stage. A skill from a link can be inspected and prepared as a draft.
 - **Ask Manager**: ask about your projects in plain language. Answers link to their sources, and it can only read.
 - **Cost**: tokens per project, day and step, with daily limits you set.
-- **System page**: the state, logs and disk use of the services in this installation.
-- **Code map**: see how to [enable it and understand impact checks](docs/operations/code-map.md).
-
-Hướng dẫn K32 bằng tiếng Việt: [thiết kế hệ thống, rà và duyệt, stack ngoài Library, ghi hiện trạng repo, sơ đồ và trần 10 skill](docs/operations/system-design.md). Hướng dẫn nêu giới hạn triển khai sơ đồ và phần chưa xác minh với model thật.
+- **Docker & system**: service health, masked logs, disk use, permitted service actions and backups for this installation. Cleanup offers a preview and confirmation and only removes eligible resources belonging to this installation.
+- **Code map and impact checks**: repository maps help find related code; verification checks affected callers and interfaces even without a map. See below for defaults and limits.
+- **Manager recovery**: enabled by default, with retry limits. It can retry, change the model or split unfinished work within the approved scope and budget; it asks you when it needs a decision.
 
 |                    Approvals                     |                   Skills                   |
 | :----------------------------------------------: | :----------------------------------------: |
@@ -57,7 +56,8 @@ Hướng dẫn K32 bằng tiếng Việt: [thiết kế hệ thống, rà và du
 
 ```mermaid
 flowchart LR
-    A[Request] --> B[Plan]
+    A[Request] --> S[System design and review<br/>when needed]
+    S --> B[Plan]
     B --> C{You approve<br/>the plan}
     C --> D[Implement<br/>and verify<br/>each task]
     D --> E[Verify the<br/>whole change]
@@ -68,7 +68,19 @@ flowchart LR
     I --> J{You approve<br/>the pull request}
 ```
 
-Requests that need a design get a prototype and a third gate before any code is written. There are separate workflows for features, bug fixes, refactors, small changes, UI features and new projects; they are plain YAML in [`workflows/`](workflows/).
+Requests that need UI design also get a prototype and a separate approval gate before implementation. There are separate workflows for features, bug fixes, refactors, small changes, UI features and new projects; they are plain YAML in [`workflows/`](workflows/).
+
+For features, UI features and refactors, **System design** defaults to **Automatic**: data changes, API changes or a large change get a design of the changed parts. **Always design** requests one even for smaller work; **Skip** goes straight to planning on a repository with code. An empty repository needs a full design unless you use the quick template path. Bug fixes and small changes keep their shorter workflows and require existing code.
+
+The design covers technologies and versions, components, connections, data, APIs, folders, decisions and assumptions. Full designs and large changes get a read-only **Design review**, preferring another CLI unless you assign the reviewer yourself. The page labels **Same AI type as designer** or **Not reviewed** when applicable. You approve the system design, review and plan together; changes invalidate that approval. **Return for changes** offers **Revise design** or **Revise plan only**.
+
+**Architecture diagram** and **Data diagram** are rendered from the saved design with archify in an isolated container. Install and update try to build the renderer; if it is unavailable, busy or fails, the lists and tables remain available for approval. Diagrams do not call a model.
+
+If a technology or version is outside the request's pinned Library, approval requires a choice: **Proceed and add later** records the missing rules for review; **Change to an available stack** returns to design; **Add to Library first** stops the request until it can be recreated and approved against a newer Library. The last option is locked on installations that cannot import Library content, including the standard Docker installation. A changed plan requires a new choice.
+
+On a repository page, **Record current state** opens a separate request and costs tokens. It can write only missing documentation in `docs/architecture/current-state.md` and `docs/design-system.md`, preserving recognized equivalent documents. The server enforces that limit; source code, deletions, renames and symlinks are outside it. File and line citations are checked against the base commit; their meaning still needs review. After the pull request is merged, the default documents inform later requests.
+
+Repository code maps are enabled by default; **Use code graph** toggles a repository's map and **Rebuild** requests a fresh one. **Settings → Add code graph to prompts** is off by default, capped at 1,500 tokens per stage, and excluded for repositories with fewer than 30 code files. The agent's map tool also needs a current map and a CLI certification covering it. Impact checks are on by default independently of prompt settings. Missing maps fall back to ordinary checks; partial results are marked incomplete and are not proof that a change is safe. Maps are rebuilt after restore rather than included in backups.
 
 ---
 
@@ -91,7 +103,7 @@ For a one-line fix, the CLI on its own is quicker.
 
 ## Quick start
 
-A new installation is **simulated**: the whole flow runs, but no model is called and nothing is sent to GitHub. You can try it without an account.
+A new installation defaults to **simulated** execution and GitHub: no model is called and nothing is sent to GitHub. Repository creation, package installation and merging are off. You can try the workflow without an account.
 
 ### Requirements
 
@@ -122,13 +134,9 @@ https://console.yucrew.localhost:18443/login
 
 ### 2. Trust the certificate and keep the recovery file
 
-YuCrew makes its own HTTPS certificate. Import this file into your browser's list of authorities:
+YuCrew makes its own HTTPS certificate. Import `caddy/caddy/pki/authorities/local/root.crt` from the installation data folder into your browser's list of authorities.
 
-```text
-~/.local/share/yucrew/caddy/caddy/pki/authorities/local/root.crt
-```
-
-Copy `~/.local/share/yucrew/backups/owner-recovery` to a safe place away from this machine. You need it if you forget the password.
+Copy `backups/owner-recovery` from that folder to a safe place away from this machine. You need it if you forget the password.
 
 ### 3. Check the installation
 
@@ -136,7 +144,11 @@ Copy `~/.local/share/yucrew/backups/owner-recovery` to a safe place away from th
 ./yucrew doctor
 ```
 
-Each line should say `ok`. Tools you have not set up show `optional`, which is fine in simulated mode. Now create a project, send a request and approve its plan to see how the pieces fit together.
+Each line should say `ok`. Tools you have not set up show `optional`, which is fine in simulated mode.
+
+After login, the **First run guide** offers **Try it out** or **Set up for real work**. It walks through the recovery file, machine checks, run mode, CLI, GitHub project and first request. You can leave steps for **Later** and reopen it from **Settings → Open first run guide**. The trial path can create a sample project and send a simulated request.
+
+For setup, use **Accounts & models** to check and enable a CLI and add accounts; **Assignments** to choose accounts and models for stages; **Settings → What really runs** to control real execution, GitHub, packages, repository creation and merging; and **Cost** for daily limits. **Settings → Report an error** lets you read, copy or save a masked diagnostic package; it sends nothing automatically.
 
 <details>
 <summary><b>Let your coding agent install it</b> (copy this prompt)</summary>
@@ -159,45 +171,41 @@ Do not read anything in the `secrets` or `backups` folders, and do not enable re
 <details>
 <summary>Set up the tools, certify a CLI and enable it</summary>
 
-1. Open `~/.local/share/yucrew/config` and add one `KEY=VALUE` per line. Paths must be absolute and must not contain a symlink.
+1. Open `config` in the installation data folder and add one `KEY=VALUE` per line. Paths must be absolute and must not contain a symlink.
 
-   | Key                                         | Value                                                                                      |
-   | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
-   | `YUCREW_CLAUDE_PATH` or `YUCREW_CODEX_PATH` | The CLI you want to use                                                                    |
-   | `YUCREW_GITLEAKS_PATH`                      | Gitleaks. Without it the security step stops the request.                                  |
-   | `YUCREW_SEMGREP_VENV`                       | Folder of the Python environment that holds Semgrep. Also needed by the security step.     |
-   | `YUCREW_GITHUB`                             | `real`, to open real draft pull requests. The default, `simulated`, never contacts GitHub. |
+   | Key                                         | Value                                                                                  |
+   | ------------------------------------------- | -------------------------------------------------------------------------------------- |
+   | `YUCREW_CLAUDE_PATH` or `YUCREW_CODEX_PATH` | The CLI you want to use                                                                |
+   | `YUCREW_GITLEAKS_PATH`                      | Gitleaks. Without it the security step stops the request.                              |
+   | `YUCREW_SEMGREP_VENV`                       | Folder of the Python environment that holds Semgrep. Also needed by the security step. |
 
-   The [Docker guide](docs/operations/docker-install.md) lists the other keys, such as those for the browser check.
+   The [Docker guide (Vietnamese)](docs/operations/docker-install.md) lists the other keys, such as those for the browser check.
 
-2. Switch to real execution:
-
-   ```bash
-   ./yucrew install --execution claude
-   ```
-
-   `claude` is the name of the real mode; it covers Codex too.
-
-3. Certify the CLI. This tests the isolation with your copy of the CLI and a fake model, so it spends no tokens:
+2. Run `./yucrew install` again to apply the tool mounts, then certify and enable the CLI:
 
    ```bash
    ./yucrew certify claude
-   ```
-
-4. Read the conditions it shows, then enable it:
-
-   ```bash
    ./yucrew enable claude
    ```
 
-   For Codex, use `codex` in steps 3 and 4.
+   For Codex, use `codex`. Certification runs your real CLI with a fake model and spends no model tokens. Enabling requires acceptance of the displayed terms and exceptions. You can also use **Check** on the CLI card in **Accounts & models**, then acknowledge the terms and exceptions and choose **Enable Claude Code** or **Enable Codex**.
 
-5. In the console, open **Accounts & models** to add an account, and **Cost** to set a daily limit.
-6. Connect a GitHub repository and send a request. Merging stays off unless you turn it on; you merge the pull request on GitHub.
+3. Add an account in **Accounts & models**, check its models, choose assignments and set a daily limit on **Cost**.
+4. In **Settings → What really runs**, enable **Run models** after confirming the costs and risks. Its backend mode is named `claude` and covers Codex too. Enable real **GitHub** for repository access and draft pull requests, and **Install packages** when the approved work needs dependencies. The page explains unmet prerequisites. Settings apply to the API immediately; the worker finishes active stages and restarts automatically.
+5. Connect a repository or create one as below, then send a request. **Merge** stays off unless you enable it; otherwise merge on GitHub yourself.
 
-Certify again whenever the CLI changes. YuCrew refuses a version it has not checked.
+After `./yucrew update`, check the CLI cards before real work. The update builds the certification image; it does not certify or enable a CLI for you. A changed binary or version needs certification again. After any successful certification, enable the CLI again before using it.
 
 </details>
+
+### 5. Create an app or connect existing code
+
+Open **New project** and choose:
+
+- **Create a new repository**: preview the Next.js + TypeScript template, check the GitHub destination and confirm **Create repository**. This needs real GitHub, **Create repositories** enabled and a **Repository creation token** saved in Settings. It creates an empty repository and a README seed first. Follow **Create the project**, save a repository-scoped token, **Connect the repository**, then **Clone the repository**. Leave **Design first (recommended)** selected and choose **Open the first request**: AI designs and reviews the app, you approve the design and plan, then YuCrew builds the scaffold. **Quick trial — skip design** uses a template plan that still needs approval. The scaffold matches the agreed preview; app-specific features need a later feature request. The first request only starts while the default branch still contains the untouched seed commit.
+- **Existing repository**: enter the project name and GitHub HTTPS address, check access with a fine-grained token scoped to that repository (**Contents** and **Pull requests**, both **Read and write**), select the default branch and choose **Connect repository**. Classic tokens and SSH are not supported by this setup flow. In simulated GitHub mode, the token can be stored but no GitHub check or connection occurs; enable real GitHub and return to continue. Wait for a ready clone before sending work.
+
+The creation token has broader permissions than a repository token; the Settings panel supports checking, replacing and removing it. Confirm the project's stacks with **Project stacks → Confirm selection** before real work.
 
 ---
 
@@ -222,11 +230,15 @@ Certify again whenever the CLI changes. YuCrew refuses a version it has not chec
 
 `update` backs up first. If the new version fails its checks, it goes back to the old one, and anything written after that backup can be lost. A backup on the same disk does not help when the disk fails, so copy the `backups` folder elsewhere.
 
-After a restore, check your data and then let work start again:
+On **Docker & system**, **Back up now** creates and verifies a backup; **Check again** verifies saved backups. The page shows backup dates, sizes, versions, check results and disk warnings. Data restore and password recovery remain terminal operations.
+
+After a restore, work stays paused. Check restored data, reconnect accounts and reconcile unfinished GitHub operations. Complete the three checks on **Docker & system** and choose **Resume services**, or use:
 
 ```bash
 ./yucrew admin service-resume
 ```
+
+If it reports `reconciliation_required`, review the affected pull requests on GitHub, then use `./yucrew admin service-resume --github-checked`.
 
 `./yucrew uninstall --delete-data <install-name>` deletes the data as well. This cannot be undone.
 
@@ -237,16 +249,16 @@ After a restore, check your data and then let work start again:
 
 Time zone, language, limits and most features are on the **Settings** page. These have to be chosen **before the first install**, as environment variables:
 
-| Variable                    | Default                 | Meaning                                                           |
-| --------------------------- | ----------------------- | ----------------------------------------------------------------- |
-| `YUCREW_HOME`               | `~/.local/share/yucrew` | Where all data lives. Use a short absolute path without symlinks. |
-| `YUCREW_INSTALL`            | random                  | Name of the installation.                                         |
-| `YUCREW_CONSOLE_PORT`       | `18443`                 | Console, over HTTPS                                               |
-| `YUCREW_API_PORT`           | `18100`                 | API                                                               |
-| `YUCREW_WEB_PORT`           | `13100`                 | Web server behind the console                                     |
-| `YUCREW_DB_PORT`            | `55432`                 | PostgreSQL                                                        |
-| `YUCREW_PREVIEW_PORT`       | `18102`                 | Previews                                                          |
-| `YUCREW_PREVIEW_HTTPS_PORT` | `18444`                 | Previews, over HTTPS                                              |
+| Variable                    | Default                    | Meaning                                                           |
+| --------------------------- | -------------------------- | ----------------------------------------------------------------- |
+| `YUCREW_HOME`               | user data folder, `yucrew` | Where all data lives. Use a short absolute path without symlinks. |
+| `YUCREW_INSTALL`            | random                     | Name of the installation.                                         |
+| `YUCREW_CONSOLE_PORT`       | `18443`                    | Console, over HTTPS                                               |
+| `YUCREW_API_PORT`           | `18100`                    | API                                                               |
+| `YUCREW_WEB_PORT`           | `13100`                    | Web server behind the console                                     |
+| `YUCREW_DB_PORT`            | `55432`                    | PostgreSQL                                                        |
+| `YUCREW_PREVIEW_PORT`       | `18102`                    | Previews                                                          |
+| `YUCREW_PREVIEW_HTTPS_PORT` | `18444`                    | Previews, over HTTPS                                              |
 
 Every port listens on `127.0.0.1` only. If you changed `YUCREW_HOME`, set it again for every later command.
 
@@ -258,7 +270,7 @@ Every port listens on `127.0.0.1` only. If you changed `YUCREW_HOME`, set it aga
 
 You pay your model provider directly, through your own account or API key. The default limits are 2,000,000 tokens a day per project and 4,000,000 for the whole installation. Lower them on the **Cost** page before your first real request.
 
-Lowering a limit does not stop a step that is already running; new steps wait. If YuCrew cannot tell what a call used, it says **Unknown** instead of showing zero. More in [Cost and limits](docs/operations/cost-and-limits.md).
+Lowering a limit does not stop a step that is already running; new steps wait. If YuCrew cannot tell what a call used, it says **Unknown** instead of showing zero. More in [Cost and limits (Vietnamese)](docs/operations/cost-and-limits.md).
 
 ---
 
@@ -267,7 +279,7 @@ Lowering a limit does not stop a step that is already running; new steps wait. I
 - **Docker access is close to root access.** The worker, preview and system services use the Docker socket. Install YuCrew only on a machine you control, and only point it at repositories you trust.
 - **Agents run real commands** inside containers. The permissions of each step are in [`config/permissions.yaml`](config/permissions.yaml), and rules in a repository cannot widen them.
 - **Your code goes to the model provider you choose.** Each step sends the parts of the repository it needs.
-- **Your personal logins are not touched.** YuCrew does not read `~/.claude` or `~/.codex`. You sign in separately, and the CLI keeps that login in the YuCrew data folder.
+- **Your personal logins are not touched.** YuCrew does not read your personal CLI login folders. You sign in separately, and the CLI keeps that login in the YuCrew data folder.
 - **Backups do not contain logins.** After a restore you sign in to your accounts again.
 
 Found a security problem? Use **Report a vulnerability** on the Security tab instead of opening an issue.
@@ -293,10 +305,9 @@ For anything else, start with `./yucrew doctor` and `./yucrew logs worker`.
 ## What is not ready yet
 
 - Windows (WSL2), macOS and ARM.
-- **The Manager's automatic recovery.** It can retry, change the model or split a failed task by itself, but its permission tests are not finished. Until they are, turn off **The Manager fixes errors on its own** on the **Settings** page.
 - **Changes made in the Agent Registry.** On a Docker installation you can prepare and check a draft, but not switch it on yet. That covers a skill added from a link, an edited prompt and another Library release. The built-in skills and the Library that ships with YuCrew work without this step.
-- Moving an older, non-Docker installation to Docker with one command.
-- The documentation in `docs/` is in Vietnamese only.
+- The operations guides are in Vietnamese; there are no English equivalents yet. [Installation](docs/operations/docker-install.md), [new projects](docs/operations/new-project.md), [system design](docs/operations/system-design.md), [code maps and impact checks](docs/operations/code-map.md) and [skills](docs/operations/agents.md) give more detail.
+- Real-model design quality and token savings from the new skills have not been established. Offline tests do not prove those benefits, and new-project setup has not been validated against real GitHub.
 - No independent security review has been done.
 
 ---

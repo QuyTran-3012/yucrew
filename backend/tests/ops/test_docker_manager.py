@@ -98,6 +98,98 @@ def test_multiple_containers_fail_closed():
     assert all(call[0] != "restart" for call in docker.calls)
 
 
+class ComposeDocker(RecordingDocker):
+    def __init__(self, labels):
+        super().__init__(tuple(f"abc{i}" for i in range(len(labels))))
+        self.objects = [
+            {
+                "Id": ident,
+                "Name": "/" + ident,
+                "Image": "sha256:used",
+                "Config": {
+                    "Labels": {
+                        "aegisflow.install": self.install_id,
+                        "com.docker.compose.service": "worker",
+                        **extra,
+                    },
+                    "Image": "worker:1",
+                },
+                "State": {
+                    "Running": True,
+                    "Status": "running",
+                    "FinishedAt": "2026-01-01T00:00:00Z",
+                },
+            }
+            for ident, extra in zip(self.matches, labels, strict=True)
+        ]
+
+    def run(self, *args, **kwargs):
+        if args[0] == "inspect":
+            self.calls.append(args)
+            objects = [obj for obj in self.objects if obj["Id"] in args]
+            return subprocess.CompletedProcess(args, 0, json.dumps(objects).encode(), b"")
+        return super().run(*args, **kwargs)
+
+
+@pytest.mark.parametrize("oneoff", ("True", "true", "TRUE"))
+def test_service_lookup_ignores_oneoff(oneoff):
+    docker = ComposeDocker(({}, {"com.docker.compose.oneoff": oneoff}))
+    assert Manager(docker).service_container("worker") == "abc0"
+
+
+@pytest.mark.parametrize("oneoff", ("True", "true", "TRUE"))
+@pytest.mark.parametrize("regular", ({}, {"com.docker.compose.oneoff": "False"}))
+def test_oneoff_does_not_replace_service_status_actions_or_logs(oneoff, regular):
+    docker = ComposeDocker(({"com.docker.compose.oneoff": oneoff}, regular))
+    manager = Manager(docker)
+    worker = next(item for item in manager.status()["services"] if item["id"] == "worker")
+    assert worker["state"] == "running"
+    assert worker["actions"] == ["logs", "restart", "stop"]
+    assert next(call for call in docker.calls if call[0] == "stats")[4:] == ("abc1",)
+    assert manager.service_container("worker") == "abc1"
+    for action in ("start", "stop", "restart"):
+        manager.service_action("worker", action)
+        assert docker.calls[-1] == (action, "abc1")
+    manager.logs("worker", 200)
+    assert docker.calls[-1] == ("logs", "--timestamps", "--tail", "200", "abc1")
+
+
+@pytest.mark.parametrize(
+    "labels,state",
+    (
+        (({"com.docker.compose.oneoff": "True"},), "missing"),
+        (({}, {}, {"com.docker.compose.oneoff": "True"}), "failed"),
+    ),
+)
+def test_oneoff_only_or_duplicate_regular_services_fail_closed(labels, state):
+    docker = ComposeDocker(labels)
+    manager = Manager(docker)
+    worker = next(item for item in manager.status()["services"] if item["id"] == "worker")
+    assert worker["state"] == state
+    assert worker["actions"] == []
+    with pytest.raises(ManagerError, match="docker_error"):
+        manager.service_action("worker", "restart")
+    with pytest.raises(ManagerError, match="docker_error"):
+        manager.logs("worker", 200)
+    assert not any(call[0] in ("restart", "logs") for call in docker.calls)
+
+
+def test_oneoff_remains_in_cleanup_inventory_and_protects_its_image():
+    docker = ComposeDocker(({"com.docker.compose.oneoff": "True"},))
+    docker.objects[0]["State"].update(Running=False, Status="exited")
+    manager = Manager(docker)
+    containers, _, _ = manager._inventory()
+    assert containers == docker.objects
+    images = [
+        {
+            "Id": "sha256:used",
+            "Config": {"Labels": {"aegisflow.install": docker.install_id}},
+            "Created": "2026-01-01T00:00:00Z",
+        }
+    ]
+    assert manager._items(containers, images, []) == []
+
+
 def test_service_and_action_are_allowlisted():
     docker = RecordingDocker()
     with pytest.raises(ManagerError):
